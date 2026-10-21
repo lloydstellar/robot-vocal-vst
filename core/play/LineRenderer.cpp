@@ -6,8 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <execution>
 #include <map>
+#include <thread>
 
 namespace rv
 {
@@ -256,18 +256,31 @@ namespace rv
                 jobs.push_back (job);
             }
 
+        /* the takes on as many threads as the machine has cores; each thread takes the next job left */
         std::atomic<bool> stopped { false };
-        std::for_each (std::execution::par, jobs.begin(), jobs.end(), [&] (Job& job) {
-            if (stopped.load() || (cancelled && cancelled()))
+        std::atomic<std::size_t> nextJob { 0 };
+        const auto work = [&] {
+            for (auto i = nextJob++; i < jobs.size(); i = nextJob++)
             {
-                stopped = true;
-                return;
+                if (stopped.load() || (cancelled && cancelled()))
+                {
+                    stopped = true;
+                    return;
+                }
+                auto& job = jobs[i];
+                const auto& line = planned[static_cast<std::size_t> (job.line)];
+                const int seed = javaHash (split.texts[static_cast<std::size_t> (job.line)]) + (job.pickup ? 0 : 1);
+                job.take = std::make_shared<LineTake> (renderTake (request, *voices, line, *job.placement, job.nextStarts, seed));
+                job.take->nextKeepsPickup = job.nextKeepsPickup;
             }
-            const auto& line = planned[static_cast<std::size_t> (job.line)];
-            const int seed = javaHash (split.texts[static_cast<std::size_t> (job.line)]) + (job.pickup ? 0 : 1);
-            job.take = std::make_shared<LineTake> (renderTake (request, *voices, line, *job.placement, job.nextStarts, seed));
-            job.take->nextKeepsPickup = job.nextKeepsPickup;
-        });
+        };
+        std::vector<std::thread> workers;
+        const auto threads = std::min<std::size_t> (std::max (1u, std::thread::hardware_concurrency()), jobs.size());
+        for (std::size_t t = 1; t < threads; ++t)
+            workers.emplace_back (work);
+        work();
+        for (auto& w : workers)
+            w.join();
         if (stopped)
             return nullptr;
 
