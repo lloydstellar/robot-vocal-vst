@@ -2,14 +2,62 @@
 
 #include "PluginEditor.h"
 
-PluginProcessor::PluginProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+#include <BinaryData.h>
+
+namespace
 {
+    /** The lexicon and the lyrics parser, shared by every instance in the host: 2.7 MB, read once. */
+    std::shared_ptr<const rv::Lyrics> sharedLyrics()
+    {
+        static const auto lyrics = [] {
+            const auto* data = reinterpret_cast<const std::uint8_t*> (BinaryData::cmudict_bin);
+            std::vector<std::uint8_t> bytes (data, data + BinaryData::cmudict_binSize);
+            return std::make_shared<const rv::Lyrics> (std::make_shared<const rv::Lexicon> (std::move (bytes)));
+        }();
+        return lyrics;
+    }
+
+    juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout()
+    {
+        juce::AudioProcessorValueTreeState::ParameterLayout layout;
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "level", 1 },
+            "Level",
+            juce::NormalisableRange<float> (-60.0f, 6.0f, 0.1f, 2.0f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("dB")));
+        return layout;
+    }
+
+    /** Wait this long after the last change before rendering, so typing does not start a render per key. */
+    constexpr double settleSeconds = 0.25;
 }
 
-PluginProcessor::~PluginProcessor() = default;
+PluginProcessor::PluginProcessor()
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      parameters (*this, nullptr, "Parameters", parameterLayout()),
+      lyricsParser (sharedLyrics()),
+      state (songState::createDefault()),
+      worker (lyricsParser, scores)
+{
+    level = parameters.getRawParameterValue ("level");
+    notes.reserve (1024);
+    state.addListener (this);
+    startTimerHz (20);
+}
 
-void PluginProcessor::prepareToPlay (double, int) {}
+PluginProcessor::~PluginProcessor()
+{
+    stopTimer();
+    state.removeListener (this);
+}
+
+void PluginProcessor::prepareToPlay (double sampleRate, int)
+{
+    const auto latency = static_cast<int> (std::lround (latencySeconds * sampleRate));
+    setLatencySamples (latency);
+    player.prepare (sampleRate, latency);
+    preparedRate = sampleRate;
+}
 
 void PluginProcessor::releaseResources() {}
 
@@ -19,16 +67,214 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
     buffer.clear();
+    adoptRestoredMemory();
+
+    rv::HostTransport transport;
+    if (auto* head = getPlayHead())
+        if (const auto position = head->getPosition())
+        {
+            transport.playing = position->getIsPlaying();
+            if (const auto bpm = position->getBpm())
+                transport.bpm = *bpm;
+            if (const auto ppq = position->getPpqPosition())
+                transport.ppq = *ppq;
+            if (const auto bar = position->getPpqPositionOfLastBarStart())
+                transport.barStartPpq = *bar;
+            if (const auto signature = position->getTimeSignature(); signature && signature->denominator > 0)
+                transport.barQuarters = signature->numerator * 4.0 / signature->denominator;
+            if (position->getIsLooping())
+                if (const auto loop = position->getLoopPoints())
+                {
+                    transport.loopStart = loop->ppqStart;
+                    transport.loopEnd = loop->ppqEnd;
+                }
+        }
+    hostBpm = transport.bpm;
+    hostPpq = transport.ppq;
+    hostPlaying = transport.playing;
+
+    /* an export runs faster than real time: render for this tempo now and wait for it */
+    if (isNonRealtime())
+    {
+        const auto* latest = scores.latest();
+        if (latest == nullptr || std::abs (latest->bpm - transport.bpm) > 1e-6 || worker.busy())
+        {
+            if (std::abs (worker.requestedBpm() - transport.bpm) > 1e-6)
+            {
+                std::optional<rv::ScoreRequest> request;
+                {
+                    const std::scoped_lock lock (requestMutex);
+                    request = lastRequest;
+                }
+                if (request)
+                {
+                    request->bpm = request->song.bpm = transport.bpm;
+                    worker.request (std::move (*request));
+                }
+            }
+            worker.waitUntilIdle (60'000);
+        }
+    }
+
+    notes.clear();
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        if (message.isNoteOn())
+            notes.push_back ({ metadata.samplePosition, message.getNoteNumber(), true });
+        else if (message.isNoteOff())
+            notes.push_back ({ metadata.samplePosition, message.getNoteNumber(), false });
+        else if (message.isAllNotesOff() || message.isAllSoundOff())
+            for (int key = 0; key < 128 && notes.size() < notes.capacity(); ++key)
+                notes.push_back ({ metadata.samplePosition, key, false });
+        if (notes.size() == notes.capacity())
+            break;
+    }
+    midi.clear();
+
+    player.baseKey = baseKeyCache.load();
+    player.process (scores.latest(), transport, notes.data(), static_cast<int> (notes.size()),
+        buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+    buffer.applyGain (juce::Decibels::decibelsToGain (level->load(), -60.0f));
+    copyMemoryOut();
+}
+
+void PluginProcessor::copyMemoryOut()
+{
+    const auto& memory = player.memory;
+    if (memory.changes() == memorySeen)
+        return;
+    memorySeen = memory.changes();
+    memorySequence.fetch_add (1, std::memory_order_acq_rel);
+    const int count = memory.size();
+    for (int i = 0; i < count; ++i)
+        memoryCopy[static_cast<std::size_t> (i)] = memory.at (i);
+    memoryCopyCount.store (count, std::memory_order_relaxed);
+    memorySequence.fetch_add (1, std::memory_order_acq_rel);
+}
+
+std::vector<rv::NoteMemory::Entry> PluginProcessor::memorySnapshot() const
+{
+    for (int attempt = 0; attempt < 100; ++attempt)
+    {
+        const auto before = memorySequence.load (std::memory_order_acquire);
+        if (before % 2 == 1)
+        {
+            juce::Thread::yield();
+            continue;
+        }
+        const int count = memoryCopyCount.load (std::memory_order_relaxed);
+        std::vector<rv::NoteMemory::Entry> out (memoryCopy.begin(), memoryCopy.begin() + count);
+        if (memorySequence.load (std::memory_order_acquire) == before)
+            return out;
+    }
+    return {};
+}
+
+void PluginProcessor::adoptRestoredMemory()
+{
+    if (! memoryToRestore.load())
+        return;
+    const juce::SpinLock::ScopedTryLockType lock (restoreLock);
+    if (! lock.isLocked())
+        return;
+    player.memory.clear();
+    for (const auto& e : restoredMemory)
+        player.memory.add (e);
+    memoryToRestore = false;
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor() { return new PluginEditor (*this); }
 
-void PluginProcessor::getStateInformation (juce::MemoryBlock&) {}
+void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto saved = state.createCopy();
+    auto memory = saved.getChildWithName (songState::ids::memory);
+    memory.removeAllChildren (nullptr);
+    for (const auto& e : memorySnapshot())
+        memory.appendChild (juce::ValueTree (songState::ids::entry, {
+                                { songState::ids::key, e.key },
+                                { songState::ids::start, e.start },
+                                { songState::ids::end, e.end },
+                            }),
+            nullptr);
+    saved.appendChild (parameters.copyState(), nullptr);
+    if (const auto xml = saved.createXml())
+        copyXmlToBinary (*xml, destData);
+}
 
-void PluginProcessor::setStateInformation (const void*, int) {}
+void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    const auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (songState::ids::root.toString()))
+        return;
+    auto loaded = juce::ValueTree::fromXml (*xml);
+    if (const auto params = loaded.getChildWithName (parameters.state.getType()); params.isValid())
+    {
+        parameters.replaceState (params.createCopy());
+        loaded.removeChild (params, nullptr);
+    }
+    songState::repair (loaded);
+
+    std::vector<rv::NoteMemory::Entry> memory;
+    for (const auto& e : loaded.getChildWithName (songState::ids::memory))
+        memory.push_back ({ static_cast<int> (e[songState::ids::key]), static_cast<double> (e[songState::ids::start]), static_cast<double> (e[songState::ids::end]) });
+    {
+        const juce::SpinLock::ScopedLockType lock (restoreLock);
+        restoredMemory = std::move (memory);
+        memoryToRestore = true;
+    }
+    loaded.getChildWithName (songState::ids::memory).removeAllChildren (nullptr);
+    state.copyPropertiesAndChildrenFrom (loaded, nullptr);
+}
+
+void PluginProcessor::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
+{
+    if (property == songState::ids::baseKey)
+    {
+        /* which key plays which line changes nothing in the sound */
+        baseKeyCache = static_cast<int> (state[songState::ids::baseKey]);
+        return;
+    }
+    if (property == songState::ids::editorWidth)
+        return;
+    changedAt = juce::Time::getMillisecondCounterHiRes();
+    renderWanted = true;
+}
+
+void PluginProcessor::timerCallback()
+{
+    scores.collect (player.oldestGenerationInUse());
+    if (preparedRate.load() <= 0.0)
+        return;
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const double bpm = hostBpm.load();
+    if (std::abs (bpm - lastSeenBpm) > 1e-9)
+    {
+        lastSeenBpm = bpm;
+        changedAt = now;
+        renderWanted = true;
+    }
+    if (std::abs (worker.requestedRate() - preparedRate.load()) > 1e-9)
+        renderWanted = true;
+    if (renderWanted && now - changedAt >= settleSeconds * 1000.0)
+        requestRender();
+}
+
+void PluginProcessor::requestRender()
+{
+    renderWanted = false;
+    baseKeyCache = static_cast<int> (state[songState::ids::baseKey]);
+    auto request = songState::toRequest (state, hostBpm.load(), preparedRate.load());
+    {
+        const std::scoped_lock lock (requestMutex);
+        lastRequest = request;
+    }
+    worker.request (std::move (request));
+}
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new PluginProcessor(); }

@@ -1,0 +1,117 @@
+#pragma once
+
+#include "../PluginProcessor.h"
+#include "Controls.h"
+
+/** A page under the page keys; it shows the song state and the latest score. */
+class Page : public juce::Component
+{
+public:
+    explicit Page (PluginProcessor& p) : processor (p) {}
+
+    /** The song state or the score changed. */
+    virtual void refresh() {}
+
+protected:
+    PluginProcessor& processor;
+};
+
+/** One row per line of the lyrics: the key that plays it, its words, its bars and pickup. */
+class KeyList : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    struct Row
+    {
+        juce::String key, text, info;
+        bool guessed = false;
+    };
+
+    void setRows (std::vector<Row> rows);
+    void setSelected (int line);
+    void setPlaying (int line);
+
+    std::function<void (int line)> onSelect;
+
+    static constexpr int rowHeight = 26;
+
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    std::vector<Row> rows;
+    int selected = -1;
+    int playing = -1;
+};
+
+/** WORDS: the lyrics, one line per line and a blank line between blocks, and the key of every line. */
+class WordsPage : public Page, private juce::TextEditor::Listener
+{
+public:
+    WordsPage (PluginProcessor&, std::function<void (int line)> onSelectLine);
+
+    void refresh() override;
+    void setSelected (int line);
+    void setPlaying (int line) { keys.setPlaying (line); }
+
+    /** Called often by the editor: follows the caret to the line it is in. */
+    void tick();
+
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    void textEditorTextChanged (juce::TextEditor&) override;
+    void caretMoved();
+
+    std::function<void (int)> onSelectLine;
+    juce::TextEditor lyrics;
+    juce::Viewport viewport;
+    KeyList keys;
+    int lastCaretLine = -1;
+    int lastCaret = -1;
+};
+
+/** VOICE: the voice, the note it sings on, how far its vowels sit after the step, and how long it holds them. */
+class VoicePage : public Page
+{
+public:
+    explicit VoicePage (PluginProcessor&);
+
+    void refresh() override;
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    juce::OwnedArray<KeyButton> voiceKeys;
+    Selector note, feel, gate;
+    juce::String description;
+};
+
+/** EFFECT: the robot effect, the movement after it and the room around it. */
+class EffectPage : public Page
+{
+public:
+    explicit EffectPage (PluginProcessor&);
+
+    void refresh() override;
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    Selector robot, motion, space;
+};
+
+/** OUT: which key plays the first line, how notes start and stop lines, and the size of the window. */
+class OutPage : public Page
+{
+public:
+    explicit OutPage (PluginProcessor&);
+
+    void refresh() override;
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    Selector firstKey;
+    Selector windowSize;
+};

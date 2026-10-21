@@ -1,0 +1,353 @@
+#include "Controls.h"
+
+using namespace theme;
+
+namespace
+{
+    void drawSymbol (juce::Graphics& g, KeySymbol symbol, juce::Rectangle<float> box, juce::Colour ink)
+    {
+        const auto w = box.getWidth();
+        const auto h = box.getHeight();
+        const auto x = box.getX();
+        const auto y = box.getY();
+        g.setColour (ink);
+        switch (symbol)
+        {
+            case KeySymbol::play:
+            {
+                juce::Path p;
+                p.addTriangle (x + w * 0.16f, y, x + w, y + h / 2.0f, x + w * 0.16f, y + h);
+                g.fillPath (p);
+                break;
+            }
+            case KeySymbol::stop:
+                g.fillRect (x + w * 0.1f, y + h * 0.1f, w * 0.8f, h * 0.8f);
+                break;
+            case KeySymbol::back:
+            case KeySymbol::next:
+            {
+                juce::Path p;
+                if (symbol == KeySymbol::back)
+                {
+                    p.startNewSubPath (x + w * 0.7f, y);
+                    p.lineTo (x + w * 0.2f, y + h / 2.0f);
+                    p.lineTo (x + w * 0.7f, y + h);
+                }
+                else
+                {
+                    p.startNewSubPath (x + w * 0.3f, y);
+                    p.lineTo (x + w * 0.8f, y + h / 2.0f);
+                    p.lineTo (x + w * 0.3f, y + h);
+                }
+                g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::square));
+                break;
+            }
+            case KeySymbol::none:
+                break;
+        }
+    }
+}
+
+KeyButton::KeyButton (const juce::String& label, Style s, Lamp l, KeySymbol sym)
+    : juce::Button (label), style (s), lamp (l), symbol (sym)
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+void KeyButton::setLampOn (bool on)
+{
+    if (lampOn != on)
+    {
+        lampOn = on;
+        repaint();
+    }
+}
+
+void KeyButton::paintButton (juce::Graphics& g, bool, bool down)
+{
+    auto area = getLocalBounds().toFloat();
+    if (lamp == Lamp::above)
+    {
+        drawLamp (g, { area.getCentreX(), area.getY() + 4.0f }, 7.0f, lampOn);
+        area.removeFromTop (14.0f);
+    }
+    const bool amber = style == Style::amber && isEnabled();
+    const auto cap = amber ? (down ? colour::amberPressed : colour::amber) : (down ? colour::keyCapPressed : colour::keyCap);
+    drawKeyCap (g, area, cap, amber ? colour::amberEdge : colour::keyEdge, down);
+
+    const auto ink = ! isEnabled() ? colour::legendFaint : (amber ? colour::ink : colour::legend);
+    auto face = area.withTrimmedBottom (3.0f).translated (0.0f, down ? 1.0f : -1.0f).reduced (8.0f, 0.0f);
+    const auto font = legend (textHeight, Weight::semiBold, 0.08f);
+    const auto label = getButtonText();
+    const float textWidth = label.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (font, label);
+    const float symbolSize = symbol == KeySymbol::none ? 0.0f : 12.0f;
+    const float lampSize = lamp == Lamp::onCap ? 7.0f : 0.0f;
+    const float gap = 8.0f;
+    float total = textWidth + symbolSize + lampSize;
+    if (symbolSize > 0 && textWidth > 0)
+        total += gap;
+    if (lampSize > 0)
+        total += gap;
+    float x = face.getCentreX() - total / 2.0f;
+    if (lampSize > 0)
+    {
+        drawLamp (g, { x + lampSize / 2.0f, face.getCentreY() }, lampSize, lampOn);
+        x += lampSize + gap;
+    }
+    if (symbolSize > 0)
+    {
+        drawSymbol (g, symbol, { x, face.getCentreY() - symbolSize / 2.0f, symbolSize, symbolSize }, ink);
+        x += symbolSize + (textWidth > 0 ? gap : 0.0f);
+    }
+    if (textWidth > 0)
+    {
+        g.setFont (font);
+        g.setColour (ink);
+        g.drawText (label, juce::Rectangle<float> (x, face.getY(), textWidth + 2.0f, face.getHeight()), juce::Justification::centredLeft, false);
+    }
+}
+
+SegmentDisplay::SegmentDisplay (Kind k, int c, float h) : kind (k), cells (c), height (h)
+{
+    setInterceptsMouseClicks (false, false);
+}
+
+void SegmentDisplay::setText (const juce::String& t)
+{
+    if (text != t)
+    {
+        text = t;
+        repaint();
+    }
+}
+
+void SegmentDisplay::setCells (int count)
+{
+    cells = count;
+    repaint();
+}
+
+void SegmentDisplay::paint (juce::Graphics& g)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool seven = kind == Kind::seg7;
+    drawGlass (g, area, seven ? colour::ledGlass : colour::glass);
+    const auto font = seven ? seg7 (height) : seg14 (height);
+    g.setFont (font);
+    juce::String shown, ghost;
+    if (seven)
+    {
+        /* digits right-aligned, blank cells in front; the ghost lights every segment of every cell */
+        juce::String digits = text.replaceCharacter (' ', '!');
+        int width = 0;
+        for (auto c : digits)
+            if (c != '.' && c != ':')
+                ++width;
+        while (width < cells)
+        {
+            digits = "!" + digits;
+            ++width;
+        }
+        shown = digits;
+        for (auto c : digits)
+            ghost << (c == '.' || c == ':' ? juce::String::charToString (c) : juce::String ("8"));
+    }
+    else
+    {
+        shown = vfdCells (text, cells);
+        ghost = juce::String::repeatedString ("~", cells);
+    }
+    const auto inner = area.reduced (seven ? 8.0f : 10.0f, 0.0f);
+    const auto justification = seven ? juce::Justification::centredRight : juce::Justification::centredLeft;
+    g.setColour (seven ? colour::segGhost : colour::vfdGhost);
+    g.drawText (ghost, inner, justification, false);
+    g.setColour (seven ? colour::seg : colour::vfd);
+    g.drawText (shown, inner, justification, false);
+}
+
+Legend::Legend (const juce::String& t, juce::Justification j) : text (t), justification (j)
+{
+    setInterceptsMouseClicks (false, false);
+}
+
+void Legend::setText (const juce::String& t)
+{
+    if (text != t)
+    {
+        text = t;
+        repaint();
+    }
+}
+
+void Legend::setColour (juce::Colour c)
+{
+    colour = c;
+    repaint();
+}
+
+void Legend::paint (juce::Graphics& g)
+{
+    g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+    g.setColour (colour);
+    g.drawText (text, getLocalBounds(), justification, true);
+}
+
+Selector::Selector (const juce::String& l, std::vector<std::pair<juce::String, juce::String>> c) : label (l), choices (std::move (c))
+{
+    addAndMakeVisible (previous);
+    addAndMakeVisible (next);
+    addAndMakeVisible (display);
+    previous.onClick = [this] { step (-1); };
+    next.onClick = [this] { step (1); };
+    display.setText (choices.empty() ? juce::String() : choices.front().second);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+void Selector::setHelp (const juce::String& text)
+{
+    previous.setTooltip (text);
+    next.setTooltip (text);
+    setTooltip (text);
+}
+
+void Selector::setSelected (const juce::String& id)
+{
+    for (int i = 0; i < static_cast<int> (choices.size()); ++i)
+        if (choices[static_cast<std::size_t> (i)].first == id)
+        {
+            index = i;
+            display.setText (choices[static_cast<std::size_t> (i)].second);
+            return;
+        }
+}
+
+juce::String Selector::selected() const
+{
+    return choices.empty() ? juce::String() : choices[static_cast<std::size_t> (index)].first;
+}
+
+void Selector::step (int delta)
+{
+    if (choices.empty())
+        return;
+    const auto count = static_cast<int> (choices.size());
+    index = (index + delta + count) % count;
+    display.setText (choices[static_cast<std::size_t> (index)].second);
+    if (onChange)
+        onChange (selected());
+}
+
+void Selector::resized()
+{
+    auto area = getLocalBounds();
+    area.removeFromBottom (18);
+    const int key = 34;
+    previous.setBounds (area.removeFromLeft (key));
+    next.setBounds (area.removeFromRight (key));
+    display.setBounds (area.reduced (6, 0).withTrimmedBottom (3));
+    const auto cellWidth = juce::GlyphArrangement::getStringWidth (seg14 (15.0f), "~~~~~~~~~~") / 10.0f;
+    display.setCells (juce::jmax (1, static_cast<int> ((static_cast<float> (display.getWidth()) - 20.0f) / cellWidth)));
+}
+
+void Selector::paint (juce::Graphics& g)
+{
+    g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+    g.setColour (colour::legendDim);
+    g.drawText (label, getLocalBounds().removeFromBottom (16), juce::Justification::bottomLeft, false);
+}
+
+void Selector::mouseUp (const juce::MouseEvent& e)
+{
+    if (! display.getBounds().contains (e.getPosition()))
+        return;
+    juce::PopupMenu menu;
+    for (int i = 0; i < static_cast<int> (choices.size()); ++i)
+        menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&display), [this] (int result) {
+        if (result > 0)
+            step (result - 1 - index);
+    });
+}
+
+StepRow::StepRow()
+{
+    setInterceptsMouseClicks (false, false);
+}
+
+void StepRow::setSteps (std::vector<StepCell> p, std::vector<StepCell> b, const juce::String& label)
+{
+    pickup = std::move (p);
+    bar = std::move (b);
+    barLabel = label;
+    repaint();
+}
+
+void StepRow::setLamp (int step, bool inPickup)
+{
+    if (lamp != step || lampInPickup != inPickup)
+    {
+        lamp = step;
+        lampInPickup = inPickup;
+        repaint();
+    }
+}
+
+void StepRow::paintKey (juce::Graphics& g, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lit) const
+{
+    drawLamp (g, { area.getCentreX(), area.getY() + 3.0f }, 6.0f, lit);
+    auto key = area.withTrimmedTop (11.0f).withHeight (48.0f);
+    drawKeyCap (g, key, colour::stepKeys[group], colour::stepEdges[group], false);
+    if (cell.hold)
+    {
+        g.setColour (colour::ink.withAlpha (0.75f));
+        g.fillRect (key.getX(), key.getBottom() - 10.0f, key.getWidth(), 3.0f);
+    }
+    if (cell.syllable.isNotEmpty())
+    {
+        const auto text = cell.syllable.toUpperCase();
+        auto font = legend (14.0f, cell.stressed ? Weight::bold : Weight::medium, 0.02f);
+        const auto room = key.getWidth() - 6.0f;
+        const auto width = juce::GlyphArrangement::getStringWidth (font, text);
+        if (width > room)
+            font = font.withHeight (juce::jmax (8.0f, 14.0f * room / width));
+        g.setFont (font);
+        g.setColour (colour::ink);
+        g.drawText (text, key.withTrimmedBottom (5.0f).reduced (3.0f, 0.0f), juce::Justification::centred, false);
+    }
+    g.setFont (legend (10.0f, Weight::medium, 0.0f));
+    g.setColour (number % 4 == 1 ? colour::legendDim : colour::legendFaint);
+    g.drawText (juce::String (number), area.withTop (key.getBottom() + 3.0f).withHeight (12.0f), juce::Justification::centredTop, false);
+}
+
+void StepRow::paint (juce::Graphics& g)
+{
+    auto area = getLocalBounds().toFloat();
+    const int slots = juce::jmax (1, static_cast<int> (bar.size()));
+    const int perBeat = juce::jmax (1, slots / 4);
+    const float groupGap = 18.0f;
+    const float gap = 6.0f;
+    const int keys = slots + 4;
+    const float keyWidth = (area.getWidth() - groupGap - gap * static_cast<float> (keys - 2)) / static_cast<float> (keys);
+    const float pickupWidth = 4 * keyWidth + 3 * gap;
+
+    auto labels = area.removeFromTop (16.0f);
+    drawGroupRule (g, labels.withWidth (pickupWidth), "PICKUP");
+    drawGroupRule (g, labels.withTrimmedLeft (pickupWidth + groupGap), barLabel);
+    area.removeFromTop (6.0f);
+
+    float x = area.getX();
+    for (int i = 0; i < 4; ++i)
+    {
+        const int step = slots - 4 + i;
+        const auto cell = i < static_cast<int> (pickup.size()) ? pickup[static_cast<std::size_t> (i)] : StepCell {};
+        paintKey (g, { x, area.getY(), keyWidth, area.getHeight() }, step + 1, (step / perBeat) % 4, cell, lampInPickup && lamp == step);
+        x += keyWidth + gap;
+    }
+    x += groupGap - gap;
+    for (int i = 0; i < slots; ++i)
+    {
+        const auto cell = i < static_cast<int> (bar.size()) ? bar[static_cast<std::size_t> (i)] : StepCell {};
+        paintKey (g, { x, area.getY(), keyWidth, area.getHeight() }, i + 1, (i / perBeat) % 4, cell, ! lampInPickup && lamp == i);
+        x += keyWidth + gap;
+    }
+}

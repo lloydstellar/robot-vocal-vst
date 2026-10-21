@@ -1,13 +1,399 @@
 #include "PluginEditor.h"
 
-PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (&p), processor (p)
+#include "engine/MidiExport.h"
+
+using namespace theme;
+namespace ids = songState::ids;
+
+namespace
 {
-    setSize (960, 540);
+    std::vector<std::pair<juce::String, juce::String>> flowChoices()
+    {
+        std::vector<std::pair<juce::String, juce::String>> out;
+        for (const auto& f : rv::FlowPreset::all())
+            out.emplace_back (f.id, f.name);
+        return out;
+    }
+
+    std::vector<std::pair<juce::String, juce::String>> voiceChoices()
+    {
+        std::vector<std::pair<juce::String, juce::String>> out;
+        for (const auto& v : rv::VoiceRegistry::standard()->all())
+            out.emplace_back (v.id, v.name);
+        return out;
+    }
+
+    juce::String flowHelp (const juce::String& id)
+    {
+        const auto& f = rv::FlowPreset::byId (id.toStdString());
+        return "The flow: how the syllables go in the bar. " + juce::String (f.name) + " suits " + juce::String (f.bpmMin) + " to "
+             + juce::String (f.bpmMax) + " BPM, in the style of " + juce::String (f.echoes) + ".";
+    }
 }
 
-void PluginEditor::paint (juce::Graphics& g)
+/* ---------- PanelView ---------- */
+
+PanelView::PanelView (PluginProcessor& p)
+    : processor (p),
+      flow ("FLOW", flowChoices()),
+      voice ("VOICE", voiceChoices()),
+      words (p, [this] (int line) { selectLine (line); }),
+      voicePage (p),
+      effectPage (p),
+      outPage (p)
 {
-    g.fillAll (juce::Colour (0xff131312));
+    setLookAndFeel (&lookAndFeel);
+    setOpaque (true);
+
+    for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &barDisplay, &stepDisplay, &lineLegend,
+             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &wordsKey, &voiceKey, &effectKey, &outKey })
+        addAndMakeVisible (c);
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &voicePage, &effectPage, &outPage })
+        addChildComponent (child);
+
+    bpmDisplay.setText ("120.0");
+    dragMidi.setTooltip ("Drag this key into the arrangement: a MIDI clip with one note per line, each a beat before its bar line.");
+    dragMidi.addMouseListener (this, false);
+    dragMidi.onClick = [this] {
+        if (! dragStarted)
+            help = "Drag the key itself into the arrangement or a clip slot of a MIDI track.";
+    };
+
+    flow.setHelp ("The flow: how the syllables go in the bar.");
+    flow.onChange = [this] (const juce::String& id) {
+        processor.song().setProperty (ids::flow, id, nullptr);
+        flow.setHelp (flowHelp (id));
+    };
+    voice.setHelp ("The voice that raps the lyrics.");
+    voice.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::voice, id, nullptr); };
+
+    wordsKey.setTooltip ("The lyrics and the key of every line.");
+    voiceKey.setTooltip ("The voice, the note it raps on, feel and gate.");
+    effectKey.setTooltip ("The robot effect, movement and room.");
+    outKey.setTooltip ("Which key plays the first line, and how notes start and stop lines.");
+    wordsKey.onClick = [this] { showPage (PageId::words); };
+    voiceKey.onClick = [this] { showPage (PageId::voice); };
+    effectKey.onClick = [this] { showPage (PageId::effect); };
+    outKey.onClick = [this] { showPage (PageId::out); };
+
+    processor.song().addListener (this);
+    refreshAll();
+    showPage (PageId::words);
+    startTimerHz (30);
 }
 
-void PluginEditor::resized() {}
+PanelView::~PanelView()
+{
+    processor.song().removeListener (this);
+    setLookAndFeel (nullptr);
+}
+
+void PanelView::showPage (PageId id)
+{
+    page = id;
+    words.setVisible (id == PageId::words);
+    voicePage.setVisible (id == PageId::voice);
+    effectPage.setVisible (id == PageId::effect);
+    outPage.setVisible (id == PageId::out);
+    wordsKey.setLampOn (id == PageId::words);
+    voiceKey.setLampOn (id == PageId::voice);
+    effectKey.setLampOn (id == PageId::effect);
+    outKey.setLampOn (id == PageId::out);
+}
+
+void PanelView::selectLine (int line)
+{
+    selectedLine = line;
+    words.setSelected (line);
+}
+
+void PanelView::refreshAll()
+{
+    const auto& song = processor.song();
+    flow.setSelected (song[ids::flow].toString());
+    flow.setHelp (flowHelp (song[ids::flow].toString()));
+    voice.setSelected (song[ids::voice].toString());
+    words.refresh();
+    voicePage.refresh();
+    effectPage.refresh();
+    outPage.refresh();
+    shownLine = -2;
+}
+
+void PanelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
+{
+    if (property == ids::editorWidth)
+    {
+        outPage.refresh();
+        return;
+    }
+    if (property == ids::lyrics)
+    {
+        words.refresh();
+        shownLine = -2;
+        return;
+    }
+    refreshAll();
+}
+
+void PanelView::refreshSteps (int line, int bar, bool onBar)
+{
+    std::vector<StepCell> pickup (4), cells;
+    juce::String label = bar == 0 ? "BAR 1" : "BAR " + juce::String (bar + 1);
+    const rv::LineTake* take = nullptr;
+    if (shownScore != nullptr)
+        if (const auto* l = shownScore->line (line))
+            take = onBar ? l->onBar.get() : l->withPickup.get();
+    const int slots = take != nullptr ? take->slotsPerBar : 16;
+    cells.resize (static_cast<std::size_t> (slots));
+    if (take != nullptr)
+    {
+        label = "BAR " + juce::String (bar + 1) + " OF " + juce::String (take->bars);
+        for (const auto& s : take->syllables)
+        {
+            const int b = rv::floorDiv (s.slot, slots);
+            const int step = rv::floorMod (s.slot, slots);
+            StepCell* cell = nullptr;
+            if (b == bar)
+                cell = &cells[static_cast<std::size_t> (step)];
+            else if (b == bar - 1 && step >= slots - 4)
+                cell = &pickup[static_cast<std::size_t> (step - (slots - 4))];
+            if (cell != nullptr)
+            {
+                cell->syllable = juce::String (s.text);
+                cell->stressed = s.stressed;
+            }
+        }
+        /* a step shows a hold bar when the syllable before it still sounds for most of the step (as in the app) */
+        for (int step = 0; step < slots; ++step)
+        {
+            const int slot = bar * slots + step;
+            auto& cell = cells[static_cast<std::size_t> (step)];
+            if (cell.syllable.isNotEmpty())
+                continue;
+            for (const auto& s : take->syllables)
+                if (slot > s.slot && s.length * take->gate - (slot - s.slot) >= 0.75)
+                    cell.hold = true;
+        }
+    }
+    steps.setSteps (std::move (pickup), std::move (cells), label);
+}
+
+void PanelView::timerCallback()
+{
+    const auto host = processor.host();
+    const auto now = processor.now();
+    const auto score = processor.score();
+
+    bpmDisplay.setText (juce::String (host.bpm, 1));
+    if (processor.rendering() != busy)
+    {
+        busy = processor.rendering();
+        repaint (getLocalBounds().removeFromTop (44));
+    }
+
+    const bool playing = now.line >= 0;
+    const int line = playing ? now.line : selectedLine;
+    int bar = 0;
+    int slots = 16;
+    if (score != nullptr)
+        if (const auto* l = score->line (line))
+            slots = l->withPickup->slotsPerBar;
+    if (playing)
+        bar = juce::jmax (0, rv::floorDiv (now.slot, slots));
+    if (line != shownLine || bar != shownBar || score != shownScore || now.onBar != shownOnBar)
+    {
+        shownLine = line;
+        shownBar = bar;
+        shownScore = score;
+        shownOnBar = now.onBar;
+        refreshSteps (line, bar, playing && now.onBar);
+        juce::String text, legendText = "LINE";
+        if (score != nullptr)
+            if (const auto* l = score->line (line))
+            {
+                text = juce::String (l->text);
+                legendText = "LINE " + juce::String (line + 1) + "   KEY " + songState::keyName (static_cast<int> (processor.song()[ids::baseKey]) + line);
+                if (l->withPickup->pickupSlots > 0)
+                    legendText += "   PICKUP " + juce::String (l->withPickup->pickupSlots) + (l->withPickup->pickupSlots == 1 ? " STEP" : " STEPS");
+            }
+        lineDisplay.setText (text);
+        lineLegend.setText (legendText);
+        words.setPlaying (playing ? line : -1);
+    }
+    if (playing)
+    {
+        const bool inPickup = now.slot < 0;
+        const int step = rv::floorMod (now.slot, slots);
+        steps.setLamp (step, inPickup && bar == 0);
+        barDisplay.setText (inPickup ? juce::String() : juce::String (bar + 1));
+        stepDisplay.setText (juce::String (step + 1));
+    }
+    else
+    {
+        steps.setLamp (-1, false);
+        barDisplay.setText ({});
+        stepDisplay.setText ({});
+        words.setPlaying (-1);
+    }
+
+    words.tick();
+    const auto underMouse = helpUnderMouse();
+    if (underMouse != help && underMouse.isNotEmpty())
+    {
+        help = underMouse;
+        repaint (getLocalBounds().removeFromBottom (36));
+    }
+}
+
+juce::String PanelView::helpUnderMouse() const
+{
+    auto* c = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
+    while (c != nullptr && c != this)
+    {
+        if (auto* tip = dynamic_cast<juce::TooltipClient*> (c))
+        {
+            const auto text = tip->getTooltip();
+            if (text.isNotEmpty())
+                return text;
+        }
+        c = c->getParentComponent();
+    }
+    return {};
+}
+
+void PanelView::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &dragMidi)
+        dragStarted = false;
+}
+
+void PanelView::mouseDrag (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &dragMidi && ! dragStarted && e.getDistanceFromDragStart() > 6)
+    {
+        dragStarted = true;
+        startMidiDrag();
+    }
+}
+
+void PanelView::startMidiDrag()
+{
+    const auto score = processor.score();
+    if (score == nullptr || score->lines.empty())
+    {
+        help = "The lyrics are still being rendered.";
+        repaint();
+        return;
+    }
+    const auto file = midiExport::writeTemporary (*score, processor.song()[ids::baseKey], processor.song()[ids::title].toString());
+    if (file == juce::File())
+        return;
+    juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, &dragMidi);
+}
+
+void PanelView::paint (juce::Graphics& g)
+{
+    g.fillAll (colour::panel);
+    auto area = getLocalBounds().reduced (24, 0);
+
+    /* the maker's plate and the render lamp */
+    auto header = area.removeFromTop (44).withTrimmedTop (14);
+    g.setFont (legend (17.0f, Weight::bold, 0.12f));
+    g.setColour (colour::legend);
+    g.drawText ("ROBOT VOCAL", header, juce::Justification::centredLeft, false);
+    g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+    g.setColour (colour::legendDim);
+    g.drawText ("BUSY", header.removeFromRight (34), juce::Justification::centredRight, false);
+    drawLamp (g, { static_cast<float> (header.getRight()) - 8.0f, static_cast<float> (header.getCentreY()) }, 7.0f, busy);
+
+    /* the help line */
+    auto bottom = getLocalBounds().reduced (24, 0).removeFromBottom (36);
+    g.setColour (colour::rule);
+    g.fillRect (bottom.getX(), bottom.getY(), bottom.getWidth(), 1);
+    g.setFont (body (13.5f, Weight::medium));
+    g.setColour (colour::legendDim);
+    g.drawText (help, bottom.withTrimmedTop (4), juce::Justification::centredLeft, true);
+}
+
+void PanelView::resized()
+{
+    auto area = getLocalBounds().reduced (24, 0);
+    area.removeFromTop (50);
+
+    auto displays = area.removeFromTop (44);
+    stepDisplay.setBounds (displays.removeFromRight (64));
+    displays.removeFromRight (12);
+    barDisplay.setBounds (displays.removeFromRight (64));
+    displays.removeFromRight (12);
+    bpmDisplay.setBounds (displays.removeFromRight (110));
+    displays.removeFromRight (16);
+    lineDisplay.setBounds (displays);
+    const auto cellWidth = juce::GlyphArrangement::getStringWidth (seg14 (17.0f), "~~~~~~~~~~") / 10.0f;
+    lineDisplay.setCells (juce::jmax (1, static_cast<int> ((static_cast<float> (displays.getWidth()) - 20.0f) / cellWidth)));
+    auto legends = area.removeFromTop (20);
+    lineLegend.setBounds (lineDisplay.getX(), legends.getY(), lineDisplay.getWidth(), 18);
+    bpmLegend.setBounds (bpmDisplay.getX(), legends.getY(), bpmDisplay.getWidth(), 18);
+    barLegend.setBounds (barDisplay.getX(), legends.getY(), barDisplay.getWidth(), 18);
+    stepLegend.setBounds (stepDisplay.getX(), legends.getY(), stepDisplay.getWidth(), 18);
+
+    area.removeFromTop (10);
+    auto actions = area.removeFromTop (58);
+    dragMidi.setBounds (actions.removeFromLeft (230).removeFromTop (40));
+    actions.removeFromLeft (24);
+    const int selectorWidth = (actions.getWidth() - 24) / 2;
+    flow.setBounds (actions.removeFromLeft (selectorWidth));
+    actions.removeFromLeft (24);
+    voice.setBounds (actions);
+
+    area.removeFromTop (14);
+    steps.setBounds (area.removeFromTop (100));
+
+    area.removeFromTop (10);
+    auto keys = area.removeFromTop (52);
+    const int keyWidth = 130;
+    for (auto* key : { &wordsKey, &voiceKey, &effectKey, &outKey })
+    {
+        key->setBounds (keys.removeFromLeft (keyWidth));
+        keys.removeFromLeft (12);
+    }
+
+    area.removeFromTop (16);
+    area.removeFromBottom (44);
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &voicePage, &effectPage, &outPage })
+        child->setBounds (area);
+}
+
+/* ---------- PluginEditor ---------- */
+
+PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (&p), processor (p), panel (p)
+{
+    addAndMakeVisible (panel);
+    setResizable (true, true);
+    setResizeLimits (PanelView::baseWidth * 3 / 4, PanelView::baseHeight * 3 / 4, PanelView::baseWidth * 2, PanelView::baseHeight * 2);
+    getConstrainer()->setFixedAspectRatio (static_cast<double> (PanelView::baseWidth) / PanelView::baseHeight);
+    const int width = juce::jlimit (PanelView::baseWidth * 3 / 4, PanelView::baseWidth * 2, static_cast<int> (processor.song()[ids::editorWidth]));
+    setSize (width, width * PanelView::baseHeight / PanelView::baseWidth);
+    processor.song().addListener (this);
+}
+
+PluginEditor::~PluginEditor() { processor.song().removeListener (this); }
+
+void PluginEditor::paint (juce::Graphics& g) { g.fillAll (colour::panel); }
+
+void PluginEditor::resized()
+{
+    const float scale = static_cast<float> (getWidth()) / PanelView::baseWidth;
+    panel.setTransform (juce::AffineTransform::scale (scale));
+    panel.setBounds (0, 0, PanelView::baseWidth, PanelView::baseHeight);
+    processor.song().setProperty (ids::editorWidth, getWidth(), nullptr);
+}
+
+void PluginEditor::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
+{
+    if (property != ids::editorWidth)
+        return;
+    const int width = processor.song()[ids::editorWidth];
+    if (width != getWidth() && width > 0)
+        setSize (width, width * PanelView::baseHeight / PanelView::baseWidth);
+}

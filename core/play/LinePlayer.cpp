@@ -18,6 +18,7 @@ namespace rv
 
     void NoteMemory::add (const Entry& e)
     {
+        ++version;
         if (count < capacity)
             entries[static_cast<std::size_t> (count++)] = e;
         else
@@ -34,6 +35,8 @@ namespace rv
             auto& e = entries[static_cast<std::size_t> (i)];
             if (e.key == key && std::abs (e.start - ppq) < sameTime)
             {
+                if (e.end >= 0.0)
+                    ++version;
                 e.end = -1.0;
                 return;
             }
@@ -50,8 +53,11 @@ namespace rv
             if (e.key == key && e.start <= ppq + sameTime && (latest == nullptr || e.start > latest->start))
                 latest = &e;
         }
-        if (latest != nullptr)
+        if (latest != nullptr && std::abs (latest->end - ppq) >= sameTime)
+        {
             latest->end = ppq;
+            ++version;
+        }
     }
 
     std::optional<double> NoteMemory::startBefore (int key, double ppq) const
@@ -454,6 +460,8 @@ namespace rv
         if (f >= take.voiceEnd + fade)
             syllable = -1;
         const double framesPerSlot = samplesPerBeat * quartersPerLineBar / take.slotsPerBar;
+        const auto* line = latest->score->line (latest->line);
+        nowOnBar = line != nullptr && line->onBar.get() == latest->take && line->onBar != line->withPickup;
         nowLine = latest->line;
         nowSyllable = syllable;
         nowSlot = static_cast<int> (std::floor (static_cast<double> (f) / framesPerSlot));
@@ -466,6 +474,7 @@ namespace rv
         n.syllable = nowSyllable.load();
         n.slot = nowSlot.load();
         n.pickup = n.slot < 0;
+        n.onBar = nowOnBar.load();
         return n;
     }
 }

@@ -1,0 +1,34 @@
+#pragma once
+
+#include "play/LineScore.h"
+
+#include <juce_audio_basics/juce_audio_basics.h>
+
+/**
+ * The song as a MIDI clip for the arrangement: one note per line, the lines
+ * one after the other in whole bars, as the flow placed them. Every note
+ * starts a beat before its bar line, so a line with a pickup has room for it,
+ * and ends a beat before the next line's bar line. The clip starts with one
+ * empty bar, so the first line's note has its beat too.
+ */
+namespace midiExport
+{
+    struct ClipNote
+    {
+        int key = 36;
+        /** In quarter notes from the start of the clip. */
+        double start = 0.0;
+        double end = 0.0;
+        int line = 0;
+    };
+
+    std::vector<ClipNote> arrange (const rv::LineScore& score, int baseKey);
+
+    /** The length of the clip in quarter notes: whole bars. */
+    double clipLength (const std::vector<ClipNote>& notes);
+
+    juce::MidiFile toMidiFile (const std::vector<ClipNote>& notes, double bpm, const juce::String& name);
+
+    /** Writes the clip as a .mid file in the temp folder, for dragging into the host. */
+    juce::File writeTemporary (const rv::LineScore& score, int baseKey, const juce::String& name);
+}

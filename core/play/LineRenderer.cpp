@@ -92,6 +92,7 @@ namespace rv
             take.bars = placement.bars;
             take.slotsPerBar = placement.slotsPerBar;
             take.pickupSlots = placement.pickupSlots();
+            take.gate = line.settings.gate;
 
             const int note = pitchNote (song, voices);
             const std::map<int, int> notes = line.overrides != nullptr ? line.overrides->notes : std::map<int, int> {};

@@ -1,0 +1,142 @@
+#pragma once
+
+#include "Theme.h"
+
+#include <functional>
+
+/** Symbols printed on keys, drawn rather than taken from a font so they sit exactly in the middle. */
+enum class KeySymbol { none, play, stop, back, next };
+
+/**
+ * A hardware key: a cap with a darker lower edge, as if seen slightly from the
+ * front. While pressed the cap sinks onto its edge. A lamp above the key or on
+ * the cap shows a real state, nothing else. Its tooltip is the help line's text.
+ */
+class KeyButton : public juce::Button
+{
+public:
+    enum class Style { dark, amber };
+    enum class Lamp { none, above, onCap };
+
+    KeyButton (const juce::String& label, Style style = Style::dark, Lamp lamp = Lamp::none, KeySymbol symbol = KeySymbol::none);
+
+    void setLampOn (bool on);
+    void setTextHeight (float height) { textHeight = height; }
+
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    Style style;
+    Lamp lamp;
+    KeySymbol symbol;
+    bool lampOn = false;
+    float textHeight = 13.5f;
+};
+
+/**
+ * A segment display window: [ghost] segments faintly lit, as unlit segments show
+ * on real LED and VFD displays, and the text over them. A seven-segment display
+ * shows red digits, a fourteen-segment display teal letters.
+ */
+class SegmentDisplay : public juce::Component
+{
+public:
+    enum class Kind { seg7, seg14 };
+
+    SegmentDisplay (Kind kind, int cells, float textHeight);
+
+    void setText (const juce::String& text);
+    void setCells (int count);
+
+    void paint (juce::Graphics&) override;
+
+private:
+    Kind kind;
+    int cells;
+    float height;
+    juce::String text;
+};
+
+/** A printed label under or over a control, in the panel's legend lettering. */
+class Legend : public juce::Component
+{
+public:
+    explicit Legend (const juce::String& text = {}, juce::Justification justification = juce::Justification::centredLeft);
+
+    void setText (const juce::String& text);
+    void setColour (juce::Colour colour);
+
+    void paint (juce::Graphics&) override;
+
+private:
+    juce::String text;
+    juce::Justification justification;
+    juce::Colour colour = theme::colour::legendDim;
+};
+
+/**
+ * A choice from a list, the way hardware steps through presets: two arrow keys
+ * around a fourteen-segment display. A click on the display opens the list.
+ */
+class Selector : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    Selector (const juce::String& label, std::vector<std::pair<juce::String, juce::String>> choices);
+
+    /** The id of the choice. */
+    void setSelected (const juce::String& id);
+    juce::String selected() const;
+
+    std::function<void (const juce::String& id)> onChange;
+
+    void setHelp (const juce::String& text);
+
+    void resized() override;
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    void step (int delta);
+
+    juce::String label;
+    std::vector<std::pair<juce::String, juce::String>> choices; // id, name
+    int index = 0;
+    KeyButton previous { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
+    KeyButton next { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
+    SegmentDisplay display { SegmentDisplay::Kind::seg14, 12, 15.0f };
+};
+
+/** The data of one step key: the syllable that starts on it, and whether a syllable holds over it. */
+struct StepCell
+{
+    juce::String syllable;
+    bool hold = false;
+    bool stressed = false;
+};
+
+/**
+ * The step row: the last four steps of the bar before (the pickup) and the
+ * sixteen steps of a bar, in the four colour groups of a classic drum
+ * machine. A lamp above every key follows the playhead.
+ */
+class StepRow : public juce::Component
+{
+public:
+    StepRow();
+
+    /** [pickup] holds the last four steps of the bar before, [bar] the steps of the bar (16, or 12 in triplets). */
+    void setSteps (std::vector<StepCell> pickup, std::vector<StepCell> bar, const juce::String& barLabel);
+
+    /** The lit lamp: a step of the bar, or of the pickup when [inPickup]; -1 for none. */
+    void setLamp (int step, bool inPickup);
+
+    void paint (juce::Graphics&) override;
+
+private:
+    void paintKey (juce::Graphics&, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lamp) const;
+
+    std::vector<StepCell> pickup, bar;
+    juce::String barLabel { "BAR 1" };
+    int lamp = -1;
+    bool lampInPickup = false;
+};

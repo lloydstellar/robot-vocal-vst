@@ -46,6 +46,8 @@ namespace rv
         std::vector<TakeSyllable> syllables;
         /** For a line that follows this one in its block: whether it keeps its pickup. */
         bool nextKeepsPickup = true;
+        /** The share of its steps a syllable sounds. */
+        double gate = 0.85;
         float peak = 0.0f;
 
         std::int64_t length() const { return channels.empty() ? 0 : static_cast<std::int64_t> (channels[0].size()); }

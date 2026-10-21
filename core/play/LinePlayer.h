@@ -55,8 +55,17 @@ namespace rv
         /** The start of a remembered note on [key] that was sounding at [ppq] and started before it. */
         std::optional<double> startBefore (int key, double ppq) const;
 
-        void clear() { count = 0; }
+        void clear()
+        {
+            count = 0;
+            nextSlot = 0;
+            ++version;
+        }
+
         int size() const { return count; }
+
+        /** Changes with every change, so a copy elsewhere knows when it is out of date. */
+        std::uint32_t changes() const { return version; }
         const Entry& at (int i) const { return entries[static_cast<std::size_t> (i)]; }
         void add (const Entry& e);
 
@@ -64,6 +73,7 @@ namespace rv
         std::array<Entry, capacity> entries {};
         int count = 0;
         int nextSlot = 0;
+        std::uint32_t version = 0;
     };
 
     /**
@@ -107,6 +117,8 @@ namespace rv
             int syllable = -1;
             int slot = 0;
             bool pickup = false;
+            /** The line plays its take without the pickup: its note started on the bar line. */
+            bool onBar = false;
         };
 
         Now now() const;
@@ -163,5 +175,6 @@ namespace rv
         double freeClock = 0.0;
         std::atomic<std::uint64_t> oldestInUse { 0 };
         std::atomic<int> nowLine { -1 }, nowSyllable { -1 }, nowSlot { 0 };
+        std::atomic<bool> nowOnBar { false };
     };
 }

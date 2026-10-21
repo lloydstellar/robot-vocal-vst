@@ -1,17 +1,91 @@
 #pragma once
 
 #include "PluginProcessor.h"
+#include "ui/Controls.h"
+#include "ui/PanelLookAndFeel.h"
+#include "ui/Pages.h"
 
-class PluginEditor : public juce::AudioProcessorEditor
+/**
+ * The front panel, landscape: what sounds at the top (the line on a
+ * fourteen-segment display, tempo, bar and step on seven-segment digits), the
+ * main action and the flow and voice under it, the step row in the middle,
+ * the page keys and their page below, and one line at the bottom that says
+ * what the control under the mouse does.
+ */
+class PanelView : public juce::Component, private juce::Timer, private juce::ValueTree::Listener
+{
+public:
+    explicit PanelView (PluginProcessor&);
+    ~PanelView() override;
+
+    static constexpr int baseWidth = 1000;
+    static constexpr int baseHeight = 660;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+
+private:
+    enum class PageId { words, voice, effect, out };
+
+    void timerCallback() override;
+    void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+    void showPage (PageId page);
+    void selectLine (int line);
+    void refreshSteps (int line, int bar, bool onBar);
+    void refreshAll();
+    void startMidiDrag();
+    juce::String helpUnderMouse() const;
+
+    PluginProcessor& processor;
+    PanelLookAndFeel lookAndFeel;
+
+    SegmentDisplay lineDisplay { SegmentDisplay::Kind::seg14, 28, 17.0f };
+    SegmentDisplay bpmDisplay { SegmentDisplay::Kind::seg7, 4, 24.0f };
+    SegmentDisplay barDisplay { SegmentDisplay::Kind::seg7, 2, 24.0f };
+    SegmentDisplay stepDisplay { SegmentDisplay::Kind::seg7, 2, 24.0f };
+    Legend lineLegend { "LINE" }, bpmLegend { "BPM" }, barLegend { "BAR" }, stepLegend { "STEP" };
+
+    KeyButton dragMidi { "DRAG MIDI CLIP", KeyButton::Style::amber };
+    Selector flow;
+    Selector voice;
+    StepRow steps;
+
+    KeyButton wordsKey { "WORDS", KeyButton::Style::dark, KeyButton::Lamp::above };
+    KeyButton voiceKey { "VOICE", KeyButton::Style::dark, KeyButton::Lamp::above };
+    KeyButton effectKey { "EFFECT", KeyButton::Style::dark, KeyButton::Lamp::above };
+    KeyButton outKey { "OUT", KeyButton::Style::dark, KeyButton::Lamp::above };
+
+    WordsPage words;
+    VoicePage voicePage;
+    EffectPage effectPage;
+    OutPage outPage;
+    PageId page = PageId::words;
+
+    int selectedLine = 0;
+    int shownLine = -2, shownBar = -1;
+    bool shownOnBar = false;
+    std::shared_ptr<const rv::LineScore> shownScore;
+    bool busy = false;
+    juce::String help;
+    bool dragStarted = false;
+};
+
+class PluginEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::ValueTree::Listener
 {
 public:
     explicit PluginEditor (PluginProcessor&);
+    ~PluginEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
 
 private:
+    void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+
     PluginProcessor& processor;
+    PanelView panel;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginEditor)
 };
