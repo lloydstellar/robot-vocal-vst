@@ -226,8 +226,8 @@ namespace namesRack
             return {};
         {
             juce::GZIPCompressorOutputStream gzip (out, 9, juce::GZIPCompressorOutputStream::windowBitsGZIP);
-            const auto xml = toXml (lines, baseKey, name + " key names").toUTF8();
-            gzip.write (xml.getAddress(), xml.sizeInBytes() - 1);
+            const auto xml = toXml (lines, baseKey, name + " key names");
+            gzip.write (xml.toRawUTF8(), xml.getNumBytesAsUTF8());
             gzip.flush();
         }
         return file;
