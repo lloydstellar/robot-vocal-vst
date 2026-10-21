@@ -91,6 +91,9 @@ public:
 
     void setHelp (const juce::String& text);
 
+    /** The group of every choice, in order: the list then opens with one submenu per group. */
+    void setGroups (std::vector<juce::String> groupOfChoice);
+
     void resized() override;
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -100,6 +103,7 @@ private:
 
     juce::String label;
     std::vector<std::pair<juce::String, juce::String>> choices; // id, name
+    std::vector<juce::String> groups;
     int index = 0;
     KeyButton previous { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton next { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };

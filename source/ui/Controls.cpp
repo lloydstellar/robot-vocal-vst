@@ -77,18 +77,25 @@ void KeyButton::paintButton (juce::Graphics& g, bool, bool down)
 
     const auto ink = ! isEnabled() ? colour::legendFaint : (amber ? colour::ink : colour::legend);
     auto face = area.withTrimmedBottom (3.0f).translated (0.0f, down ? 1.0f : -1.0f).reduced (8.0f, 0.0f);
-    const auto font = legend (textHeight, Weight::semiBold, 0.08f);
+    auto font = legend (textHeight, Weight::semiBold, 0.08f);
     const auto label = getButtonText();
-    const float textWidth = label.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (font, label);
+    float textWidth = label.isEmpty() ? 0.0f : juce::GlyphArrangement::getStringWidth (font, label);
     const float symbolSize = symbol == KeySymbol::none ? 0.0f : 12.0f;
     const float lampSize = lamp == Lamp::onCap ? 7.0f : 0.0f;
     const float gap = 8.0f;
-    float total = textWidth + symbolSize + lampSize;
+    float fixed = symbolSize + lampSize;
     if (symbolSize > 0 && textWidth > 0)
-        total += gap;
+        fixed += gap;
     if (lampSize > 0)
-        total += gap;
-    float x = face.getCentreX() - total / 2.0f;
+        fixed += gap;
+    /* a legend too long for a narrow key is printed narrower, as on a real cap */
+    const float room = face.getWidth() - fixed;
+    if (textWidth > room && room > 0.0f)
+    {
+        font = font.withHorizontalScale (room / textWidth);
+        textWidth = room;
+    }
+    float x = face.getCentreX() - (fixed + textWidth) / 2.0f;
     if (lampSize > 0)
     {
         drawLamp (g, { x + lampSize / 2.0f, face.getCentreY() }, lampSize, lampOn);
@@ -221,6 +228,8 @@ void Selector::setSelected (const juce::String& id)
         }
 }
 
+void Selector::setGroups (std::vector<juce::String> groupOfChoice) { groups = std::move (groupOfChoice); }
+
 juce::String Selector::selected() const
 {
     return choices.empty() ? juce::String() : choices[static_cast<std::size_t> (index)].first;
@@ -261,8 +270,26 @@ void Selector::mouseUp (const juce::MouseEvent& e)
     if (! display.getBounds().contains (e.getPosition()))
         return;
     juce::PopupMenu menu;
-    for (int i = 0; i < static_cast<int> (choices.size()); ++i)
-        menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
+    if (groups.size() == choices.size())
+    {
+        for (int i = 0; i < static_cast<int> (choices.size());)
+        {
+            const auto& group = groups[static_cast<std::size_t> (i)];
+            juce::PopupMenu sub;
+            bool holdsSelected = false;
+            for (; i < static_cast<int> (choices.size()) && groups[static_cast<std::size_t> (i)] == group; ++i)
+            {
+                sub.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
+                holdsSelected = holdsSelected || i == index;
+            }
+            menu.addSubMenu (group, sub, true, nullptr, holdsSelected);
+        }
+    }
+    else
+    {
+        for (int i = 0; i < static_cast<int> (choices.size()); ++i)
+            menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
+    }
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&display), [this] (int result) {
         if (result > 0)
             step (result - 1 - index);

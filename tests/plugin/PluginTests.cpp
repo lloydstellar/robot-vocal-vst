@@ -108,22 +108,80 @@ TEST_CASE ("the MIDI clip has one note per line, a beat before each bar line", "
     CHECK (file.getNumTracks() == 1);
 }
 
-TEST_CASE ("the panel opens and draws", "[plugin][editor]")
+namespace
+{
+    juce::Button* findKey (juce::Component& root, const juce::String& text)
+    {
+        for (auto* child : root.getChildren())
+        {
+            if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->getButtonText() == text)
+                return button;
+            if (auto* found = findKey (*child, text))
+                return found;
+        }
+        return nullptr;
+    }
+
+    /** Every shown control lies inside the control that holds it. */
+    void checkInside (juce::Component& parent)
+    {
+        for (auto* child : parent.getChildren())
+        {
+            if (! child->isVisible())
+                continue;
+            INFO (parent.getName() << " holds " << child->getName() << " at " << child->getBoundsInParent().toString());
+            CHECK (parent.getLocalBounds().expanded (1).contains (child->getBoundsInParent())); // a scaled child may round up a pixel
+            checkInside (*child);
+        }
+    }
+
+    void writeSnapshot (juce::Component& editor, const juce::String& name)
+    {
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+        CHECK (image.getWidth() == editor.getWidth());
+        juce::FileOutputStream out (outputFolder().getChildFile (name + ".png"));
+        if (out.openedOk())
+        {
+            out.setPosition (0);
+            out.truncate();
+            juce::PNGImageFormat().writeImageToStream (image, out);
+        }
+    }
+}
+
+TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][editor]")
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
+    plugin.song().setProperty (songState::ids::editorWidth, 1200, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
+    CHECK (editor->getWidth() == 1200);
+    CHECK (editor->getHeight() == 792);
     runMessageLoop (200);
-    const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
-    CHECK (image.getWidth() == editor->getWidth());
-    juce::FileOutputStream out (outputFolder().getChildFile ("panel.png"));
-    if (out.openedOk())
+    writeSnapshot (*editor, "panel");
+    for (const juce::String page : { "WORDS", "VOICE", "EFFECT", "OUT" })
     {
-        out.setPosition (0);
-        out.truncate();
-        juce::PNGImageFormat().writeImageToStream (image, out);
+        INFO (page);
+        auto* key = findKey (*editor, page);
+        REQUIRE (key != nullptr);
+        key->triggerClick();
+        runMessageLoop (100);
+        checkInside (*editor);
+        writeSnapshot (*editor, "panel-" + page.toLowerCase());
     }
+    /* the largest bank of voices, shown on the VOICE page */
+    findKey (*editor, "VOICE")->triggerClick();
+    auto* bank = findKey (*editor, "ESPEAK NG");
+    REQUIRE (bank != nullptr);
+    bank->triggerClick();
+    runMessageLoop (100);
+    auto* voice = findKey (*editor, "KLATT 5");
+    REQUIRE (voice != nullptr);
+    for (juce::Component* c = voice; c != editor.get(); c = c->getParentComponent())
+        CHECK (c->isVisible());
+    checkInside (*editor);
+    writeSnapshot (*editor, "panel-voice-espeak");
     plugin.editorBeingDeleted (editor.get());
 }

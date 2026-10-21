@@ -241,10 +241,24 @@ VoicePage::VoicePage (PluginProcessor& p)
 {
     for (const auto& v : rv::VoiceRegistry::standard()->all())
     {
+        const juce::String bank (v.engine);
         auto* key = voiceKeys.add (new KeyButton (v.name, KeyButton::Style::dark, KeyButton::Lamp::onCap));
         const juce::String id (v.id);
+        key->setTextHeight (12.5f);
         key->setTooltip (juce::String (v.description));
         key->onClick = [this, id] { processor.song().setProperty (ids::voice, id, nullptr); };
+        addChildComponent (key);
+        voiceBanks.add (bank);
+        banks.addIfNotAlreadyThere (bank);
+    }
+    for (const auto& bank : banks)
+    {
+        int count = 0;
+        for (const auto& b : voiceBanks)
+            count += b == bank ? 1 : 0;
+        auto* key = bankKeys.add (new KeyButton (bank, KeyButton::Style::dark, KeyButton::Lamp::onCap));
+        key->setTooltip ("The " + bank + " bank: " + juce::String (count) + (count == 1 ? " voice" : " voices") + ", shown in the keys below.");
+        key->onClick = [this, bank] { showBank (bank); };
         addAndMakeVisible (key);
     }
     note.setHelp ("The note the voice raps on. VOICE: the note it was made for.");
@@ -273,7 +287,12 @@ void VoicePage::refresh()
         voiceKeys[i]->setLampOn (on);
         if (on)
             description = all[static_cast<std::size_t> (i)].description;
+        /* a voice chosen elsewhere, on the panel or by the host, brings its bank */
+        if (on && voice != shownVoice)
+            shownBank = voiceBanks[i];
     }
+    shownVoice = voice;
+    showBank (shownBank.isEmpty() ? banks[0] : shownBank);
     note.setSelected (juce::String (static_cast<int> (song[ids::note])));
     feel.setSelected (juce::String (juce::roundToInt (static_cast<double> (song[ids::feel]) * 20.0) * 5));
     const double g = song[ids::gate];
@@ -281,21 +300,46 @@ void VoicePage::refresh()
     repaint();
 }
 
+void VoicePage::showBank (const juce::String& bank)
+{
+    shownBank = bank;
+    for (int i = 0; i < bankKeys.size(); ++i)
+        bankKeys[i]->setLampOn (banks[i] == bank);
+    for (int i = 0; i < voiceKeys.size(); ++i)
+        voiceKeys[i]->setVisible (voiceBanks[i] == bank);
+    resized();
+}
+
 void VoicePage::resized()
 {
+    constexpr int gap = 8;
     auto area = getLocalBounds();
     area.removeFromTop (22);
-    auto grid = area.removeFromTop (100);
-    const int perRow = 5;
-    const int gap = 8;
-    const int keyWidth = (grid.getWidth() - gap * (perRow - 1)) / perRow;
-    for (int i = 0; i < voiceKeys.size(); ++i)
+
+    auto bankRow = area.removeFromTop (32);
+    const int bankWidth = (bankRow.getWidth() - gap * (bankKeys.size() - 1)) / juce::jmax (1, bankKeys.size());
+    for (auto* key : bankKeys)
     {
-        const int row = i / perRow;
-        const int col = i % perRow;
-        voiceKeys[i]->setBounds (grid.getX() + col * (keyWidth + gap), grid.getY() + row * 46, keyWidth, 40);
+        key->setBounds (bankRow.removeFromLeft (bankWidth));
+        bankRow.removeFromLeft (gap);
     }
-    area.removeFromTop (34);
+
+    /* the shown bank's voices, ten to a row: the largest bank has nineteen */
+    area.removeFromTop (12);
+    auto grid = area.removeFromTop (78);
+    constexpr int perRow = 10;
+    const int keyWidth = (grid.getWidth() - gap * (perRow - 1)) / perRow;
+    int shown = 0;
+    for (auto* key : voiceKeys)
+    {
+        if (! key->isVisible())
+            continue;
+        const int row = shown / perRow;
+        const int col = shown % perRow;
+        key->setBounds (grid.getX() + col * (keyWidth + gap), grid.getY() + row * 42, keyWidth, 36);
+        ++shown;
+    }
+    area.removeFromTop (32);
     auto controls = area.removeFromTop (58);
     const int width = (controls.getWidth() - 2 * 24) / 3;
     note.setBounds (controls.removeFromLeft (width));
@@ -309,7 +353,7 @@ void VoicePage::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
     drawGroupRule (g, area.removeFromTop (14).toFloat(), "VOICE", juce::String (static_cast<int> (rv::VoiceRegistry::standard()->all().size())) + " VOICES");
-    area.removeFromTop (8 + 100);
+    area.removeFromTop (8 + 32 + 12 + 78 + 4);
     g.setFont (body (14.0f, Weight::medium));
     g.setColour (colour::legendDim);
     g.drawText (description, area.removeFromTop (22), juce::Justification::centredLeft, true);

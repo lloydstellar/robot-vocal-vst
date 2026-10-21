@@ -71,7 +71,11 @@ private:
     int lastCaret = -1;
 };
 
-/** VOICE: the voice, the note it sings on, how far its vowels sit after the step, and how long it holds them. */
+/**
+ * VOICE: the voice, the note it sings on, how far its vowels sit after the
+ * step, and how long it holds them. The voices come in banks, one per engine,
+ * the way a synth's patches do: a bank key shows its voices in the keys below.
+ */
 class VoicePage : public Page
 {
 public:
@@ -82,7 +86,13 @@ public:
     void paint (juce::Graphics&) override;
 
 private:
+    void showBank (const juce::String& bank);
+
+    juce::OwnedArray<KeyButton> bankKeys;
+    juce::StringArray banks;
     juce::OwnedArray<KeyButton> voiceKeys;
+    juce::StringArray voiceBanks;
+    juce::String shownBank, shownVoice;
     Selector note, feel, gate;
     juce::String description;
 };

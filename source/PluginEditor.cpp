@@ -64,7 +64,13 @@ PanelView::PanelView (PluginProcessor& p)
         processor.song().setProperty (ids::flow, id, nullptr);
         flow.setHelp (flowHelp (id));
     };
-    voice.setHelp ("The voice that raps the lyrics.");
+    voice.setHelp ("The voice that raps the lyrics. A click on the display lists them by bank.");
+    {
+        std::vector<juce::String> banks;
+        for (const auto& v : rv::VoiceRegistry::standard()->all())
+            banks.emplace_back (v.engine);
+        voice.setGroups (std::move (banks));
+    }
     voice.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::voice, id, nullptr); };
 
     wordsKey.setTooltip ("The lyrics and the key of every line.");
@@ -368,11 +374,12 @@ void PanelView::resized()
 
 PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (&p), processor (p), panel (p)
 {
+    /* read the stored width first: setting the limits resizes the editor, and resized() stores its width */
+    const int width = juce::jlimit (PanelView::baseWidth * 3 / 4, PanelView::baseWidth * 2, static_cast<int> (processor.song()[ids::editorWidth]));
     addAndMakeVisible (panel);
     setResizable (true, true);
     setResizeLimits (PanelView::baseWidth * 3 / 4, PanelView::baseHeight * 3 / 4, PanelView::baseWidth * 2, PanelView::baseHeight * 2);
     getConstrainer()->setFixedAspectRatio (static_cast<double> (PanelView::baseWidth) / PanelView::baseHeight);
-    const int width = juce::jlimit (PanelView::baseWidth * 3 / 4, PanelView::baseWidth * 2, static_cast<int> (processor.song()[ids::editorWidth]));
     setSize (width, width * PanelView::baseHeight / PanelView::baseWidth);
     processor.song().addListener (this);
 }
