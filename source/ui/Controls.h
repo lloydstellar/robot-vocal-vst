@@ -57,6 +57,27 @@ private:
     juce::String text;
 };
 
+/** The maker's web address, printed small on the panel; a click opens it in the browser. */
+class SiteLink : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    SiteLink (const juce::String& text, const juce::URL& url);
+
+    /** The width the address needs. */
+    int idealWidth() const;
+
+    void paint (juce::Graphics&) override;
+    void mouseEnter (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    juce::Font font() const;
+
+    juce::String text;
+    juce::URL url;
+};
+
 /** A printed label under or over a control, in the panel's legend lettering. */
 class Legend : public juce::Component
 {

@@ -49,6 +49,7 @@ private:
     Legend lineLegend { "LINE" }, bpmLegend { "BPM" }, barLegend { "BAR" }, stepLegend { "STEP" };
 
     KeyButton dragMidi { "DRAG MIDI CLIP", KeyButton::Style::amber };
+    SiteLink site { "lloydstellar.nl", juce::URL ("https://lloydstellar.nl") };
     Selector flow;
     Selector voice;
     StepRow steps;

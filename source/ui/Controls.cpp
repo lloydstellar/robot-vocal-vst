@@ -199,6 +199,32 @@ void Legend::paint (juce::Graphics& g)
     g.drawText (text, getLocalBounds(), justification, true);
 }
 
+SiteLink::SiteLink (const juce::String& t, const juce::URL& u) : text (t), url (u)
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+juce::Font SiteLink::font() const { return body (13.0f, Weight::medium); }
+
+int SiteLink::idealWidth() const { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font(), text)) + 4; }
+
+void SiteLink::paint (juce::Graphics& g)
+{
+    g.setFont (font());
+    g.setColour (isMouseOver() ? colour::legend : colour::legendDim);
+    g.drawText (text, getLocalBounds(), juce::Justification::centredRight, false);
+}
+
+void SiteLink::mouseEnter (const juce::MouseEvent&) { repaint(); }
+
+void SiteLink::mouseExit (const juce::MouseEvent&) { repaint(); }
+
+void SiteLink::mouseUp (const juce::MouseEvent& e)
+{
+    if (e.mouseWasClicked() && getLocalBounds().contains (e.getPosition()))
+        url.launchInDefaultBrowser();
+}
+
 Selector::Selector (const juce::String& l, std::vector<std::pair<juce::String, juce::String>> c) : label (l), choices (std::move (c))
 {
     addAndMakeVisible (previous);

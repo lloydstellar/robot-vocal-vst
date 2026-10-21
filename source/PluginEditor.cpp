@@ -47,12 +47,13 @@ PanelView::PanelView (PluginProcessor& p)
     setOpaque (true);
 
     for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &barDisplay, &stepDisplay, &lineLegend,
-             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey })
+             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
     for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
+    site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
     dragMidi.setTooltip ("Drag this key into the arrangement: a MIDI clip with one note per line, from a beat before its bar line to the next line's.");
     dragMidi.addMouseListener (this, false);
     dragMidi.onClick = [this] {
@@ -80,7 +81,7 @@ PanelView::PanelView (PluginProcessor& p)
     stepsKey.setTooltip ("The syllable chosen on the step row and its line: move it, change its note, stutter it.");
     voiceKey.setTooltip ("The voice, the note it raps on, feel and gate.");
     effectKey.setTooltip ("The robot effect, movement and room.");
-    outKey.setTooltip ("Which key plays the first line, how notes start and stop lines, and the song as audio.");
+    outKey.setTooltip ("The first key, its names in Live's piano roll, the song as audio, and how notes start and stop lines.");
     wordsKey.onClick = [this] { showPage (PageId::words); };
     stepsKey.onClick = [this] { showPage (PageId::steps); };
     voiceKey.onClick = [this] { showPage (PageId::voice); };
@@ -375,13 +376,13 @@ void PanelView::paint (juce::Graphics& g)
     g.drawText ("BUSY", header.removeFromRight (34), juce::Justification::centredRight, false);
     drawLamp (g, { static_cast<float> (header.getRight()) - 8.0f, static_cast<float> (header.getCentreY()) }, 7.0f, busy);
 
-    /* the help line */
+    /* the help line, with the maker's address at its right */
     auto bottom = getLocalBounds().reduced (24, 0).removeFromBottom (36);
     g.setColour (colour::rule);
     g.fillRect (bottom.getX(), bottom.getY(), bottom.getWidth(), 1);
     g.setFont (body (13.5f, Weight::medium));
     g.setColour (colour::legendDim);
-    g.drawText (help, bottom.withTrimmedTop (4), juce::Justification::centredLeft, true);
+    g.drawText (help, bottom.withTrimmedTop (4).withTrimmedRight (site.getWidth() + 24), juce::Justification::centredLeft, true);
 }
 
 void PanelView::resized()
@@ -425,6 +426,9 @@ void PanelView::resized()
         key->setBounds (keys.removeFromLeft (keyWidth));
         keys.removeFromLeft (12);
     }
+
+    /* in the help line, clear of the corner the window is sized by */
+    site.setBounds (getLocalBounds().reduced (24, 0).removeFromBottom (36).withTrimmedTop (4).removeFromRight (site.idealWidth()).translated (-16, 0));
 
     area.removeFromTop (16);
     area.removeFromBottom (44);

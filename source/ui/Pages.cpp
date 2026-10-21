@@ -3,6 +3,7 @@
 #include "dsp/Effect.h"
 #include "engine/AudioExport.h"
 #include "engine/LineEdit.h"
+#include "engine/NamesRack.h"
 #include "score/Ticks.h"
 #include "text/TextUtil.h"
 
@@ -148,6 +149,12 @@ void WordsPage::refresh()
             if (take.pickupSlots > 0)
                 row.info = "PICKUP " + juce::String (take.pickupSlots) + "  " + row.info;
         }
+        /* what the STEPS page changed in the line */
+        const auto edits = songState::lineEdits (processor.song(), i);
+        if (! edits.locks.empty())
+            row.info = "MOVED  " + row.info;
+        if (edits.flow)
+            row.info = juce::String (rv::FlowPreset::byId (*edits.flow).name) + "  " + row.info;
         if (i + 1 < static_cast<int> (split.texts.size()) && split.blocks[static_cast<std::size_t> (i + 1)] != split.blocks[static_cast<std::size_t> (i)])
             row.info += "  END";
         rows.push_back (row);
@@ -680,8 +687,8 @@ void EffectPage::paint (juce::Graphics& g)
 
 namespace
 {
-    /** The width of the AUDIO group at the right of the OUT page. */
-    constexpr int audioWidth = 260;
+    /** The OUT page's groups, left to right: keys, audio, window. */
+    constexpr int keysWidth = 456, audioWidth = 220, groupGap = 32;
 }
 
 OutPage::OutPage (PluginProcessor& p)
@@ -692,7 +699,7 @@ OutPage::OutPage (PluginProcessor& p)
               out.emplace_back (juce::String (n), songState::keyName (n));
           return out;
       }()),
-      windowSize ("WINDOW", [] {
+      windowSize ("SIZE", [] {
           std::vector<std::pair<juce::String, juce::String>> out;
           for (int percent : { 75, 90, 100, 110, 125, 150, 175, 200 })
               out.emplace_back (juce::String (percent * 10), juce::String (percent) + " %");
@@ -703,43 +710,54 @@ OutPage::OutPage (PluginProcessor& p)
     firstKey.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::baseKey, id.getIntValue(), nullptr); };
     windowSize.setHelp ("The size of this window.");
     windowSize.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::editorWidth, id.getIntValue(), nullptr); };
+    dragNames.setTooltip ("Drag this key onto the MIDI track, before Robot Vocal: a MIDI Effect Rack that shows the words of every line on its key in "
+                          "Live's piano roll. Drag it again after changing the lyrics.");
     dragAudio.setTooltip ("Drag this key into an audio track: the song as a WAV at this tempo, lined up with the MIDI clip when both start on the same bar.");
-    dragAudio.addMouseListener (this, false);
-    dragAudio.onClick = [this] {
-        if (! dragStarted)
-            dragAudio.setTooltip ("Drag the key itself into an audio track or the arrangement.");
-    };
+    for (auto* key : { &dragNames, &dragAudio })
+    {
+        key->addMouseListener (this, false);
+        addAndMakeVisible (key);
+    }
     addAndMakeVisible (firstKey);
     addAndMakeVisible (windowSize);
-    addAndMakeVisible (dragAudio);
     refresh();
 }
 
 void OutPage::mouseDown (const juce::MouseEvent& e)
 {
-    if (e.eventComponent == &dragAudio)
+    if (e.eventComponent == &dragAudio || e.eventComponent == &dragNames)
         dragStarted = false;
 }
 
 void OutPage::mouseDrag (const juce::MouseEvent& e)
 {
-    if (e.eventComponent == &dragAudio && ! dragStarted && e.getDistanceFromDragStart() > 6)
+    if ((e.eventComponent == &dragAudio || e.eventComponent == &dragNames) && ! dragStarted && e.getDistanceFromDragStart() > 6)
     {
         dragStarted = true;
-        startAudioDrag();
+        startDrag (*e.eventComponent);
     }
 }
 
-void OutPage::startAudioDrag()
+void OutPage::startDrag (juce::Component& key)
 {
-    const auto score = processor.score();
-    if (score == nullptr || score->lines.empty())
-        return;
-    const auto gain = juce::Decibels::decibelsToGain (processor.parameters.getRawParameterValue ("level")->load(), -60.0f);
-    const auto latency = juce::roundToInt (PluginProcessor::latencySeconds * score->sampleRate);
-    const auto file = audioExport::writeTemporary (*score, processor.song()[ids::baseKey], latency, gain, processor.song()[ids::title].toString());
+    const auto title = processor.song()[ids::title].toString();
+    const int baseKey = processor.song()[ids::baseKey];
+    juce::File file;
+    if (&key == &dragNames)
+    {
+        file = namesRack::writeTemporary (rv::splitIntoLines (processor.song()[ids::lyrics].toString().toStdString()).texts, baseKey, title);
+    }
+    else
+    {
+        const auto score = processor.score();
+        if (score == nullptr || score->lines.empty())
+            return;
+        const auto gain = juce::Decibels::decibelsToGain (processor.parameters.getRawParameterValue ("level")->load(), -60.0f);
+        const auto latency = juce::roundToInt (PluginProcessor::latencySeconds * score->sampleRate);
+        file = audioExport::writeTemporary (*score, baseKey, latency, gain, title);
+    }
     if (file != juce::File())
-        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, &dragAudio);
+        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, &key);
 }
 
 void OutPage::refresh()
@@ -760,21 +778,29 @@ void OutPage::resized()
     auto area = getLocalBounds();
     area.removeFromTop (22);
     auto row = area.removeFromTop (58);
-    firstKey.setBounds (row.removeFromLeft (220));
-    row.removeFromLeft (24);
-    windowSize.setBounds (row.removeFromLeft (220));
-    dragAudio.setBounds (row.removeFromRight (audioWidth).removeFromTop (40));
+    auto keys = row.removeFromLeft (keysWidth);
+    firstKey.setBounds (keys.removeFromLeft (220));
+    keys.removeFromLeft (16);
+    dragNames.setBounds (keys.removeFromTop (40));
+    row.removeFromLeft (groupGap);
+    dragAudio.setBounds (row.removeFromLeft (audioWidth).removeFromTop (40));
+    row.removeFromLeft (groupGap);
+    windowSize.setBounds (row);
 }
 
 void OutPage::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
     auto rules = area.removeFromTop (14).toFloat();
-    drawGroupRule (g, rules.removeFromRight (static_cast<float> (audioWidth)), "AUDIO");
-    drawGroupRule (g, rules.withTrimmedRight (32.0f), "NOTES AND LINES");
+    drawGroupRule (g, rules.removeFromLeft (static_cast<float> (keysWidth)), "KEYS");
+    rules.removeFromLeft (static_cast<float> (groupGap));
+    drawGroupRule (g, rules.removeFromLeft (static_cast<float> (audioWidth)), "AUDIO");
+    rules.removeFromLeft (static_cast<float> (groupGap));
+    drawGroupRule (g, rules, "WINDOW");
     g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
     g.setColour (colour::legendDim);
-    g.drawText ("WAV, LINED UP WITH THE MIDI CLIP", dragAudio.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
+    g.drawText ("FOR LIVE'S PIANO ROLL", dragNames.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
+    g.drawText ("WAV, LINED UP WITH THE CLIP", dragAudio.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
     area.removeFromTop (8 + 58 + 14);
     const auto first = songState::keyName (processor.song()[ids::baseKey]);
     drawParagraph (g,

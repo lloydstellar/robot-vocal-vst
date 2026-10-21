@@ -156,8 +156,9 @@ private:
 };
 
 /**
- * OUT: which key plays the first line, how notes start and stop lines, the
- * size of the window, and the song as audio to drag into the host.
+ * OUT: which key plays the first line and a rack that names the keys in
+ * Live's piano roll, the song as audio to drag into the host, the size of the
+ * window, and how notes start and stop lines.
  */
 class OutPage : public Page
 {
@@ -171,10 +172,11 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
 
 private:
-    void startAudioDrag();
+    void startDrag (juce::Component& key);
 
     Selector firstKey;
     Selector windowSize;
+    KeyButton dragNames { "DRAG KEY NAMES" };
     KeyButton dragAudio { "DRAG AUDIO" };
     bool dragStarted = false;
 };
