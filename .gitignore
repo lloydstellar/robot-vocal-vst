@@ -37,3 +37,6 @@ Builds-*/
 
 # Made by docs/manual/build.py on the way to the PDF
 docs/manual/manual.html
+
+# Packages to hand out, made by the workflows
+dist/
