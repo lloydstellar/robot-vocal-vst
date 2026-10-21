@@ -27,12 +27,13 @@ public:
     void mouseDrag (const juce::MouseEvent&) override;
 
 private:
-    enum class PageId { words, voice, effect, out };
+    enum class PageId { words, steps, voice, effect, out };
 
     void timerCallback() override;
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void showPage (PageId page);
     void selectLine (int line);
+    void stepClicked (int step, bool inPickup);
     void refreshSteps (int line, int bar, bool onBar);
     void refreshAll();
     void startMidiDrag();
@@ -53,17 +54,24 @@ private:
     StepRow steps;
 
     KeyButton wordsKey { "WORDS", KeyButton::Style::dark, KeyButton::Lamp::above };
+    KeyButton stepsKey { "STEPS", KeyButton::Style::dark, KeyButton::Lamp::above };
     KeyButton voiceKey { "VOICE", KeyButton::Style::dark, KeyButton::Lamp::above };
     KeyButton effectKey { "EFFECT", KeyButton::Style::dark, KeyButton::Lamp::above };
     KeyButton outKey { "OUT", KeyButton::Style::dark, KeyButton::Lamp::above };
 
     WordsPage words;
+    StepsPage stepsPage;
     VoicePage voicePage;
     EffectPage effectPage;
     OutPage outPage;
     PageId page = PageId::words;
 
     int selectedLine = 0;
+    /** The syllable chosen on the step row, by its slot, and the bar the row shows while the song stops. */
+    int chosenSlot = StepsPage::noSlot;
+    int stoppedBar = 0;
+    /** What the step row shows now. */
+    int rowLine = 0, rowBar = 0, rowSlots = 16;
     int shownLine = -2, shownBar = -1;
     bool shownOnBar = false;
     std::shared_ptr<const rv::LineScore> shownScore;

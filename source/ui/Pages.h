@@ -72,6 +72,50 @@ private:
 };
 
 /**
+ * STEPS: the syllable chosen on the step row (when it starts, its note, a
+ * stutter) and its line (bars, its own flow, back to the flow). The panel
+ * says which line, step and bar the step row shows.
+ */
+class StepsPage : public Page
+{
+public:
+    explicit StepsPage (PluginProcessor&);
+
+    /** The line the step row shows, the slot chosen on it (noSlot: none) and the bar shown when the song stops. */
+    void setChoice (int line, int slot, int shownBar);
+    static constexpr int noSlot = INT_MIN;
+
+    /** After a move the syllable stays chosen on its new slot. */
+    std::function<void (int slot)> onChooseSlot;
+    std::function<void (int bar)> onShowBar;
+
+    /** A click on the step row: chooses the syllable on [slot], or moves the chosen one there. */
+    void stepClicked (int slot);
+
+    void refresh() override;
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    const rv::LineTake* take() const;
+    rv::SongLine edits() const;
+    int chosenSyllable() const;
+    void edit (const rv::SongLine& next);
+    void moveBy (int delta);
+
+    std::shared_ptr<const rv::LineScore> score;
+    int line = 0, slot = noSlot, shownBar = 0;
+    KeyButton earlier { "EARLIER", KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
+    KeyButton later { "LATER", KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
+    KeyButton stutter { "STUTTER", KeyButton::Style::dark, KeyButton::Lamp::onCap };
+    KeyButton base { "BASE" };
+    KeyButton reflow { "REFLOW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
+    juce::OwnedArray<KeyButton> barKeys;
+    Selector note, lineFlow, bar;
+    juce::String syllableText, lineText;
+};
+
+/**
  * VOICE: the voice, the note it sings on, how far its vowels sit after the
  * step, and how long it holds them. The voices come in banks, one per engine,
  * the way a synth's patches do: a bank key shows its voices in the keys below.

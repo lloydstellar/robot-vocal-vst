@@ -1,6 +1,8 @@
 #include "Pages.h"
 
 #include "dsp/Effect.h"
+#include "engine/LineEdit.h"
+#include "score/Ticks.h"
 #include "text/TextUtil.h"
 
 using namespace theme;
@@ -214,6 +216,260 @@ void WordsPage::paint (juce::Graphics& g)
         left.removeFromBottom (18), juce::Justification::bottomLeft, true);
     area.removeFromLeft (24);
     drawGroupRule (g, area.removeFromTop (14).toFloat(), "KEYS");
+}
+
+/* ---------- STEPS ---------- */
+
+namespace
+{
+    std::vector<std::pair<juce::String, juce::String>> lineFlowChoices()
+    {
+        std::vector<std::pair<juce::String, juce::String>> out { { {}, "SONG FLOW" } };
+        for (const auto& f : rv::FlowPreset::all())
+            out.emplace_back (f.id, f.name);
+        return out;
+    }
+
+    /** "STEP 5", "BAR 2 STEP 5", or "PICKUP STEP 15" for a slot before the first bar line. */
+    juce::String slotName (int slot, int slotsPerBar)
+    {
+        const int bar = rv::floorDiv (slot, slotsPerBar);
+        const int step = rv::floorMod (slot, slotsPerBar) + 1;
+        if (bar < 0)
+            return "PICKUP STEP " + juce::String (step);
+        return (bar > 0 ? "BAR " + juce::String (bar + 1) + " " : juce::String()) + "STEP " + juce::String (step);
+    }
+}
+
+StepsPage::StepsPage (PluginProcessor& p)
+    : Page (p),
+      note ("NOTE", {}),
+      lineFlow ("LINE FLOW", lineFlowChoices()),
+      bar ("SHOWN BAR", {})
+{
+    note.setWraps (false);
+    bar.setWraps (false);
+    earlier.setTooltip ("Starts the chosen syllable a step earlier. The other syllables of the line stay where they are.");
+    later.setTooltip ("Starts the chosen syllable a step later. The other syllables of the line stay where they are.");
+    stutter.setTooltip ("Repeats the start of the chosen syllable two, four or eight times: ro-ro-ro-robot.");
+    base.setTooltip ("Puts the chosen syllable back on the song's note.");
+    note.setHelp ("The note of the chosen syllable, above or below the song's note: a melody.");
+    reflow.setTooltip ("Lets the flow place the line again. Lit while syllables of the line are moved by hand.");
+    lineFlow.setHelp ("A flow for this line only. SONG FLOW: the flow on the panel.");
+    bar.setHelp ("The bar of the line the step row shows while the song stops.");
+
+    earlier.onClick = [this] { moveBy (-1); };
+    later.onClick = [this] { moveBy (1); };
+    stutter.onClick = [this] {
+        if (const int s = chosenSyllable(); s >= 0)
+            edit (lineEdit::cycleStutter (edits(), s));
+    };
+    base.onClick = [this] {
+        if (const int s = chosenSyllable(); s >= 0)
+            edit (lineEdit::shiftNote (edits(), s, 0));
+    };
+    note.onChange = [this] (const juce::String& id) {
+        const int s = chosenSyllable();
+        if (s < 0)
+            return;
+        const auto e = edits();
+        const auto found = e.notes.find (s);
+        const int now = found != e.notes.end() ? found->second : 0;
+        if (id.getIntValue() != now)
+            edit (lineEdit::shiftNote (e, s, id.getIntValue() - now));
+    };
+    reflow.onClick = [this] { edit (lineEdit::reflow (edits())); };
+    lineFlow.onChange = [this] (const juce::String& id) {
+        edit (lineEdit::setFlow (edits(), id.isEmpty() ? std::nullopt : std::optional<std::string> (id.toStdString())));
+    };
+    bar.onChange = [this] (const juce::String& id) {
+        if (onShowBar)
+            onShowBar (id.getIntValue());
+    };
+    for (int n = 1; n <= 4; ++n)
+    {
+        auto* key = barKeys.add (new KeyButton (n == 1 ? juce::String ("1 BAR") : juce::String (n) + " BARS", KeyButton::Style::dark, KeyButton::Lamp::onCap));
+        key->setTooltip ("The line over " + juce::String (n) + (n == 1 ? " bar" : " bars") + ", placed by the flow. Lit: the bars the line has now.");
+        key->onClick = [this, n] { edit (lineEdit::setBars (edits(), n)); };
+        addAndMakeVisible (key);
+    }
+    for (auto* c : std::initializer_list<juce::Component*> { &earlier, &later, &stutter, &base, &reflow, &note, &lineFlow, &bar })
+        addAndMakeVisible (c);
+    refresh();
+}
+
+void StepsPage::setChoice (int l, int s, int b)
+{
+    line = l;
+    slot = s;
+    shownBar = b;
+    refresh();
+}
+
+const rv::LineTake* StepsPage::take() const
+{
+    if (score == nullptr)
+        return nullptr;
+    const auto* l = score->line (line);
+    return l != nullptr ? l->withPickup.get() : nullptr;
+}
+
+rv::SongLine StepsPage::edits() const { return songState::lineEdits (processor.song(), line); }
+
+int StepsPage::chosenSyllable() const
+{
+    const auto* t = take();
+    return t != nullptr && slot != noSlot ? lineEdit::syllableOn (edits(), *t, slot) : -1;
+}
+
+void StepsPage::edit (const rv::SongLine& next) { songState::setLineEdits (processor.song(), line, next); }
+
+void StepsPage::moveBy (int delta)
+{
+    const auto* t = take();
+    if (t == nullptr || slot == noSlot)
+        return;
+    if (const auto next = lineEdit::move (edits(), *t, slot, slot + delta))
+    {
+        slot += delta;
+        if (onChooseSlot)
+            onChooseSlot (slot);
+        edit (*next);
+    }
+}
+
+void StepsPage::stepClicked (int clicked)
+{
+    const auto* t = take();
+    if (t == nullptr)
+        return;
+    const auto e = edits();
+    if (lineEdit::syllableOn (e, *t, clicked) >= 0)
+    {
+        slot = clicked;
+        if (onChooseSlot)
+            onChooseSlot (slot);
+        refresh();
+        return;
+    }
+    /* an empty step: the chosen syllable moves there when it fits between its neighbours */
+    if (chosenSyllable() < 0)
+        return;
+    if (const auto next = lineEdit::move (e, *t, slot, clicked))
+    {
+        slot = clicked;
+        if (onChooseSlot)
+            onChooseSlot (slot);
+        edit (*next);
+    }
+}
+
+void StepsPage::refresh()
+{
+    score = processor.score();
+    const auto* t = take();
+    const auto e = edits();
+    const int s = chosenSyllable();
+    const bool chosen = s >= 0;
+    for (auto* c : std::initializer_list<juce::Component*> { &earlier, &later, &stutter, &base, &note })
+        c->setEnabled (chosen);
+
+    syllableText = {};
+    if (chosen)
+        for (const auto& ts : t->syllables)
+            if (ts.syllable == s)
+                syllableText = juce::String (ts.text).toUpperCase() + "   " + slotName (slot, t->slotsPerBar);
+
+    const auto repeats = e.stutters.find (s);
+    const bool stutters = chosen && repeats != e.stutters.end();
+    stutter.setButtonText (stutters ? "STUTTER X" + juce::String (repeats->second) : juce::String ("STUTTER"));
+    stutter.setLampOn (stutters);
+
+    const auto& song = processor.song();
+    int baseNote = song[ids::note];
+    if (baseNote < 0)
+        if (const auto* info = rv::VoiceRegistry::standard()->info (song[ids::voice].toString().toStdString()))
+            baseNote = info->note;
+    std::vector<std::pair<juce::String, juce::String>> notes;
+    if (chosen)
+        for (int offset = -24; offset <= 24; ++offset)
+            notes.emplace_back (juce::String (offset),
+                songState::keyName (baseNote + offset) + (offset == 0 ? juce::String() : (offset > 0 ? " +" : " ") + juce::String (offset)));
+    note.setChoices (std::move (notes));
+    if (chosen)
+    {
+        const auto found = e.notes.find (s);
+        note.setSelected (juce::String (found != e.notes.end() ? found->second : 0));
+    }
+
+    const int lineBars = t != nullptr ? lineEdit::bars (e, *t) : 0;
+    for (int i = 0; i < barKeys.size(); ++i)
+        barKeys[i]->setLampOn (lineBars == i + 1);
+    reflow.setLampOn (! e.locks.empty());
+    lineFlow.setSelected (juce::String (e.flow.value_or ("")));
+
+    std::vector<std::pair<juce::String, juce::String>> bars;
+    for (int b = 0; b < juce::jmax (1, lineBars); ++b)
+        bars.emplace_back (juce::String (b), "BAR " + juce::String (b + 1) + " OF " + juce::String (juce::jmax (1, lineBars)));
+    bar.setChoices (std::move (bars));
+    bar.setSelected (juce::String (shownBar));
+
+    lineText = "LINE " + juce::String (line + 1) + "   KEY " + songState::keyName (static_cast<int> (song[ids::baseKey]) + line);
+    repaint();
+}
+
+void StepsPage::resized()
+{
+    constexpr int gap = 12;
+    auto area = getLocalBounds();
+    area.removeFromTop (22);
+    const int column = (area.getWidth() - 32) / 2;
+    auto left = area.removeFromLeft (column);
+    area.removeFromLeft (32);
+    auto right = area;
+
+    auto keys = left.removeFromTop (40);
+    const int third = (column - 2 * gap) / 3;
+    earlier.setBounds (keys.removeFromLeft (third));
+    keys.removeFromLeft (gap);
+    later.setBounds (keys.removeFromLeft (third));
+    keys.removeFromLeft (gap);
+    stutter.setBounds (keys);
+    left.removeFromTop (gap);
+    auto notes = left.removeFromTop (58);
+    base.setBounds (notes.removeFromRight (116).removeFromTop (40));
+    notes.removeFromRight (16);
+    note.setBounds (notes);
+
+    auto barRow = right.removeFromTop (40);
+    const int quarter = (column - 3 * gap) / 4;
+    for (auto* key : barKeys)
+    {
+        key->setBounds (barRow.removeFromLeft (quarter));
+        barRow.removeFromLeft (gap);
+    }
+    right.removeFromTop (gap);
+    auto flowRow = right.removeFromTop (58);
+    reflow.setBounds (flowRow.removeFromRight (116).removeFromTop (40));
+    flowRow.removeFromRight (16);
+    lineFlow.setBounds (flowRow);
+    right.removeFromTop (gap);
+    bar.setBounds (right.removeFromTop (58).removeFromLeft (column / 2));
+}
+
+void StepsPage::paint (juce::Graphics& g)
+{
+    auto area = getLocalBounds();
+    const int column = (area.getWidth() - 32) / 2;
+    auto rules = area.removeFromTop (14).toFloat();
+    drawGroupRule (g, rules.removeFromLeft (static_cast<float> (column)), "SYLLABLE", syllableText.isEmpty() ? juce::String ("NONE CHOSEN") : syllableText);
+    rules.removeFromLeft (32.0f);
+    drawGroupRule (g, rules, "LINE", lineText);
+    area.removeFromTop (8 + 40 + 12 + 58 + 12);
+    drawParagraph (g,
+        "Click a syllable on the step row to choose it. With a syllable chosen, a click on an empty step "
+        "between the syllables around it moves it there.",
+        area.removeFromLeft (column).removeFromTop (58), 14.0f);
 }
 
 /* ---------- VOICE ---------- */

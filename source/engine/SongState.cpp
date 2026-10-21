@@ -2,6 +2,53 @@
 
 namespace songState
 {
+    namespace
+    {
+        juce::String mapToString (const std::map<int, int>& map)
+        {
+            juce::StringArray parts;
+            for (const auto& [key, value] : map)
+                parts.add (juce::String (key) + ":" + juce::String (value));
+            return parts.joinIntoString (" ");
+        }
+
+        std::map<int, int> mapFromString (const juce::String& text)
+        {
+            std::map<int, int> out;
+            for (const auto& part : juce::StringArray::fromTokens (text, " ", {}))
+                if (part.containsChar (':'))
+                    out[part.upToFirstOccurrenceOf (":", false, false).getIntValue()] = part.fromFirstOccurrenceOf (":", false, false).getIntValue();
+            return out;
+        }
+
+        std::vector<std::string> lineTexts (const juce::ValueTree& state)
+        {
+            return rv::splitIntoLines (state[ids::lyrics].toString().toStdString()).texts;
+        }
+
+        /** The child of line [index] when it still belongs to that line's text. */
+        juce::ValueTree lineChild (const juce::ValueTree& state, int index, const std::string& text)
+        {
+            const auto child = state.getChildWithName (ids::lines).getChild (index);
+            return child.isValid() && child[ids::text].toString().toStdString() == text ? child : juce::ValueTree();
+        }
+
+        rv::SongLine editsOf (const juce::ValueTree& child, const std::string& text)
+        {
+            rv::SongLine line { text };
+            if (! child.isValid())
+                return line;
+            if (const auto flow = child[ids::lineFlow].toString(); flow.isNotEmpty())
+                line.flow = flow.toStdString();
+            if (const int bars = child[ids::bars]; bars > 0)
+                line.bars = bars;
+            line.locks = mapFromString (child[ids::locks].toString());
+            line.notes = mapFromString (child[ids::notes].toString());
+            line.stutters = mapFromString (child[ids::stutters].toString());
+            return line;
+        }
+    }
+
     juce::String defaultLyrics()
     {
         return "I am the voice of the machine\n"
@@ -38,6 +85,85 @@ namespace songState
         ensure (ids::editorWidth, 1000);
         if (! state.getChildWithName (ids::memory).isValid())
             state.appendChild (juce::ValueTree (ids::memory), nullptr);
+        if (! state.getChildWithName (ids::lines).isValid())
+            state.appendChild (juce::ValueTree (ids::lines), nullptr);
+        matchLines (state);
+    }
+
+    void matchLines (juce::ValueTree& state)
+    {
+        const auto texts = lineTexts (state);
+        auto lines = state.getOrCreateChildWithName (ids::lines, nullptr);
+        std::vector<juce::ValueTree> old;
+        for (const auto& child : lines)
+            old.push_back (child);
+        std::vector<bool> used (old.size(), false);
+        std::vector<juce::ValueTree> next (texts.size());
+        const auto textOf = [] (const juce::ValueTree& child) { return child[ids::text].toString().toStdString(); };
+
+        /* the same line in the same place, then the same text wherever it went, then a new line */
+        for (std::size_t i = 0; i < texts.size() && i < old.size(); ++i)
+            if (textOf (old[i]) == texts[i])
+            {
+                next[i] = old[i];
+                used[i] = true;
+            }
+        for (std::size_t i = 0; i < texts.size(); ++i)
+            for (std::size_t j = 0; j < old.size() && ! next[i].isValid(); ++j)
+                if (! used[j] && textOf (old[j]) == texts[i])
+                {
+                    next[i] = old[j];
+                    used[j] = true;
+                }
+        for (std::size_t i = 0; i < texts.size(); ++i)
+            if (! next[i].isValid())
+                next[i] = juce::ValueTree (ids::line, { { ids::text, juce::String (texts[i]) } });
+
+        if (next == old)
+            return;
+        lines.removeAllChildren (nullptr);
+        for (auto& child : next)
+            lines.appendChild (child, nullptr);
+    }
+
+    rv::SongLine lineEdits (const juce::ValueTree& state, int index)
+    {
+        const auto texts = lineTexts (state);
+        if (index < 0 || index >= static_cast<int> (texts.size()))
+            return {};
+        const auto& text = texts[static_cast<std::size_t> (index)];
+        return editsOf (lineChild (state, index, text), text);
+    }
+
+    void setLineEdits (juce::ValueTree& state, int index, const rv::SongLine& edits)
+    {
+        const auto texts = lineTexts (state);
+        if (index < 0 || index >= static_cast<int> (texts.size()))
+            return;
+        matchLines (state);
+        auto child = lineChild (state, index, texts[static_cast<std::size_t> (index)]);
+        if (! child.isValid())
+            return;
+        const auto set = [&child] (const juce::Identifier& id, const juce::var& value, bool keep) {
+            if (keep)
+                child.setProperty (id, value, nullptr);
+            else
+                child.removeProperty (id, nullptr);
+        };
+        set (ids::lineFlow, juce::String (edits.flow.value_or ("")), edits.flow.has_value());
+        set (ids::bars, edits.bars.value_or (0), edits.bars.has_value());
+        set (ids::locks, mapToString (edits.locks), ! edits.locks.empty());
+        set (ids::notes, mapToString (edits.notes), ! edits.notes.empty());
+        set (ids::stutters, mapToString (edits.stutters), ! edits.stutters.empty());
+    }
+
+    void clearPlacements (juce::ValueTree& state)
+    {
+        for (auto child : state.getChildWithName (ids::lines))
+        {
+            child.removeProperty (ids::bars, nullptr);
+            child.removeProperty (ids::locks, nullptr);
+        }
     }
 
     rv::ScoreRequest toRequest (const juce::ValueTree& state, double bpm, double sampleRate)
@@ -58,6 +184,9 @@ namespace songState
         if (const int note = state[ids::note]; note >= 0)
             song.note = note;
         request.lyrics = state[ids::lyrics].toString().toStdString();
+        const auto texts = lineTexts (state);
+        for (std::size_t i = 0; i < texts.size(); ++i)
+            song.lines.push_back (editsOf (lineChild (state, static_cast<int> (i), texts[i]), texts[i]));
         request.bpm = bpm;
         request.sampleRate = sampleRate;
         return request;

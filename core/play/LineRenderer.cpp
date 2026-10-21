@@ -161,7 +161,7 @@ namespace rv
             for (const auto& placed : placement.placed)
             {
                 const auto& syllable = line.syllables[static_cast<std::size_t> (placed.syllable)];
-                TakeSyllable s { syllable.text, placed.slot, placed.length, syllable.stress != Stress::none, endOfTime, 0, noFrame };
+                TakeSyllable s { syllable.text, placed.slot, placed.length, syllable.stress != Stress::none, endOfTime, 0, noFrame, placed.syllable };
                 for (const auto& p : phones)
                 {
                     if (p.syllable != placed.syllable)
@@ -202,10 +202,16 @@ namespace rv
             p.withPickup = flowPlacer::place (p.syllables, *p.preset, request.bpm, bars, locks, INT_MIN);
             if (p.hasPickup())
             {
-                /* the same bars without the pickup; more bars only when the syllables do not fit */
+                /*
+                 * The same bars without the pickup. Syllables moved into the pickup
+                 * leave the flow no room before the bar line, so the moves give way
+                 * first; more bars only when the syllables do not fit.
+                 */
                 p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, p.withPickup.bars, locks, 0);
-                if (p.onBar.cost > 1e300 && ! bars)
-                    p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, std::nullopt, locks, 0);
+                if (p.onBar.cost > 1e300 && ! locks.empty())
+                    p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, p.withPickup.bars, {}, 0);
+                if (p.onBar.cost > 1e300)
+                    p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, std::nullopt, {}, 0);
             }
             else
                 p.onBar = p.withPickup;

@@ -24,6 +24,8 @@ namespace rv
         std::int64_t start = 0;
         std::int64_t vowelStart = 0;
         std::int64_t end = 0;
+        /** Its index among the syllables of the line. */
+        int syllable = 0;
     };
 
     /**

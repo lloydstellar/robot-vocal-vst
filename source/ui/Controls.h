@@ -94,6 +94,12 @@ public:
     /** The group of every choice, in order: the list then opens with one submenu per group. */
     void setGroups (std::vector<juce::String> groupOfChoice);
 
+    /** New choices; the same id stays selected when it is still there. No choices: an empty display. */
+    void setChoices (std::vector<std::pair<juce::String, juce::String>> choices);
+
+    /** Whether the arrow keys go round from the last choice to the first. */
+    void setWraps (bool wraps);
+
     void resized() override;
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -105,6 +111,7 @@ private:
     std::vector<std::pair<juce::String, juce::String>> choices; // id, name
     std::vector<juce::String> groups;
     int index = 0;
+    bool wraps = true;
     KeyButton previous { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton next { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
     SegmentDisplay display { SegmentDisplay::Kind::seg14, 12, 15.0f };
@@ -123,24 +130,38 @@ struct StepCell
  * sixteen steps of a bar, in the four colour groups of a classic drum
  * machine. A lamp above every key follows the playhead.
  */
-class StepRow : public juce::Component
+class StepRow : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     StepRow();
 
-    /** [pickup] holds the last four steps of the bar before, [bar] the steps of the bar (16, or 12 in triplets). */
-    void setSteps (std::vector<StepCell> pickup, std::vector<StepCell> bar, const juce::String& barLabel);
+    /**
+     * [pickup] holds the last four steps of the bar before, [bar] the steps of
+     * the bar (16, or 12 in triplets); the labels go over the two groups.
+     */
+    void setSteps (std::vector<StepCell> pickup, std::vector<StepCell> bar, const juce::String& pickupLabel, const juce::String& barLabel);
 
     /** The lit lamp: a step of the bar, or of the pickup when [inPickup]; -1 for none. */
     void setLamp (int step, bool inPickup);
 
+    /** The chosen step, ringed: a step of the bar, or of the pickup when [inPickup]; -1 for none. */
+    void setChosen (int step, bool inPickup);
+
+    /** A click on a step of the bar, or of the pickup when [inPickup]. */
+    std::function<void (int step, bool inPickup)> onStep;
+
     void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 
 private:
-    void paintKey (juce::Graphics&, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lamp) const;
+    /** Where key [index] is: 0 to 3 the pickup, then the steps of the bar. */
+    juce::Rectangle<float> keyArea (int index) const;
+    void paintKey (juce::Graphics&, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lamp, bool chosen) const;
 
     std::vector<StepCell> pickup, bar;
-    juce::String barLabel { "BAR 1" };
+    juce::String pickupLabel { "PICKUP" }, barLabel { "BAR 1" };
     int lamp = -1;
     bool lampInPickup = false;
+    int chosen = -1;
+    bool chosenInPickup = false;
 };

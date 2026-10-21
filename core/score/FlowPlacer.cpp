@@ -160,7 +160,11 @@ namespace rv::flowPlacer
             const int n = static_cast<int> (syl.size());
             const int s = preset.slotsPerBar();
             const double slotMs = 60'000.0 / bpm / (s / 4.0);
-            const int first = std::max (-preset.maxPickup, firstFreeSlot);
+            int first = std::max (-preset.maxPickup, firstFreeSlot);
+            /* a syllable moved deeper into the pickup than the flow itself would go */
+            for (const auto& lock : locks)
+                if (lock.second >= firstFreeSlot)
+                    first = std::min (first, lock.second);
             const int total = bars * s;
             const int width = total - first;
             if (width < n)

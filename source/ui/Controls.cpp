@@ -230,6 +230,22 @@ void Selector::setSelected (const juce::String& id)
 
 void Selector::setGroups (std::vector<juce::String> groupOfChoice) { groups = std::move (groupOfChoice); }
 
+void Selector::setChoices (std::vector<std::pair<juce::String, juce::String>> c)
+{
+    const auto id = selected();
+    choices = std::move (c);
+    index = 0;
+    display.setText ({});
+    for (int i = 0; i < static_cast<int> (choices.size()); ++i)
+        if (choices[static_cast<std::size_t> (i)].first == id || i == 0)
+        {
+            index = i;
+            display.setText (choices[static_cast<std::size_t> (i)].second);
+        }
+}
+
+void Selector::setWraps (bool w) { wraps = w; }
+
 juce::String Selector::selected() const
 {
     return choices.empty() ? juce::String() : choices[static_cast<std::size_t> (index)].first;
@@ -240,7 +256,10 @@ void Selector::step (int delta)
     if (choices.empty())
         return;
     const auto count = static_cast<int> (choices.size());
-    index = (index + delta + count) % count;
+    const int chosen = wraps ? (index + delta + count) % count : juce::jlimit (0, count - 1, index + delta);
+    if (chosen == index)
+        return;
+    index = chosen;
     display.setText (choices[static_cast<std::size_t> (index)].second);
     if (onChange)
         onChange (selected());
@@ -298,15 +317,57 @@ void Selector::mouseUp (const juce::MouseEvent& e)
 
 StepRow::StepRow()
 {
-    setInterceptsMouseClicks (false, false);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
-void StepRow::setSteps (std::vector<StepCell> p, std::vector<StepCell> b, const juce::String& label)
+void StepRow::setSteps (std::vector<StepCell> p, std::vector<StepCell> b, const juce::String& pickupText, const juce::String& barText)
 {
     pickup = std::move (p);
     bar = std::move (b);
-    barLabel = label;
+    pickupLabel = pickupText;
+    barLabel = barText;
     repaint();
+}
+
+void StepRow::setChosen (int step, bool inPickup)
+{
+    if (chosen != step || chosenInPickup != inPickup)
+    {
+        chosen = step;
+        chosenInPickup = inPickup;
+        repaint();
+    }
+}
+
+juce::Rectangle<float> StepRow::keyArea (int index) const
+{
+    /* room at the sides for the ring around a chosen key */
+    auto area = getLocalBounds().toFloat().reduced (3.0f, 0.0f);
+    const int slots = juce::jmax (1, static_cast<int> (bar.size()));
+    const float groupGap = 18.0f;
+    const float gap = 6.0f;
+    const int keys = slots + 4;
+    const float keyWidth = (area.getWidth() - groupGap - gap * static_cast<float> (keys - 2)) / static_cast<float> (keys);
+    area.removeFromTop (16.0f + 6.0f);
+    const float x = area.getX() + static_cast<float> (index) * (keyWidth + gap) + (index >= 4 ? groupGap - gap : 0.0f);
+    return { x, area.getY(), keyWidth, area.getHeight() };
+}
+
+void StepRow::mouseUp (const juce::MouseEvent& e)
+{
+    if (! onStep || ! e.mouseWasClicked())
+        return;
+    const int keys = 4 + static_cast<int> (bar.size());
+    for (int i = 0; i < keys; ++i)
+        if (keyArea (i).contains (e.position))
+        {
+            const int slots = static_cast<int> (bar.size());
+            if (i < 4)
+                onStep (slots - 4 + i, true);
+            else
+                onStep (i - 4, false);
+            return;
+        }
 }
 
 void StepRow::setLamp (int step, bool inPickup)
@@ -319,10 +380,15 @@ void StepRow::setLamp (int step, bool inPickup)
     }
 }
 
-void StepRow::paintKey (juce::Graphics& g, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lit) const
+void StepRow::paintKey (juce::Graphics& g, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lit, bool isChosen) const
 {
     drawLamp (g, { area.getCentreX(), area.getY() + 3.0f }, 6.0f, lit);
     auto key = area.withTrimmedTop (11.0f).withHeight (48.0f);
+    if (isChosen)
+    {
+        g.setColour (colour::legend);
+        g.drawRoundedRectangle (key.expanded (2.5f), 5.0f, 1.5f);
+    }
     drawKeyCap (g, key, colour::stepKeys[group], colour::stepEdges[group], false);
     if (cell.hold)
     {
@@ -348,33 +414,25 @@ void StepRow::paintKey (juce::Graphics& g, juce::Rectangle<float> area, int numb
 
 void StepRow::paint (juce::Graphics& g)
 {
-    auto area = getLocalBounds().toFloat();
     const int slots = juce::jmax (1, static_cast<int> (bar.size()));
     const int perBeat = juce::jmax (1, slots / 4);
-    const float groupGap = 18.0f;
-    const float gap = 6.0f;
-    const int keys = slots + 4;
-    const float keyWidth = (area.getWidth() - groupGap - gap * static_cast<float> (keys - 2)) / static_cast<float> (keys);
-    const float pickupWidth = 4 * keyWidth + 3 * gap;
+    const auto firstPickup = keyArea (0);
+    const auto lastPickup = keyArea (3);
+    const auto firstStep = keyArea (4);
 
-    auto labels = area.removeFromTop (16.0f);
-    drawGroupRule (g, labels.withWidth (pickupWidth), "PICKUP");
-    drawGroupRule (g, labels.withTrimmedLeft (pickupWidth + groupGap), barLabel);
-    area.removeFromTop (6.0f);
+    const auto labels = getLocalBounds().toFloat().removeFromTop (16.0f);
+    drawGroupRule (g, labels.withX (firstPickup.getX()).withRight (lastPickup.getRight()), pickupLabel);
+    drawGroupRule (g, labels.withX (firstStep.getX()).withRight (keyArea (3 + slots).getRight()), barLabel);
 
-    float x = area.getX();
     for (int i = 0; i < 4; ++i)
     {
         const int step = slots - 4 + i;
         const auto cell = i < static_cast<int> (pickup.size()) ? pickup[static_cast<std::size_t> (i)] : StepCell {};
-        paintKey (g, { x, area.getY(), keyWidth, area.getHeight() }, step + 1, (step / perBeat) % 4, cell, lampInPickup && lamp == step);
-        x += keyWidth + gap;
+        paintKey (g, keyArea (i), step + 1, (step / perBeat) % 4, cell, lampInPickup && lamp == step, chosenInPickup && chosen == step);
     }
-    x += groupGap - gap;
     for (int i = 0; i < slots; ++i)
     {
         const auto cell = i < static_cast<int> (bar.size()) ? bar[static_cast<std::size_t> (i)] : StepCell {};
-        paintKey (g, { x, area.getY(), keyWidth, area.getHeight() }, i + 1, (i / perBeat) % 4, cell, ! lampInPickup && lamp == i);
-        x += keyWidth + gap;
+        paintKey (g, keyArea (4 + i), i + 1, (i / perBeat) % 4, cell, ! lampInPickup && lamp == i, ! chosenInPickup && chosen == i);
     }
 }

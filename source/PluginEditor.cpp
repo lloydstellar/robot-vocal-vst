@@ -38,6 +38,7 @@ PanelView::PanelView (PluginProcessor& p)
       flow ("FLOW", flowChoices()),
       voice ("VOICE", voiceChoices()),
       words (p, [this] (int line) { selectLine (line); }),
+      stepsPage (p),
       voicePage (p),
       effectPage (p),
       outPage (p)
@@ -46,9 +47,9 @@ PanelView::PanelView (PluginProcessor& p)
     setOpaque (true);
 
     for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &barDisplay, &stepDisplay, &lineLegend,
-             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &wordsKey, &voiceKey, &effectKey, &outKey })
+             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey })
         addAndMakeVisible (c);
-    for (auto* child : std::initializer_list<juce::Component*> { &words, &voicePage, &effectPage, &outPage })
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
@@ -61,6 +62,8 @@ PanelView::PanelView (PluginProcessor& p)
 
     flow.setHelp ("The flow: how the syllables go in the bar.");
     flow.onChange = [this] (const juce::String& id) {
+        /* the slots of the new flow mean something else: every line is placed again */
+        songState::clearPlacements (processor.song());
         processor.song().setProperty (ids::flow, id, nullptr);
         flow.setHelp (flowHelp (id));
     };
@@ -74,13 +77,26 @@ PanelView::PanelView (PluginProcessor& p)
     voice.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::voice, id, nullptr); };
 
     wordsKey.setTooltip ("The lyrics and the key of every line.");
+    stepsKey.setTooltip ("The syllable chosen on the step row and its line: move it, change its note, stutter it.");
     voiceKey.setTooltip ("The voice, the note it raps on, feel and gate.");
     effectKey.setTooltip ("The robot effect, movement and room.");
     outKey.setTooltip ("Which key plays the first line, and how notes start and stop lines.");
     wordsKey.onClick = [this] { showPage (PageId::words); };
+    stepsKey.onClick = [this] { showPage (PageId::steps); };
     voiceKey.onClick = [this] { showPage (PageId::voice); };
     effectKey.onClick = [this] { showPage (PageId::effect); };
     outKey.onClick = [this] { showPage (PageId::out); };
+
+    steps.setTooltip ("Click a syllable to choose it and change it on the STEPS page. With a syllable chosen, a click on an empty step moves it there.");
+    steps.onStep = [this] (int step, bool inPickup) { stepClicked (step, inPickup); };
+    stepsPage.onChooseSlot = [this] (int slot) {
+        chosenSlot = slot;
+        shownLine = -2;
+    };
+    stepsPage.onShowBar = [this] (int bar) {
+        stoppedBar = bar;
+        shownLine = -2;
+    };
 
     processor.song().addListener (this);
     refreshAll();
@@ -98,10 +114,12 @@ void PanelView::showPage (PageId id)
 {
     page = id;
     words.setVisible (id == PageId::words);
+    stepsPage.setVisible (id == PageId::steps);
     voicePage.setVisible (id == PageId::voice);
     effectPage.setVisible (id == PageId::effect);
     outPage.setVisible (id == PageId::out);
     wordsKey.setLampOn (id == PageId::words);
+    stepsKey.setLampOn (id == PageId::steps);
     voiceKey.setLampOn (id == PageId::voice);
     effectKey.setLampOn (id == PageId::effect);
     outKey.setLampOn (id == PageId::out);
@@ -109,8 +127,26 @@ void PanelView::showPage (PageId id)
 
 void PanelView::selectLine (int line)
 {
+    if (line != selectedLine)
+    {
+        chosenSlot = StepsPage::noSlot;
+        stoppedBar = 0;
+        shownLine = -2;
+    }
     selectedLine = line;
     words.setSelected (line);
+    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+}
+
+void PanelView::stepClicked (int step, bool inPickup)
+{
+    /* while the song plays the row shows the line that plays */
+    if (rowLine != selectedLine)
+        selectLine (rowLine);
+    const int slot = (inPickup ? rowBar - 1 : rowBar) * rowSlots + step;
+    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+    stepsPage.stepClicked (slot);
+    showPage (PageId::steps);
 }
 
 void PanelView::refreshAll()
@@ -120,6 +156,7 @@ void PanelView::refreshAll()
     flow.setHelp (flowHelp (song[ids::flow].toString()));
     voice.setSelected (song[ids::voice].toString());
     words.refresh();
+    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
     voicePage.refresh();
     effectPage.refresh();
     outPage.refresh();
@@ -145,7 +182,8 @@ void PanelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifi
 void PanelView::refreshSteps (int line, int bar, bool onBar)
 {
     std::vector<StepCell> pickup (4), cells;
-    juce::String label = bar == 0 ? "BAR 1" : "BAR " + juce::String (bar + 1);
+    juce::String label = "BAR " + juce::String (bar + 1);
+    const juce::String pickupLabel = bar == 0 ? juce::String ("PICKUP") : "BAR " + juce::String (bar);
     const rv::LineTake* take = nullptr;
     if (shownScore != nullptr)
         if (const auto* l = shownScore->line (line))
@@ -182,7 +220,27 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
                     cell.hold = true;
         }
     }
-    steps.setSteps (std::move (pickup), std::move (cells), label);
+    steps.setSteps (std::move (pickup), std::move (cells), pickupLabel, label);
+
+    rowLine = line;
+    rowBar = bar;
+    rowSlots = slots;
+    /* the ring around the chosen syllable's step */
+    int chosenStep = -1;
+    bool chosenInPickup = false;
+    if (line == selectedLine && chosenSlot != StepsPage::noSlot)
+    {
+        const int b = rv::floorDiv (chosenSlot, slots);
+        const int step = rv::floorMod (chosenSlot, slots);
+        if (b == bar)
+            chosenStep = step;
+        else if (b == bar - 1 && step >= slots - 4)
+        {
+            chosenStep = step;
+            chosenInPickup = true;
+        }
+    }
+    steps.setChosen (chosenStep, chosenInPickup);
 }
 
 void PanelView::timerCallback()
@@ -207,6 +265,9 @@ void PanelView::timerCallback()
             slots = l->withPickup->slotsPerBar;
     if (playing)
         bar = juce::jmax (0, rv::floorDiv (now.slot, slots));
+    else if (score != nullptr)
+        if (const auto* l = score->line (line))
+            bar = juce::jlimit (0, juce::jmax (0, l->withPickup->bars - 1), stoppedBar);
     if (line != shownLine || bar != shownBar || score != shownScore || now.onBar != shownOnBar)
     {
         shownLine = line;
@@ -214,6 +275,7 @@ void PanelView::timerCallback()
         shownScore = score;
         shownOnBar = now.onBar;
         refreshSteps (line, bar, playing && now.onBar);
+        stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
         juce::String text, legendText = "LINE";
         if (score != nullptr)
             if (const auto* l = score->line (line))
@@ -358,7 +420,7 @@ void PanelView::resized()
     area.removeFromTop (10);
     auto keys = area.removeFromTop (52);
     const int keyWidth = 130;
-    for (auto* key : { &wordsKey, &voiceKey, &effectKey, &outKey })
+    for (auto* key : { &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey })
     {
         key->setBounds (keys.removeFromLeft (keyWidth));
         keys.removeFromLeft (12);
@@ -366,7 +428,7 @@ void PanelView::resized()
 
     area.removeFromTop (16);
     area.removeFromBottom (44);
-    for (auto* child : std::initializer_list<juce::Component*> { &words, &voicePage, &effectPage, &outPage })
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
         child->setBounds (area);
 }
 

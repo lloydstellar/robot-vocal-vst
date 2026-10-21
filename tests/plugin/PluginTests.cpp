@@ -161,7 +161,7 @@ TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][edit
     CHECK (editor->getHeight() == 792);
     runMessageLoop (200);
     writeSnapshot (*editor, "panel");
-    for (const juce::String page : { "WORDS", "VOICE", "EFFECT", "OUT" })
+    for (const juce::String page : { "WORDS", "STEPS", "VOICE", "EFFECT", "OUT" })
     {
         INFO (page);
         auto* key = findKey (*editor, page);
@@ -183,5 +183,52 @@ TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][edit
         CHECK (c->isVisible());
     checkInside (*editor);
     writeSnapshot (*editor, "panel-voice-espeak");
+    plugin.editorBeingDeleted (editor.get());
+}
+
+namespace
+{
+    template <typename Type>
+    Type* findChild (juce::Component& root)
+    {
+        for (auto* child : root.getChildren())
+        {
+            if (auto* found = dynamic_cast<Type*> (child))
+                return found;
+            if (auto* found = findChild<Type> (*child))
+                return found;
+        }
+        return nullptr;
+    }
+}
+
+TEST_CASE ("a click on a step chooses its syllable, and LATER moves it a step", "[plugin][editor][steps]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    runMessageLoop (200);
+    auto* row = findChild<StepRow> (*editor);
+    REQUIRE (row != nullptr);
+    REQUIRE (row->onStep != nullptr);
+
+    /* "the" of line 1 starts on step 3 of the first bar */
+    const auto& take = *plugin.score()->lines[0].withPickup;
+    const auto the = std::find_if (take.syllables.begin(), take.syllables.end(), [] (const rv::TakeSyllable& s) { return s.text == "the"; });
+    REQUIRE (the != take.syllables.end());
+    REQUIRE (the->slot >= 0);
+    row->onStep (the->slot, false);
+    runMessageLoop (100);
+    auto* later = findKey (*editor, "LATER");
+    REQUIRE (later != nullptr);
+    CHECK (later->isEnabled());
+    later->triggerClick();
+    runMessageLoop (100);
+    const auto edits = songState::lineEdits (plugin.song(), 0);
+    REQUIRE (edits.locks.contains (the->syllable));
+    CHECK (edits.locks.at (the->syllable) == the->slot + 1);
+    writeSnapshot (*editor, "panel-steps-chosen");
     plugin.editorBeingDeleted (editor.get());
 }

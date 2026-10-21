@@ -252,8 +252,10 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     state.copyPropertiesAndChildrenFrom (loaded, nullptr);
 }
 
-void PluginProcessor::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
+void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
 {
+    if (tree == state && property == songState::ids::lyrics)
+        songState::matchLines (state);
     if (property == songState::ids::baseKey)
     {
         /* which key plays which line changes nothing in the sound */

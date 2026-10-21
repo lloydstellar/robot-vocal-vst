@@ -30,6 +30,18 @@ namespace songState
         inline const juce::Identifier baseKey { "baseKey" };
         /** The width of the plugin window, in pixels at 100 %. */
         inline const juce::Identifier editorWidth { "editorWidth" };
+        /** The edits of every line, one child per line of the lyrics, matched by its text. */
+        inline const juce::Identifier lines { "Lines" };
+        inline const juce::Identifier line { "Line" };
+        inline const juce::Identifier text { "text" };
+        /** Empty: the song's flow. */
+        inline const juce::Identifier lineFlow { "lineFlow" };
+        /** 0: as many bars as the flow wants. */
+        inline const juce::Identifier bars { "bars" };
+        /** "syllable:slot ...", "syllable:semitones ...", "syllable:repeats ...". */
+        inline const juce::Identifier locks { "locks" };
+        inline const juce::Identifier notes { "notes" };
+        inline const juce::Identifier stutters { "stutters" };
         inline const juce::Identifier memory { "Memory" };
         inline const juce::Identifier entry { "Note" };
         inline const juce::Identifier key { "key" };
@@ -44,6 +56,20 @@ namespace songState
 
     /** Fills in what an older or damaged state misses. */
     void repair (juce::ValueTree& state);
+
+    /**
+     * Gives every line of the lyrics its child in Lines again after the lyrics
+     * changed. A line keeps its edits while its text stays the same, also when
+     * lines above it come or go; a line whose text changed starts without edits.
+     */
+    void matchLines (juce::ValueTree& state);
+
+    /** The flow, bars, locks, notes and stutters of line [index] of the lyrics. */
+    rv::SongLine lineEdits (const juce::ValueTree& state, int index);
+    void setLineEdits (juce::ValueTree& state, int index, const rv::SongLine& edits);
+
+    /** Lets the flow place every line again: after the song's flow changed, the slots mean something else. */
+    void clearPlacements (juce::ValueTree& state);
 
     /** The song and lyrics as the renderer wants them, for this tempo and sample rate. */
     rv::ScoreRequest toRequest (const juce::ValueTree& state, double bpm, double sampleRate);
