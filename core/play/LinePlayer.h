@@ -1,0 +1,167 @@
+#pragma once
+
+#include "play/LineScore.h"
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace rv
+{
+    /** Where the host is, as it reports it for the first sample of a block. */
+    struct HostTransport
+    {
+        bool playing = false;
+        /** Quarter notes, where the MIDI of this block falls (the host sends it a latency early). */
+        double ppq = 0.0;
+        double bpm = 120.0;
+        /** The bar the block starts in, when the host says. */
+        std::optional<double> barStartPpq;
+        double barQuarters = 4.0;
+        /** The loop the host plays, in quarter notes, when it loops. */
+        std::optional<double> loopStart, loopEnd;
+    };
+
+    struct MidiNote
+    {
+        int offset = 0;
+        int key = 0;
+        bool on = true;
+    };
+
+    /**
+     * Where line notes started, remembered while the song plays, so a note that
+     * the host chases (play pressed in the middle of a note) plays on from the
+     * right syllable instead of starting its line again. Fixed size: it is
+     * written on the audio thread.
+     */
+    class NoteMemory
+    {
+    public:
+        struct Entry
+        {
+            int key = -1;
+            double start = 0.0;
+            double end = -1.0; // -1: not seen ending yet
+        };
+
+        static constexpr int capacity = 512;
+
+        void noteOn (int key, double ppq);
+        void noteOff (int key, double ppq);
+
+        /** The start of a remembered note on [key] that was sounding at [ppq] and started before it. */
+        std::optional<double> startBefore (int key, double ppq) const;
+
+        void clear() { count = 0; }
+        int size() const { return count; }
+        const Entry& at (int i) const { return entries[static_cast<std::size_t> (i)]; }
+        void add (const Entry& e);
+
+    private:
+        std::array<Entry, capacity> entries {};
+        int count = 0;
+        int nextSlot = 0;
+    };
+
+    /**
+     * Plays the lines of a LineScore when MIDI notes ask for them, on the
+     * timeline of the host: "lines as notes". A note on key [baseKey] + n plays
+     * line n. The line starts on the first bar line from the start of its note;
+     * the time before that bar line is room for its pickup, and a line that has
+     * no room plays its take without a pickup. The plugin reports [latency] to
+     * the host, so the consonants before a beat can sound before it.
+     *
+     * A line sounds until its note stops (it finishes the syllable it is in), or
+     * until the next line starts; a note held past the end of its line goes on
+     * with the next line of the block. Nothing here allocates or locks: it runs
+     * on the audio thread.
+     */
+    class LinePlayer
+    {
+    public:
+        static constexpr int maxVoices = 8;
+
+        void prepare (double sampleRate, int latencySamples);
+
+        /** Silence at once and forget the held notes. */
+        void reset();
+
+        int baseKey = 36;
+
+        /**
+         * Renders [frames] samples into [out] (added to what is there), for the
+         * notes of this block. [score] may be null: then nothing new starts.
+         */
+        void process (const LineScore* score, const HostTransport& transport, const MidiNote* notes, int noteCount, float* const* out, int channels, int frames);
+
+        /** The lowest generation of score a voice still plays: older scores can be freed. */
+        std::uint64_t oldestGenerationInUse() const { return oldestInUse.load(); }
+
+        /** What plays now, for the panel: the line, the syllable and the slot in the line (negative in a pickup). */
+        struct Now
+        {
+            int line = -1;
+            int syllable = -1;
+            int slot = 0;
+            bool pickup = false;
+        };
+
+        Now now() const;
+
+        NoteMemory memory;
+
+    private:
+        struct Voice
+        {
+            bool active = false;
+            const LineScore* score = nullptr;
+            const LineTake* take = nullptr;
+            int line = -1;
+            /** The bar line the line starts on, in quarter notes on the host's timeline. */
+            double barPpq = 0.0;
+            /** The note that started this line or the lines before it in its chain; -1 when released. */
+            int note = -1;
+            bool successorScheduled = false;
+            /** Frames from the bar line: where it stops (with a short fade), and where it came in. */
+            std::int64_t cut = 0;
+            std::int64_t fadeInFrom = 0;
+            bool started = false;
+            /** Cut loose from the timeline (the host jumped or stopped): it fades out from [cursor] on its own. */
+            bool detached = false;
+            std::int64_t cursor = 0;
+            int fadeLeft = 0;
+        };
+
+        void startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, double nowTimeline);
+        void releaseNote (int key, double ppq);
+        void scheduleSuccessors (double blockEndTimeline);
+        void cutAt (Voice& v, std::int64_t frame);
+        /** Whether a held note will take this line on to the next line of its block. */
+        bool leadsOn (const Voice& v) const;
+        /** Lets everything that sounds fade out quickly, whatever the host's clock does next. */
+        void detachAll (double outputTimeline);
+        void render (Voice& v, double blockStartTimeline, float* const* out, int channels, int frames);
+        double barAtOrAfter (double ppq) const;
+        double timeline (double ppq) const { return ppq * samplesPerBeat; }
+        std::int64_t frameOf (const Voice& v, double timelineSamples) const;
+        void publishNow (double outputTimeline);
+
+        std::array<Voice, maxVoices> voices {};
+        std::array<bool, 128> held {};
+        double rate = 48'000.0;
+        int latency = 0;
+        int fade = 384;
+        double samplesPerBeat = 24'000.0;
+        HostTransport host;
+        bool wasPlaying = false;
+        bool firstBlock = true;
+        double expectedPpq = 0.0;
+        /** When the host stands still, notes still play: on a clock of our own. */
+        double freeClock = 0.0;
+        std::atomic<std::uint64_t> oldestInUse { 0 };
+        std::atomic<int> nowLine { -1 }, nowSyllable { -1 }, nowSlot { 0 };
+    };
+}

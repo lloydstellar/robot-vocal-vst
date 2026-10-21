@@ -1,0 +1,260 @@
+#include "helpers/TestData.h"
+
+#include "play/LinePlayer.h"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+using namespace rv;
+
+/*
+ * "Lines as notes": every line rendered on its own, and a host simulated around
+ * the player, as Live drives a plugin with latency: it sends the notes of a
+ * block a latency early and plays what comes back that much later.
+ */
+
+namespace
+{
+    constexpr double rate = 48'000.0;
+    constexpr double bpm = 120.0;
+    constexpr int latency = 7'200; // 150 ms
+    constexpr double samplesPerBeat = 60.0 * rate / bpm;
+
+    std::shared_ptr<LineScore> score (const std::string& lyrics, const std::string& flow = "robot8")
+    {
+        static const auto lyricsParser = std::make_shared<const Lyrics> (testData::lexicon());
+        LineRenderer renderer (lyricsParser, VoiceRegistry::standard());
+        ScoreRequest request;
+        request.song.flow = flow;
+        request.lyrics = lyrics;
+        request.bpm = bpm;
+        request.sampleRate = rate;
+        auto s = renderer.render (request);
+        s->generation = 1;
+        return s;
+    }
+
+    struct Note
+    {
+        double ppq;
+        int key;
+        bool on;
+    };
+
+    /** Runs the host from [fromPpq] for [beats] beats; returns what is heard, indexed by timeline sample from [fromPpq]. */
+    struct Host
+    {
+        LinePlayer player;
+        int block = 512;
+        bool playing = true;
+
+        Host() { player.prepare (rate, latency); }
+
+        std::vector<float> run (const LineScore& s, double fromPpq, double beats, std::vector<Note> notes)
+        {
+            std::sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.ppq < b.ppq; });
+            const auto total = static_cast<int> (beats * samplesPerBeat);
+            /* what comes out [latency] samples late, so output sample i of block b is timeline sample b + i - latency */
+            std::vector<float> heard (static_cast<std::size_t> (total), 0.0f);
+            std::vector<float> left (static_cast<std::size_t> (block)), right (static_cast<std::size_t> (block));
+            for (int at = 0; at < total + latency; at += block)
+            {
+                const double ppq = fromPpq + at / samplesPerBeat;
+                std::vector<MidiNote> events;
+                for (const auto& n : notes)
+                {
+                    const auto offset = static_cast<int> (std::llround ((n.ppq - ppq) * samplesPerBeat));
+                    if (offset >= 0 && offset < block)
+                        events.push_back ({ offset, n.key, n.on });
+                }
+                HostTransport t;
+                t.playing = playing;
+                t.ppq = ppq;
+                t.bpm = bpm;
+                t.barStartPpq = std::floor (ppq / 4.0) * 4.0;
+                std::fill (left.begin(), left.end(), 0.0f);
+                std::fill (right.begin(), right.end(), 0.0f);
+                float* out[] = { left.data(), right.data() };
+                player.process (&s, t, events.data(), static_cast<int> (events.size()), out, 2, block);
+                for (int i = 0; i < block; ++i)
+                {
+                    const int heardAt = at + i - latency;
+                    if (heardAt >= 0 && heardAt < total)
+                        heard[static_cast<std::size_t> (heardAt)] = left[static_cast<std::size_t> (i)];
+                }
+            }
+            return heard;
+        }
+    };
+
+    /** The sample of [take] at timeline sample [t], for a line on the bar at [barPpq] (the host started at [fromPpq]). */
+    float expected (const LineScore& s, const LineTake& take, double fromPpq, double barPpq, int t)
+    {
+        const auto frame = static_cast<std::int64_t> (t) - std::llround ((barPpq - fromPpq) * samplesPerBeat);
+        const auto index = frame - take.origin;
+        if (index < 0 || index >= take.length())
+            return 0.0f;
+        return take.channels[0][static_cast<std::size_t> (index)] * s.gain;
+    }
+
+    int firstSoundAt (const std::vector<float>& x)
+    {
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (std::abs (x[i]) > 1e-6f)
+                return static_cast<int> (i);
+        return -1;
+    }
+
+    int toSample (double ppqFromStart) { return static_cast<int> (std::llround (ppqFromStart * samplesPerBeat)); }
+}
+
+TEST_CASE ("lyrics split into lines and blocks at blank lines", "[play]")
+{
+    const auto lines = splitIntoLines ("one\ntwo\n\n  \nthree\r\nfour\n");
+    CHECK (lines.texts == std::vector<std::string> { "one", "two", "three", "four" });
+    CHECK (lines.blocks == std::vector<int> { 0, 0, 1, 1 });
+}
+
+TEST_CASE ("a line with a pickup gets a take with it and one on the bar line", "[play]")
+{
+    const auto s = score ("I am the voice of the machine\nEvery word right on the beat");
+    REQUIRE (s->lines.size() == 2);
+    const auto& first = s->lines[0];
+    CHECK (first.withPickup->pickupSlots == 2);
+    CHECK (first.onBar->pickupSlots == 0);
+    CHECK (first.withPickup->firstSound < -samplesPerBeat / 2);
+    CHECK (first.onBar->firstSound > -0.15 * rate);
+    CHECK (first.onBar->syllables.front().slot == 0);
+    CHECK (first.onBar->bars == first.withPickup->bars);
+    /* "Every" starts on the one: no second take */
+    CHECK (s->lines[1].withPickup == s->lines[1].onBar);
+    CHECK (first.next == 1);
+    CHECK (s->lines[1].next == -1);
+}
+
+TEST_CASE ("a note a beat before the bar line plays the line with its pickup, sample for sample", "[play]")
+{
+    const auto s = score ("I am the voice of the machine");
+    const auto& take = *s->lines[0].withPickup;
+    Host host;
+    const auto heard = host.run (*s, 0.0, 12.0, { { 3.0, 36, true }, { 7.0, 36, false } });
+    const int bar = toSample (4.0);
+    CHECK (std::abs (firstSoundAt (heard) - (bar + static_cast<int> (take.firstSound))) <= 48);
+    int differences = 0;
+    for (int t = 0; t < static_cast<int> (heard.size()); ++t)
+        if (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, take, 0.0, 4.0, t)) > 1e-6f)
+            ++differences;
+    CHECK (differences == 0);
+}
+
+TEST_CASE ("a note on the bar line plays the line without its pickup", "[play]")
+{
+    const auto s = score ("I am the voice of the machine");
+    const auto& take = *s->lines[0].onBar;
+    Host host;
+    const auto heard = host.run (*s, 0.0, 12.0, { { 4.0, 36, true }, { 8.0, 36, false } });
+    /* the take comes in a little after its start, faded in over the silence before its first sound */
+    INFO ("first sound " << take.firstSound << " origin " << take.origin << " end " << take.end() << " voice end " << take.voiceEnd);
+    for (int t = 0; t < static_cast<int> (heard.size()); t += 7)
+    {
+        INFO ("t " << t << " frame " << t - 96000);
+        REQUIRE (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, take, 0.0, 4.0, t)) < 1e-4f);
+    }
+    /* the consonants before the first vowel still sound before the bar line, thanks to the latency */
+    CHECK (firstSoundAt (heard) < toSample (4.0));
+}
+
+TEST_CASE ("a note that stops early finishes the syllable it is in", "[play]")
+{
+    const auto s = score ("Every word right on the beat");
+    const auto& take = *s->lines[0].withPickup;
+    const auto& word = take.syllables[2]; // "word", on slot 4
+    const double off = 4.0 + (static_cast<double> (word.vowelStart) + 0.3 * static_cast<double> (word.end - word.vowelStart)) / samplesPerBeat;
+    Host host;
+    const auto heard = host.run (*s, 0.0, 12.0, { { 3.0, 36, true }, { off, 36, false } });
+    const int bar = toSample (4.0);
+    const int end = bar + static_cast<int> (word.end);
+    CHECK (std::abs (heard[static_cast<std::size_t> (end - 10)] - expected (*s, take, 0.0, 4.0, end - 10)) < 1e-6f);
+    float after = 0.0f;
+    for (int t = end + 400; t < static_cast<int> (heard.size()); ++t)
+        after = std::max (after, std::abs (heard[static_cast<std::size_t> (t)]));
+    CHECK (after == 0.0f);
+}
+
+TEST_CASE ("a note that ends before its line starts plays nothing", "[play]")
+{
+    const auto s = score ("Every word right on the beat");
+    Host host;
+    const auto heard = host.run (*s, 0.0, 12.0, { { 2.0, 36, true }, { 3.0, 36, false } });
+    CHECK (firstSoundAt (heard) == -1);
+}
+
+TEST_CASE ("the next line takes over: the line before stops 10 ms before it sounds", "[play]")
+{
+    const auto s = score ("Turn the dial, push the key, robot vocal talk to me\nEvery word right on the beat");
+    REQUIRE (s->lines[0].withPickup->bars == 2);
+    const auto& second = *s->lines[1].withPickup;
+    Host host;
+    /* line 2 asked for on bar 2, while line 1 still has a bar to go */
+    const auto heard = host.run (*s, 0.0, 16.0, { { 0.0, 36, true }, { 8.0, 36, false }, { 3.0, 37, true }, { 7.0, 37, false } });
+    const int secondFirst = toSample (4.0) + static_cast<int> (second.firstSound);
+    for (int t = secondFirst; t < secondFirst + 2'000; ++t)
+        REQUIRE (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, second, 0.0, 4.0, t)) < 1e-6f);
+}
+
+TEST_CASE ("a held note goes on with the next line of its block, and stops at a blank line", "[play]")
+{
+    const auto s = score ("I am the voice of the machine\nEvery word right on the beat\n\nTurn the dial, push the key");
+    const auto& first = *s->lines[0].withPickup;
+    const auto& second = first.nextKeepsPickup ? *s->lines[1].withPickup : *s->lines[1].onBar;
+    Host host;
+    const auto heard = host.run (*s, 0.0, 24.0, { { 3.0, 36, true }, { 22.0, 36, false } });
+    const double secondBar = 4.0 + first.bars * 4.0;
+    const int t = toSample (secondBar) + static_cast<int> (second.syllables.front().vowelStart) + 100;
+    CHECK (std::abs (heard[static_cast<std::size_t> (t)]) > 0.0f);
+    CHECK (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, second, 0.0, secondBar, t)) < 1e-6f);
+    /* the third line is in the next block: nothing after the second line's tail */
+    const double thirdBar = secondBar + second.bars * 4.0;
+    const int afterTail = toSample (thirdBar) + static_cast<int> (rate);
+    float after = 0.0f;
+    for (int i = afterTail; i < static_cast<int> (heard.size()); ++i)
+        after = std::max (after, std::abs (heard[static_cast<std::size_t> (i)]));
+    CHECK (after == 0.0f);
+}
+
+TEST_CASE ("play started inside a note goes on from the right syllable once the note is known", "[play]")
+{
+    const auto s = score ("Turn the dial, push the key, robot vocal talk to me");
+    const auto& take = *s->lines[0].withPickup;
+    Host host;
+    /* the song plays once from the start: the plugin learns where the note starts */
+    host.run (*s, 0.0, 16.0, { { 3.0, 36, true }, { 12.0, 36, false } });
+    /* then play starts at bar 3, in the middle of the note: the host chases it with a note on at bar 3 */
+    const auto heard = host.run (*s, 8.0, 4.0, { { 8.0, 36, true }, { 12.0, 36, false } });
+    const int t = toSample (1.0);
+    CHECK (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, take, 8.0, 4.0, t)) < 1e-6f);
+}
+
+TEST_CASE ("with the host stopped a note plays its line at once", "[play]")
+{
+    const auto s = score ("Every word right on the beat");
+    Host host;
+    host.playing = false;
+    const auto heard = host.run (*s, 0.0, 4.0, { { 0.0, 36, true }, { 3.5, 36, false } });
+    const int start = firstSoundAt (heard);
+    CHECK (start >= 0);
+    CHECK (start < 600);
+}
+
+TEST_CASE ("keys outside the lyrics play nothing", "[play]")
+{
+    const auto s = score ("Every word right on the beat");
+    Host host;
+    const auto heard = host.run (*s, 0.0, 8.0, { { 3.0, 35, true }, { 3.0, 37, true }, { 3.0, 60, true } });
+    CHECK (firstSoundAt (heard) == -1);
+}
+
