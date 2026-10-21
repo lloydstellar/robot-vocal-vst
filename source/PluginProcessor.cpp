@@ -2,6 +2,8 @@
 
 #include "PluginEditor.h"
 
+#include "voice/native/NativeVoices.h"
+
 #include <BinaryData.h>
 
 namespace
@@ -28,6 +30,23 @@ namespace
         return layout;
     }
 
+    /**
+     * eSpeak NG reads its data from files, which the build puts in the Resources
+     * folder of the VST3 bundle; the tests read them from the source tree.
+     */
+    juce::String espeakDataPath()
+    {
+        const auto binary = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+        const auto bundled = binary.getParentDirectory().getParentDirectory().getChildFile ("Resources").getChildFile ("espeak-ng-data");
+        if (bundled.getChildFile ("phondata").existsAsFile())
+            return bundled.getFullPathName();
+       #ifdef RV_ESPEAK_DATA
+        return RV_ESPEAK_DATA;
+       #else
+        return bundled.getFullPathName();
+       #endif
+    }
+
     /** Wait this long after the last change before rendering, so typing does not start a render per key. */
     constexpr double settleSeconds = 0.25;
 }
@@ -39,6 +58,7 @@ PluginProcessor::PluginProcessor()
       state (songState::createDefault()),
       worker (lyricsParser, scores)
 {
+    rv::native::setEspeakDataPath (espeakDataPath().toStdString());
     level = parameters.getRawParameterValue ("level");
     notes.reserve (1024);
     state.addListener (this);

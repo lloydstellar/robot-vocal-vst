@@ -85,13 +85,19 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
 
 pamplejuce_add_tests()
 
-# Tests read the assets from the source tree
-target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+# Tests read the assets and the eSpeak NG data from the source tree
+target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}")
 target_include_directories(Tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
 # A command-line renderer: lyrics in, WAV out, for listening without a DAW
 add_executable(rv-render tools/render/main.cpp)
 target_link_libraries(rv-render PRIVATE RobotVocalCore)
-target_compile_definitions(rv-render PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+target_compile_definitions(rv-render PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}")
+
+# eSpeak NG reads its data from files: they go into the Resources folder of the VST3 bundle
+add_custom_command(TARGET "${PROJECT_NAME}_VST3" POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${RV_ESPEAK_DATA}" "$<TARGET_FILE_DIR:${PROJECT_NAME}_VST3>/../Resources/espeak-ng-data"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}_VST3>/../Resources/licenses"
+    VERBATIM)
 
 include(GitHubENV)

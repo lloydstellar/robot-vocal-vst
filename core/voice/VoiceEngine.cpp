@@ -1,6 +1,8 @@
 #include "voice/VoiceEngine.h"
 
 #include "voice/formant/FormantEngine.h"
+#include "voice/chip/Chip.h"
+#include "voice/native/NativeVoices.h"
 #include "voice/retro/Retro.h"
 
 namespace rv
@@ -14,11 +16,17 @@ namespace rv
 
     std::shared_ptr<const VoiceRegistry> VoiceRegistry::standard()
     {
-        static const auto registry = std::make_shared<const VoiceRegistry> (std::vector<std::shared_ptr<const VoiceEngine>> {
-            std::make_shared<const FormantEngine>(),
-            std::make_shared<const MicroEngine>(),
-            std::make_shared<const RetroEngine>(),
-        });
+        static const auto registry = [] {
+            const auto flite = std::make_shared<const FliteEngine>();
+            return std::make_shared<const VoiceRegistry> (std::vector<std::shared_ptr<const VoiceEngine>> {
+                std::make_shared<const FormantEngine>(),
+                std::make_shared<const MicroEngine>(),
+                std::make_shared<const RetroEngine>(),
+                flite,
+                std::make_shared<const SpellEngine> (flite, "flite/kal"),
+                std::make_shared<const EspeakEngine>(),
+            });
+        }();
         return registry;
     }
 

@@ -3,7 +3,9 @@
 
 #include "export/WavWriter.h"
 #include "render/Renderer.h"
+#include "voice/chip/Chip.h"
 #include "voice/formant/FormantEngine.h"
+#include "voice/native/NativeVoices.h"
 #include "voice/retro/Retro.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -217,3 +219,154 @@ TEST_CASE ("every formant, retro and home computer voice sounds a whole song and
     everyVoice (RetroEngine(), "retro");
 }
 
+
+TEST_CASE ("a phone shorter than Flite allows does not push the rest of the line later", "[voices]")
+{
+    constexpr std::int64_t ms = rate / 1000;
+    const auto phone = [] (Ph ph, std::int64_t from, std::int64_t to) {
+        TimedPhone p;
+        p.ph = ph;
+        p.start = from * ms;
+        p.end = to * ms;
+        p.stressed = true;
+        p.pitchHz = 110.0;
+        p.vowel = isVowel (ph);
+        return p;
+    };
+    const auto ends = [] (const TimedPhones& phones) {
+        double t = -100.0;
+        std::vector<double> out;
+        for (const auto& s : FliteEngine::segments (phones, rate))
+            out.push_back (t += s.seconds * 1000.0);
+        return std::vector<double> (out.begin() + 1, out.end() - 1);
+    };
+    /* the 5 ms r gets Flite's shortest 12 ms; the vowel after it is that much shorter and ends on its plan */
+    const auto a = ends ({ phone (Ph::T, 0, 100), phone (Ph::R, 100, 105), phone (Ph::IY, 105, 300) });
+    CHECK_THAT (a[0], WithinAbs (100.0, 0.01));
+    CHECK_THAT (a[1], WithinAbs (112.0, 0.01));
+    CHECK_THAT (a[2], WithinAbs (300.0, 0.01));
+    /* after a rest the next phone starts on its plan */
+    const auto b = ends ({ phone (Ph::AA, 0, 100), phone (Ph::T, 160, 200) });
+    REQUIRE (b.size() == 3);
+    CHECK_THAT (b[0], WithinAbs (100.0, 0.01));
+    CHECK_THAT (b[1], WithinAbs (160.0, 0.01));
+    CHECK_THAT (b[2], WithinAbs (200.0, 0.01));
+}
+
+TEST_CASE ("Flite's kal speaks every phone where it is planned", "[voices]")
+{
+    const FliteEngine engine;
+    REQUIRE (native::fliteRate() > 0);
+    const auto [out, phones] = sustained (engine, "flite/kal", { Ph::AA, Ph::IY }, 110.0);
+    CHECK (analysis::rms (out.samples, middle (out, phones[0])) > 0.01);
+    CHECK (analysis::rms (out.samples, middle (out, phones[1])) > 0.01);
+}
+
+TEST_CASE ("the speech chip keeps the formants of the speech in its ten poles", "[voices]")
+{
+    /* as in the app's test, the chip speaks the retro engine's DESKTOP here, so what is measured is the chip and its encoder */
+    const SpellEngine engine (std::make_shared<const RetroEngine>(), "retro/desktop");
+    const std::map<Ph, std::pair<double, double>> expected { { Ph::IY, { 270, 2290 } }, { Ph::EH, { 530, 1840 } }, { Ph::AA, { 730, 1090 } }, { Ph::UW, { 300, 870 } } };
+    std::vector<Ph> order;
+    for (const auto& e : expected)
+        order.push_back (e.first);
+    const auto [out, phones] = sustained (engine, "chip/speller", order, 110.0);
+    for (const auto& p : phones)
+    {
+        const auto [f1, f2] = analysis::formants (out.samples, middle (out, p));
+        const auto e1 = expected.at (p.ph).first * 0.98, e2 = expected.at (p.ph).second * 0.98;
+        INFO (name (p.ph) << " F1 " << f1 << " F2 " << f2);
+        CHECK (std::abs (f1 - e1) / e1 < 0.3);
+        CHECK (std::abs (f2 - e2) / e2 < 0.12);
+    }
+    for (double hz : { 98.0, 220.0, 392.0 })
+    {
+        const auto [note, notePhones] = sustained (engine, "chip/speller", { Ph::AA }, hz);
+        CHECK_THAT (analysis::pitch (note.samples, middle (note, notePhones[0])), WithinAbs (hz, hz * 0.003));
+    }
+}
+
+TEST_CASE ("the speech chip starts a vowel after a rest on its frame and ends a word on time", "[voices]")
+{
+    const SpellEngine engine (std::make_shared<const RetroEngine>(), "retro/desktop");
+    {
+        const auto [out, phones] = sustained (engine, "chip/speller", { Ph::AA, Ph::AA }, 110.0);
+        const auto start = static_cast<int> (phones[1].start - out.origin);
+        const double before = analysis::rms (out.samples, start - rate / 200, rate / 200);
+        const double after = analysis::rms (out.samples, start + rate / 200, rate / 200);
+        CHECK (before < after * 0.05);
+    }
+    {
+        const auto [out, phones] = sustained (engine, "chip/speller", { Ph::AA, Ph::N }, 110.0);
+        const auto& n = phones[1];
+        const auto end = static_cast<int> (n.end - out.origin);
+        const double body = analysis::rms (out.samples, middle (out, n));
+        CHECK (analysis::rms (out.samples, end - rate / 200, rate / 200) > body * 0.5);
+        CHECK (analysis::rms (out.samples, end + rate * 15 / 1000, rate / 100) < body * 0.01);
+    }
+}
+
+TEST_CASE ("eSpeak NG starts every vowel near its step", "[voices]")
+{
+    native::setEspeakDataPath (RV_ESPEAK_DATA);
+    REQUIRE (native::espeakRate() > 0);
+    const EspeakEngine engine;
+    auto song = tinVoice();
+    song.voice = "espeak/robosoft";
+    const auto arrangement = arranger::arrange (song, testData::lyrics());
+    const auto take = renderer::render (song, arrangement, engine, rate);
+    const auto& x = take.channels[0];
+    /* where each vowel that follows a rest first reaches a tenth of its loudness */
+    std::vector<double> late;
+    for (const auto& v : take.phones)
+    {
+        if (! v.vowel)
+            continue;
+        const auto at = static_cast<int> (v.start - take.origin);
+        if (at - 480 < 0 || at + 2400 >= static_cast<int> (x.size()))
+            continue;
+        float top = 0.0f;
+        for (int i = at; i < at + 2400; ++i)
+            top = std::max (top, std::abs (x[static_cast<std::size_t> (i)]));
+        bool loudBefore = false;
+        for (int i = at - 480; i < at; ++i)
+            loudBefore = loudBefore || std::abs (x[static_cast<std::size_t> (i)]) > top * 0.1f;
+        if (loudBefore || top <= 0.0f)
+            continue;
+        int i = at;
+        while (std::abs (x[static_cast<std::size_t> (i)]) < top * 0.1f)
+            ++i;
+        late.push_back ((i - at) / 48.0);
+    }
+    std::sort (late.begin(), late.end());
+    REQUIRE (late.size() >= 2);
+    CHECK (std::abs (late[late.size() / 2]) < 10.0);
+}
+
+TEST_CASE ("eSpeak NG renders a word the same whatever it spoke before", "[voices]")
+{
+    /* lines render in parallel, so the words of a song reach eSpeak in any order */
+    native::setEspeakDataPath (RV_ESPEAK_DATA);
+    REQUIRE (native::espeakRate() > 0);
+    for (const std::string variant : { "klatt4", "whisper", "UniRobot", "robosoft3" })
+    {
+        INFO (variant);
+        const auto voice = "en-us+" + variant;
+        const auto first = native::espeakRender (voice, "[[h@l'oU]]", 190, 50, 0);
+        native::espeakRender ("en-us+croak", "[[m@S'i:n]]", 190, 70, 0);
+        native::espeakRender (voice, "[[s'eI]]", 160, 30, 0);
+        const auto again = native::espeakRender (voice, "[[h@l'oU]]", 190, 50, 0);
+        REQUIRE (first.has_value());
+        REQUIRE (again.has_value());
+        CHECK (first->samples == again->samples);
+    }
+}
+
+TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and keeps its rests", "[voices][slow]")
+{
+    native::setEspeakDataPath (RV_ESPEAK_DATA);
+    const auto flite = std::make_shared<const FliteEngine>();
+    everyVoice (*flite, "flite");
+    everyVoice (SpellEngine (flite, "flite/kal"), "chip");
+    everyVoice (EspeakEngine(), "espeak");
+}

@@ -30,4 +30,4 @@ cmake-build-relwithdebinfo
 packaging/Output/*Builds/
 
 # Audio rendered by tests and rv-render to check by ear
-audio/
+/audio/
