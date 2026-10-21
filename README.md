@@ -38,6 +38,10 @@ spelling toy, and eSpeak NG with its robosoft and klatt variants. After the
 voice come a robot effect (vocoders, talkboxes, speech chips), movement and
 room, all in time with the song.
 
+17 flows place the syllables, from robot 8ths and boom bap to six electro
+flows for 128 to 142 BPM after Kraftwerk, Planet Rock, Aux 88 and Anthony
+Rother (see `docs/research/electro-flows.md`).
+
 ## Building
 
 Windows 10 or 11 with Visual Studio 2022 (C++ workload), CMake 3.25 or newer

@@ -141,3 +141,26 @@ TEST_CASE ("a line without room for its pickup starts on the bar line", "[score]
     CHECK (placement.placed.front().slot >= 0);
     CHECK (placement.pickupSlots() == 0);
 }
+
+TEST_CASE ("the electro flows place every line between 128 and 142 BPM with time for each stressed syllable", "[score]")
+{
+    const std::vector<std::string> lines { "One two three four five six seven eight", "Destroy the system", "We are the machines",
+        "Robot vocal, talk to me", "Electric funk on the dance floor", "Push the button, start the drum machine",
+        "Bass magnetic, frequency electric", "Computer love in the city of lights", "Program the beat" };
+    for (const std::string flow : { "countdown", "mantra", "backbeat", "dotted", "shuffle", "command" })
+        for (const double bpm : { 128.0, 135.0, 142.0 })
+            for (const auto& text : lines)
+            {
+                INFO (flow << " at " << bpm << ": " << text);
+                const auto& preset = FlowPreset::byId (flow);
+                REQUIRE (preset.id == flow);
+                const auto syllables = line (text);
+                const auto p = flowPlacer::place (syllables, preset, bpm);
+                REQUIRE (p.cost < 1e300);
+                REQUIRE (p.placed.size() == syllables.size());
+                const double slotMs = 60'000.0 / bpm / (p.slotsPerBar / 4.0);
+                for (std::size_t i = 0; i + 1 < p.placed.size(); ++i)
+                    if (syllables[static_cast<std::size_t> (p.placed[i].syllable)].stress == Stress::primary)
+                        CHECK (p.placed[i].length * slotMs >= 120.0);
+            }
+}
