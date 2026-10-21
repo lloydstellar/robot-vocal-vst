@@ -1,2 +1,66 @@
 # robot-vocal-vst
 Robot vocals from typed lyrics, every syllable on the beat. VST3 project. Port from my Android App.
+
+The sound engine is the app's, ported to C++: the same flows, voices and
+effects. The plugin plays it on the timeline of the DAW. It is built and tested
+for Ableton Live 12 on Windows; the macOS build follows.
+
+## How it plays
+
+Type the lyrics on the WORDS page: one rap line per line, a blank line between
+blocks. Every line is a key. C1 plays the first line, C#1 the second, and so
+on (the OUT page sets the first key).
+
+A line starts on the first bar line after its note starts. Start the note a
+beat early and a line with a pickup ("I | am the voice of the machine") gets
+its pickup before the bar line. Start it on the bar line and the line plays
+without the pickup. Let go early and the line finishes the syllable it is in.
+Hold a note past its line and the next line of the block follows.
+
+DRAG MIDI CLIP drops a clip with one note per line into the arrangement. DRAG
+AUDIO on the OUT page drops the same song as a WAV.
+
+The plugin reports 150 ms of latency to the host, so the consonants before a
+beat can sound before it.
+
+On the STEPS page you change a single syllable: click it on the step row, then
+move it, give it its own note or a stutter, or set the line to 1 to 4 bars or
+its own flow.
+
+## Voices and effects
+
+49 voices in six banks: formant voices, 8-bit home computer voices, the Klatt
+voices of whackintalk, Flite's kal, the TMS5100 speech chip of a 1978 talking
+spelling toy, and eSpeak NG with its robosoft and klatt variants. After the
+voice come a robot effect (vocoders, talkboxes, speech chips), movement and
+room, all in time with the song.
+
+## Building
+
+Windows 10 or 11 with Visual Studio 2022 (C++ workload), CMake 3.25 or newer
+and git.
+
+```
+git clone --recurse-submodules https://github.com/lloydstellar/robot-vocal-vst.git
+cd robot-vocal-vst
+cmake -S . -B Builds -G "Visual Studio 17 2022"
+cmake --build Builds --config Release --target RobotVocal_VST3
+```
+
+The plugin lands in `Builds/RobotVocal_artefacts/Release/VST3`.
+`tools/install.ps1` copies it to the system VST3 folder (with Live closed).
+
+Tests: build the `Tests` target and run `Builds/Release/Tests.exe`. The plugin
+also passes [pluginval](https://github.com/Tracktion/pluginval) at strictness
+10 and the validator of the Steinberg VST3 SDK.
+
+`rv-render` renders lyrics to a WAV without a DAW:
+`rv-render --text "I am the voice of the machine" --voice espeak/klatt --out take.wav`.
+Run it without arguments for the flows and voices.
+
+## Licence
+
+GPL-3.0, see LICENSE. eSpeak NG is GPL-3.0 as well; Flite, CMUdict, MAME's
+TMS5110 tables, whackintalk and the Barlow and DSEG fonts have their own
+licences in `licenses/`. `third_party/README.md` lists what was changed in the
+speech engines.
