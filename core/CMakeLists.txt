@@ -42,6 +42,10 @@ else ()
     target_compile_options(flite PRIVATE -w)
     target_compile_options(espeak-ng PRIVATE -w -fwrapv)
 endif ()
+if (APPLE)
+    # macOS has no <endian.h>
+    target_include_directories(espeak-ng PRIVATE "${THIRD_PARTY}/espeak-ng-mac")
+endif ()
 
 file(GLOB_RECURSE CoreSources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"

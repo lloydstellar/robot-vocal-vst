@@ -9,6 +9,7 @@ public:
     PanelLookAndFeel();
 
     juce::Font getPopupMenuFont() override;
+    void getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardHeight, int& idealWidth, int& idealHeight) override;
     void drawPopupMenuBackground (juce::Graphics&, int width, int height) override;
     void drawPopupMenuItem (juce::Graphics&, const juce::Rectangle<int>& area, bool isSeparator, bool isActive, bool isHighlighted,
         bool isTicked, bool hasSubMenu, const juce::String& text, const juce::String& shortcutKeyText,

@@ -8,14 +8,21 @@ include(CPM)
 include(PamplejuceMacOS)
 include(JUCEDefaults)
 
+# Ableton Live 12 runs on macOS 11 and later; the code needs at least 10.15 (std::filesystem)
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Support macOS from Big Sur, as Live 12 does" FORCE)
+
 # Internal name (no spaces) and the name DAWs show
 set(PROJECT_NAME "RobotVocal")
 set(PRODUCT_NAME "Robot Vocal")
 set(COMPANY_NAME "Lloyd Stellar")
 set(BUNDLE_ID "nl.lloydstellar.robotvocal")
 
-# Live 12 loads VST3 on Windows; AU follows with the macOS build
-set(FORMATS VST3)
+# Live 12 loads VST3 on Windows, and VST3 and Audio Units on macOS
+if (APPLE)
+    set(FORMATS VST3 AU)
+else ()
+    set(FORMATS VST3)
+endif ()
 
 set(CMAKE_POLICY_DEFAULT_CMP0141 NEW CACHE STRING "" FORCE)
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT Embedded CACHE STRING "" FORCE)
@@ -94,10 +101,20 @@ add_executable(rv-render tools/render/main.cpp)
 target_link_libraries(rv-render PRIVATE RobotVocalCore)
 target_compile_definitions(rv-render PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}")
 
-# eSpeak NG reads its data from files: they go into the Resources folder of the VST3 bundle
-add_custom_command(TARGET "${PROJECT_NAME}_VST3" POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${RV_ESPEAK_DATA}" "$<TARGET_FILE_DIR:${PROJECT_NAME}_VST3>/../Resources/espeak-ng-data"
-    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "$<TARGET_FILE_DIR:${PROJECT_NAME}_VST3>/../Resources/licenses"
-    VERBATIM)
+# eSpeak NG reads its data from files: they go into the Resources folder of every plugin bundle.
+# On macOS the bundle is signed again afterwards (ad hoc until there is a Developer ID), so its
+# signature covers the files added to it; Apple Silicon only loads signed code.
+foreach (format ${FORMATS})
+    set(target "${PROJECT_NAME}_${format}")
+    add_custom_command(TARGET "${target}" POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${RV_ESPEAK_DATA}" "$<TARGET_FILE_DIR:${target}>/../Resources/espeak-ng-data"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "$<TARGET_FILE_DIR:${target}>/../Resources/licenses"
+        VERBATIM)
+    if (APPLE)
+        add_custom_command(TARGET "${target}" POST_BUILD
+            COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:${target}>"
+            VERBATIM)
+    endif ()
+endforeach ()
 
 include(GitHubENV)

@@ -191,8 +191,8 @@ namespace liveClip
             return {};
         {
             juce::GZIPCompressorOutputStream gzip (out, 9, juce::GZIPCompressorOutputStream::windowBitsGZIP);
-            const auto xml = toXml (arrange (score, baseKey), title).toUTF8();
-            gzip.write (xml.getAddress(), xml.sizeInBytes() - 1);
+            const auto xml = toXml (arrange (score, baseKey), title);
+            gzip.write (xml.toRawUTF8(), xml.getNumBytesAsUTF8());
             gzip.flush();
         }
         return file;

@@ -211,11 +211,15 @@ namespace rv::chip
             }
             else
             {
-                const auto p = power (buf);
+                /* each bin's weight first: with the division inside the loop over the lags, Apple clang -O3 made the
+                   result depend on leftover memory on Apple Silicon (the test of the encoder's frames catches it) */
+                auto weights = power (buf);
+                for (int b = 0; b < bins; ++b)
+                    weights[static_cast<std::size_t> (b)] /= (*chirp)[static_cast<std::size_t> (b)];
                 const auto& c = circle();
                 for (int lag = 0; lag <= 10; ++lag)
                     for (int b = 0; b < bins; ++b)
-                        r[static_cast<std::size_t> (lag)] += p[static_cast<std::size_t> (b)] / (*chirp)[static_cast<std::size_t> (b)] * c[static_cast<std::size_t> ((b * lag) % (2 * bins))];
+                        r[static_cast<std::size_t> (lag)] += weights[static_cast<std::size_t> (b)] * c[static_cast<std::size_t> ((b * lag) % (2 * bins))];
             }
             return { widen (lpc::fromCorrelation (r, 10).k), rms };
         }

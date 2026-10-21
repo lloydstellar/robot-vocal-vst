@@ -1,6 +1,7 @@
 #include "helpers/Analysis.h"
 #include "helpers/TestData.h"
 
+#include "dsp/Lpc.h"
 #include "export/WavWriter.h"
 #include "render/Renderer.h"
 #include "voice/chip/Chip.h"
@@ -12,6 +13,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -369,4 +371,39 @@ TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and
     everyVoice (*flite, "flite");
     everyVoice (SpellEngine (flite, "flite/kal"), "chip");
     everyVoice (EspeakEngine(), "espeak");
+}
+
+namespace
+{
+    /** Leaves freed memory full of [value], so code that reads memory nobody wrote gets another answer. */
+    void dirtyTheHeap (double value)
+    {
+        std::vector<std::vector<double>> blocks;
+        for (int size = 16; size < 400'000; size = size * 3 / 2)
+            blocks.emplace_back (static_cast<std::size_t> (size), value);
+    }
+}
+
+TEST_CASE ("the speech chip encodes the same frames whatever memory held before", "[voices]")
+{
+    const RetroEngine retro;
+    const auto [speech, phones] = sustained (retro, "retro/desktop", { Ph::AA, Ph::EH, Ph::IY, Ph::UW }, 100.0);
+    const auto low = resampler::convert (speech.samples, rate, chip::rate);
+    const auto spans = SpellEngine::spans (phones, speech.origin, rate, static_cast<int> (speech.samples.size()));
+    const auto encode = [&] (double junk) {
+        dirtyTheHeap (junk);
+        return chip::encode (low, static_cast<double> (chip::rate) / rate, spans, chip::Tables::tms5100());
+    };
+    const auto first = encode (1.0e30);
+    for (double junk : { -0.37, 0.0, -1.0e30, 0.5 })
+    {
+        const auto again = encode (junk);
+        REQUIRE (again.size() == first.size());
+        int differing = 0;
+        for (std::size_t i = 0; i < first.size(); ++i)
+            if (again[i].energy != first[i].energy || again[i].k != first[i].k)
+                ++differing;
+        INFO ("memory left full of " << junk);
+        CHECK (differing == 0);
+    }
 }

@@ -42,6 +42,13 @@ room, all in time with the song.
 flows for 128 to 142 BPM after Kraftwerk, Planet Rock, Aux 88 and Anthony
 Rother (see `docs/research/electro-flows.md`).
 
+## Manual
+
+`docs/manual/RobotVocal-Manual.pdf` explains installing and using the plugin.
+Its screenshots and tables come from the plugin itself: build the `Tests`
+target, run `Tests "[.manual]"`, then `python docs/manual/build.py`, which
+prints the PDF with Edge or Chrome.
+
 ## Building
 
 Windows 10 or 11 with Visual Studio 2022 (C++ workload), CMake 3.25 or newer
@@ -60,6 +67,22 @@ The plugin lands in `Builds/RobotVocal_artefacts/Release/VST3`.
 Tests: build the `Tests` target and run `Builds/Release/Tests.exe`. The plugin
 also passes [pluginval](https://github.com/Tracktion/pluginval) at strictness
 10 and the validator of the Steinberg VST3 SDK.
+
+### macOS
+
+The macOS build is a VST3 and an Audio Unit for Apple Silicon and Intel, for
+macOS 11 and later. The `macOS` workflow on GitHub Actions builds it, runs the
+tests, pluginval and auval, and uploads a zip with `install.command` and a
+README for a Mac without developer tools (Actions > macOS > Run workflow).
+To build on a Mac yourself, with Xcode's command line tools, CMake and Ninja:
+
+```
+cmake -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build Builds --target RobotVocal_VST3 RobotVocal_AU
+```
+
+Until it is signed with a Developer ID, the build is signed ad hoc and the
+install script takes the quarantine flag off the downloaded plug-ins.
 
 `rv-render` renders lyrics to a WAV without a DAW:
 `rv-render --text "I am the voice of the machine" --voice espeak/klatt --out take.wav`.
