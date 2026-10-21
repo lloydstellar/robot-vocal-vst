@@ -38,20 +38,7 @@ jobs:
 
       - name: Chip diagnosis
         continue-on-error: true
-        run: |
-          cmake -B Variant -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
-          run_variant() {
-            echo "=== $1: CXX_FLAGS '$2' RELEASE '$3'"
-            cmake -B Variant -DCMAKE_CXX_FLAGS="$2" -DCMAKE_CXX_FLAGS_RELEASE="$3" > /dev/null
-            cmake --build Variant --parallel 4 --target RobotVocalCore flite espeak-ng > /dev/null
-            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp $(find Variant -name libRobotVocalCore.a) $(find Variant -name libflite.a) $(find Variant -name libespeak-ng.a) -o chipdiag
-            for i in 1 2 3; do ./chipdiag | tail -14; done
-          }
-          run_variant baseline "" "-O3 -DNDEBUG"
-          run_variant zero-init "-ftrivial-auto-var-init=zero" "-O3 -DNDEBUG"
-          run_variant no-contract "-ffp-contract=off" "-O3 -DNDEBUG"
-          run_variant no-vectorize "-fno-vectorize -fno-slp-vectorize" "-O3 -DNDEBUG"
-          run_variant O1 "" "-O1 -DNDEBUG"
+        run: bash tools/chipbisect.sh
 
       - name: Unit tests
         continue-on-error: true
