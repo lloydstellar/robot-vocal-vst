@@ -2,7 +2,7 @@
 
 #include "play/LineScore.h"
 
-#include <juce_audio_basics/juce_audio_basics.h>
+#include <vector>
 
 /**
  * The song as a MIDI clip for the arrangement: one note per line, the lines
@@ -35,9 +35,4 @@ namespace midiExport
 
     /** The length of the clip in quarter notes: whole bars. */
     double clipLength (const std::vector<ClipNote>& notes);
-
-    juce::MidiFile toMidiFile (const std::vector<ClipNote>& notes, double bpm, const juce::String& name);
-
-    /** Writes the clip as a .mid file in the temp folder, for dragging into the host. */
-    juce::File writeTemporary (const rv::LineScore& score, int baseKey, const juce::String& name);
 }

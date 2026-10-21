@@ -748,7 +748,7 @@ OutPage::OutPage (PluginProcessor& p)
     windowSize.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::editorWidth, id.getIntValue(), nullptr); };
     dragNames.setTooltip ("Drag this key onto the MIDI track, before Robot Vocal: a MIDI Effect Rack that shows the words of every line on its key in "
                           "Live's piano roll. Drag it again after changing the lyrics.");
-    dragAudio.setTooltip ("Drag this key into an audio track: the song as a WAV at this tempo. Like the MIDI clip it loops without a gap, and the two line up on the same bar.");
+    dragAudio.setTooltip ("Drag this key into an audio track: the song as a WAV loop at this tempo, from the first line's bar line, as the MIDI clip loops it.");
     for (auto* key : { &dragNames, &dragAudio })
     {
         key->addMouseListener (this, false);
@@ -836,7 +836,7 @@ void OutPage::paint (juce::Graphics& g)
     g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
     g.setColour (colour::legendDim);
     g.drawText ("FOR LIVE'S PIANO ROLL", dragNames.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
-    g.drawText ("WAV, LINED UP WITH THE CLIP", dragAudio.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
+    g.drawText ("WAV, THE CLIP'S LOOP", dragAudio.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
     area.removeFromTop (8 + 58 + 14);
     const auto first = songState::keyName (processor.song()[ids::baseKey]);
     drawParagraph (g,
@@ -844,7 +844,7 @@ void OutPage::paint (juce::Graphics& g)
         "A line starts on the first bar line after its note starts: start the note a beat early and a line with a pickup has room for it. "
         "A note on the bar line plays the line without its pickup.\n"
         "When the note stops, the line finishes the syllable it is in. Hold a note past its line and the next line of the block follows.\n"
-        "The MIDI clip loops without a gap: the pickup of the first line is in its last beat. The first time round the first line starts on its bar line.\n"
+        "The MIDI clip starts with a bar of silence for the first pickup, then loops the song from the first line's bar line, with that pickup in its last beat.\n"
         "The plugin tells the host it has 150 ms of latency, so the consonants before a beat can sound before it.",
         area.removeFromTop (130).withTrimmedRight (40), 14.5f);
 }

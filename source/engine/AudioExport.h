@@ -7,10 +7,10 @@
 /**
  * The song as audio for the arrangement: the MIDI clip of midiExport played
  * through a line player of its own, block by block as a host plays it, and
- * like the clip a loop. It is the clip's second time round, of three: the
- * first line comes in with its pickup, and what rings on past the end of the
- * loop comes back at its start, so the file loops without a gap and lines up
- * with the clip when both start on the same bar.
+ * like the clip a loop from the first line's bar line. It is the second time
+ * round, of three: the first line comes in with its pickup, and what rings on
+ * past the end of the loop comes back at its start, so the file loops without
+ * a gap and lines up with the loop of the Live clip.
  */
 namespace audioExport
 {

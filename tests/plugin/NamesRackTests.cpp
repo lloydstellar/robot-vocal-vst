@@ -1,4 +1,5 @@
 #include "engine/NamesRack.h"
+#include "helpers/LiveSchema.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -18,39 +19,6 @@ namespace
     {
         const auto* child = parent.getChildByName (tag);
         return child != nullptr ? child->getStringAttribute ("Value") : juce::String();
-    }
-
-    /** The members of every class in a schema file of Live: class, member, the member's class. */
-    using Schema = std::map<juce::String, std::map<juce::String, juce::String>>;
-
-    Schema readSchema (const juce::File& file)
-    {
-        Schema out;
-        if (const auto xml = juce::XmlDocument::parse (file))
-            for (const auto* type : xml->getChildIterator())
-                for (const auto* member : type->getChildIterator())
-                    out[type->getTagName()][member->getTagName()] = member->getStringAttribute ("Class");
-        return out;
-    }
-
-    /** Every element under [element] is a member of its class, all the way down. */
-    void checkMembers (const Schema& schema, const juce::XmlElement& element, const juce::String& type)
-    {
-        const auto found = schema.find (type);
-        if (found == schema.end())
-            return;
-        for (const auto* child : element.getChildIterator())
-        {
-            INFO (type << " holds " << child->getTagName());
-            const auto member = found->second.find (child->getTagName());
-            REQUIRE (member != found->second.end());
-            if (schema.contains (member->second))
-                checkMembers (schema, *child, member->second);
-            else
-                for (const auto* inner : child->getChildIterator())
-                    if (schema.contains (inner->getTagName()))
-                        checkMembers (schema, *inner, inner->getTagName());
-        }
     }
 }
 
@@ -92,12 +60,11 @@ TEST_CASE ("the names rack file is gzipped preset XML", "[names]")
 
 TEST_CASE ("every element of the names rack is in the schema of the installed Live 12", "[names]")
 {
-    const auto schemaFile = juce::File ("C:\\ProgramData\\Ableton\\Live 12 Suite\\Resources\\Schema\\12.0_12402.txt");
-    if (! schemaFile.existsAsFile())
+    if (! liveSchema::file().existsAsFile())
         SKIP ("Live 12 Suite is not installed here");
-    const auto schema = readSchema (schemaFile);
+    const auto schema = liveSchema::read();
     REQUIRE (schema.contains ("MidiEffectGroupDevice"));
     const auto rack = rackFor ({ "one", "two" });
     REQUIRE (rack != nullptr);
-    checkMembers (schema, *rack->getChildByName ("GroupDevicePreset"), "GroupDevicePreset");
+    liveSchema::checkMembers (schema, *rack->getChildByName ("GroupDevicePreset"), "GroupDevicePreset");
 }

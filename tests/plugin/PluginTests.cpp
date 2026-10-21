@@ -120,8 +120,6 @@ TEST_CASE ("the MIDI clip is a loop: a note per line to the next line's bar line
     CHECK (notes[4].key == 36);
     CHECK (notes[4].start == length - 1.0);
     CHECK (notes[4].end == length);
-    const auto file = midiExport::toMidiFile (notes, 120.0, "Test");
-    CHECK (file.getNumTracks() == 1);
 }
 
 namespace

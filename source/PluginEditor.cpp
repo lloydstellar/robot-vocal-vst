@@ -1,6 +1,6 @@
 #include "PluginEditor.h"
 
-#include "engine/MidiExport.h"
+#include "engine/LiveClip.h"
 
 using namespace theme;
 namespace ids = songState::ids;
@@ -54,7 +54,7 @@ PanelView::PanelView (PluginProcessor& p)
 
     bpmDisplay.setText ("120.0");
     site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
-    dragMidi.setTooltip ("Drag this key into the arrangement: a MIDI clip with one note per line. It loops without a gap: the pickup of the first line is in its last beat.");
+    dragMidi.setTooltip ("Drag this key into Live: a clip with one note per line. A bar of silence with the first pickup, then the song as a loop from the first line's bar line.");
     dragMidi.addMouseListener (this, false);
     dragMidi.onClick = [this] {
         if (! dragStarted)
@@ -377,7 +377,7 @@ void PanelView::startMidiDrag()
         repaint();
         return;
     }
-    const auto file = midiExport::writeTemporary (*score, processor.song()[ids::baseKey], processor.song()[ids::title].toString());
+    const auto file = liveClip::writeTemporary (*score, processor.song()[ids::baseKey], processor.song()[ids::title].toString());
     if (file == juce::File())
         return;
     juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, &dragMidi);

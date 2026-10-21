@@ -17,10 +17,11 @@ its pickup before the bar line. Start it on the bar line and the line plays
 without the pickup. Let go early and the line finishes the syllable it is in.
 Hold a note past its line and the next line of the block follows.
 
-DRAG MIDI CLIP drops a clip with one note per line into the arrangement. The
-clip loops without a gap: the first line's pickup sits in its last beat, so
-the first time round the first line starts on its bar line and after that with
-its pickup. DRAG AUDIO on the OUT page drops the same loop as a WAV.
+DRAG MIDI CLIP drops a Live clip with one note per line into the arrangement
+or a clip slot. It starts with a bar of silence in which the first line's
+pickup comes in, then loops the song from the first line's bar line, with that
+pickup again in the loop's last beat, so it runs on without a gap. DRAG AUDIO
+on the OUT page drops the loop as a WAV.
 
 The plugin reports 150 ms of latency to the host, so the consonants before a
 beat can sound before it.
