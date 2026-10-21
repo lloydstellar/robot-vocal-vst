@@ -6,10 +6,13 @@
 
 /**
  * The song as a MIDI clip for the arrangement: one note per line, the lines
- * one after the other in whole bars, as the flow placed them. Every note
- * starts a beat before its bar line, so a line with a pickup has room for it,
- * and ends a beat before the next line's bar line. The clip starts with one
- * empty bar, so the first line's note has its beat too.
+ * one after the other in whole bars, as the flow placed them. A note starts a
+ * beat before its bar line, so a line with a pickup has room for it, and lasts
+ * until the next line's bar line, so its last syllables are not stopped. When
+ * the line before still sounds where the pickup would start, the note starts
+ * on the bar line and the line plays without its pickup, as it does when a
+ * held note goes on into it. The clip starts with one empty bar, so the first
+ * line's note has its beat too.
  */
 namespace midiExport
 {

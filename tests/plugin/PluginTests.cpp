@@ -89,21 +89,30 @@ TEST_CASE ("a note on C1 plays the first line through processBlock", "[plugin]")
     CHECK (peak > 0.1f);
 }
 
-TEST_CASE ("the MIDI clip has one note per line, a beat before each bar line", "[plugin]")
+TEST_CASE ("the MIDI clip has one note per line, from a beat before its bar line to the next line's", "[plugin]")
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
-    const auto notes = midiExport::arrange (*plugin.score(), 36);
+    const auto score = plugin.score();
+    const auto notes = midiExport::arrange (*score, 36);
     REQUIRE (notes.size() == 4);
     CHECK (notes[0].key == 36);
     CHECK (notes[0].start == 3.0);
-    for (std::size_t i = 1; i < notes.size(); ++i)
+    for (std::size_t i = 0; i < notes.size(); ++i)
     {
+        INFO ("line " << i + 1);
         CHECK (notes[i].key == 36 + static_cast<int> (i));
-        CHECK (notes[i].start == notes[i - 1].end);
-        CHECK (std::fmod (notes[i].start + 1.0, 4.0) == 0.0);
+        CHECK (std::fmod (notes[i].end, 4.0) == 0.0);
+        if (i + 1 < notes.size())
+        {
+            /* the next note starts a beat early, or on the bar line when this line leaves no room for a pickup */
+            CHECK ((notes[i + 1].start == notes[i].end - 1.0 || notes[i + 1].start == notes[i].end));
+            if (notes[i + 1].start == notes[i].end)
+                CHECK (score->lines[i].withPickup->nextKeepsPickup == false);
+        }
     }
+    CHECK (midiExport::clipLength (notes) == notes.back().end);
     const auto file = midiExport::toMidiFile (notes, 120.0, "Test");
     CHECK (file.getNumTracks() == 1);
 }

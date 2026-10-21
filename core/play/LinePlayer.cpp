@@ -138,13 +138,18 @@ namespace rv
         held.fill (false);
     }
 
-    void LinePlayer::startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, double nowTimeline)
+    void LinePlayer::startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, bool ownNote, double nowTimeline)
     {
-        /* the same line on the same bar: a second note for it (its own note after a held one went on into it) */
+        /*
+         * The same line on the same bar: a second note for it. Its own note takes
+         * it over from a held one that went on into it; a held note never takes
+         * it from its own, or letting go of the held note would stop it.
+         */
         for (auto& v : voices)
             if (v.active && ! v.detached && v.score == &score && v.line == line && std::abs (v.barPpq - barPpq) < sameTime)
             {
-                v.note = note;
+                if (ownNote)
+                    v.note = note;
                 return;
             }
 
@@ -255,7 +260,7 @@ namespace rv
             v.successorScheduled = true;
             const auto& score = *v.score;
             const int note = v.note;
-            startLine (score, line->next, *take, nextBar, note, blockEndTimeline);
+            startLine (score, line->next, *take, nextBar, note, false, blockEndTimeline);
         }
     }
 
@@ -406,14 +411,14 @@ namespace rv
                 const double bar = barAtOrAfter (anchor);
                 const double room = (bar - anchor) * samplesPerBeat + latency;
                 const auto* take = -static_cast<double> (line->withPickup->firstSound) <= room ? line->withPickup.get() : line->onBar.get();
-                startLine (*score, note.key - baseKey, *take, bar, note.key, nowTimeline);
+                startLine (*score, note.key - baseKey, *take, bar, note.key, true, nowTimeline);
             }
             else
             {
                 /* the host stands still (a key pressed in the piano roll): the line starts at once, with its pickup */
                 const auto& take = *line->withPickup;
                 const double barTimeline = nowTimeline - latency - static_cast<double> (take.firstSound);
-                startLine (*score, note.key - baseKey, take, barTimeline / samplesPerBeat, note.key, nowTimeline);
+                startLine (*score, note.key - baseKey, take, barTimeline / samplesPerBeat, note.key, true, nowTimeline);
             }
         }
 

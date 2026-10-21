@@ -228,6 +228,19 @@ TEST_CASE ("a held note goes on with the next line of its block, and stops at a 
     CHECK (after == 0.0f);
 }
 
+TEST_CASE ("a line keeps its own note when the note of the line before is held into it", "[play]")
+{
+    const auto s = score ("Every word right on the beat\nTurn the dial, push the key");
+    const auto& second = *s->lines[1].withPickup;
+    REQUIRE (s->lines[0].withPickup->bars == 1);
+    Host host;
+    /* as in the MIDI clip: each note from a beat before its bar line to the next line's bar line */
+    const auto heard = host.run (*s, 0.0, 16.0, { { 3.0, 36, true }, { 8.0, 36, false }, { 7.0, 37, true }, { 12.0, 37, false } });
+    const auto& last = second.syllables.back();
+    for (int t = toSample (8.0) + static_cast<int> (second.syllables.front().vowelStart); t < toSample (8.0) + static_cast<int> (last.vowelStart); t += 11)
+        REQUIRE (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, second, 0.0, 8.0, t)) < 1e-6f);
+}
+
 TEST_CASE ("play started inside a note goes on from the right syllable once the note is known", "[play]")
 {
     const auto s = score ("Turn the dial, push the key, robot vocal talk to me");

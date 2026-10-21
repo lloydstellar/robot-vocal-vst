@@ -155,7 +155,10 @@ private:
     Selector robot, motion, space;
 };
 
-/** OUT: which key plays the first line, how notes start and stop lines, and the size of the window. */
+/**
+ * OUT: which key plays the first line, how notes start and stop lines, the
+ * size of the window, and the song as audio to drag into the host.
+ */
 class OutPage : public Page
 {
 public:
@@ -164,8 +167,14 @@ public:
     void refresh() override;
     void resized() override;
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
 
 private:
+    void startAudioDrag();
+
     Selector firstKey;
     Selector windowSize;
+    KeyButton dragAudio { "DRAG AUDIO" };
+    bool dragStarted = false;
 };

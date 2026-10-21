@@ -53,7 +53,7 @@ PanelView::PanelView (PluginProcessor& p)
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
-    dragMidi.setTooltip ("Drag this key into the arrangement: a MIDI clip with one note per line, each a beat before its bar line.");
+    dragMidi.setTooltip ("Drag this key into the arrangement: a MIDI clip with one note per line, from a beat before its bar line to the next line's.");
     dragMidi.addMouseListener (this, false);
     dragMidi.onClick = [this] {
         if (! dragStarted)
@@ -80,7 +80,7 @@ PanelView::PanelView (PluginProcessor& p)
     stepsKey.setTooltip ("The syllable chosen on the step row and its line: move it, change its note, stutter it.");
     voiceKey.setTooltip ("The voice, the note it raps on, feel and gate.");
     effectKey.setTooltip ("The robot effect, movement and room.");
-    outKey.setTooltip ("Which key plays the first line, and how notes start and stop lines.");
+    outKey.setTooltip ("Which key plays the first line, how notes start and stop lines, and the song as audio.");
     wordsKey.onClick = [this] { showPage (PageId::words); };
     stepsKey.onClick = [this] { showPage (PageId::steps); };
     voiceKey.onClick = [this] { showPage (PageId::voice); };

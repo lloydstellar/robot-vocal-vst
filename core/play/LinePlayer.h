@@ -147,7 +147,8 @@ namespace rv
             int fadeLeft = 0;
         };
 
-        void startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, double nowTimeline);
+        /** [ownNote]: started by a note of its own key, rather than by a held note going on into it. */
+        void startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, bool ownNote, double nowTimeline);
         void releaseNote (int key, double ppq);
         void scheduleSuccessors (double blockEndTimeline);
         void cutAt (Voice& v, std::int64_t frame);

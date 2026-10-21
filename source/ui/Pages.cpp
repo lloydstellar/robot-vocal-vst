@@ -1,6 +1,7 @@
 #include "Pages.h"
 
 #include "dsp/Effect.h"
+#include "engine/AudioExport.h"
 #include "engine/LineEdit.h"
 #include "score/Ticks.h"
 #include "text/TextUtil.h"
@@ -677,6 +678,12 @@ void EffectPage::paint (juce::Graphics& g)
 
 /* ---------- OUT ---------- */
 
+namespace
+{
+    /** The width of the AUDIO group at the right of the OUT page. */
+    constexpr int audioWidth = 260;
+}
+
 OutPage::OutPage (PluginProcessor& p)
     : Page (p),
       firstKey ("FIRST KEY", [] {
@@ -696,16 +703,55 @@ OutPage::OutPage (PluginProcessor& p)
     firstKey.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::baseKey, id.getIntValue(), nullptr); };
     windowSize.setHelp ("The size of this window.");
     windowSize.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::editorWidth, id.getIntValue(), nullptr); };
+    dragAudio.setTooltip ("Drag this key into an audio track: the song as a WAV at this tempo, lined up with the MIDI clip when both start on the same bar.");
+    dragAudio.addMouseListener (this, false);
+    dragAudio.onClick = [this] {
+        if (! dragStarted)
+            dragAudio.setTooltip ("Drag the key itself into an audio track or the arrangement.");
+    };
     addAndMakeVisible (firstKey);
     addAndMakeVisible (windowSize);
+    addAndMakeVisible (dragAudio);
     refresh();
+}
+
+void OutPage::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &dragAudio)
+        dragStarted = false;
+}
+
+void OutPage::mouseDrag (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &dragAudio && ! dragStarted && e.getDistanceFromDragStart() > 6)
+    {
+        dragStarted = true;
+        startAudioDrag();
+    }
+}
+
+void OutPage::startAudioDrag()
+{
+    const auto score = processor.score();
+    if (score == nullptr || score->lines.empty())
+        return;
+    const auto gain = juce::Decibels::decibelsToGain (processor.parameters.getRawParameterValue ("level")->load(), -60.0f);
+    const auto latency = juce::roundToInt (PluginProcessor::latencySeconds * score->sampleRate);
+    const auto file = audioExport::writeTemporary (*score, processor.song()[ids::baseKey], latency, gain, processor.song()[ids::title].toString());
+    if (file != juce::File())
+        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, &dragAudio);
 }
 
 void OutPage::refresh()
 {
     firstKey.setSelected (juce::String (static_cast<int> (processor.song()[ids::baseKey])));
+    /* a window sized by its corner shows the nearest size of the list */
     const int width = processor.song()[ids::editorWidth];
-    windowSize.setSelected (juce::String (juce::roundToInt (width / 100.0) * 100));
+    int nearest = 1000;
+    for (int percent : { 75, 90, 100, 110, 125, 150, 175, 200 })
+        if (std::abs (percent * 10 - width) < std::abs (nearest - width))
+            nearest = percent * 10;
+    windowSize.setSelected (juce::String (nearest));
     repaint();
 }
 
@@ -717,12 +763,18 @@ void OutPage::resized()
     firstKey.setBounds (row.removeFromLeft (220));
     row.removeFromLeft (24);
     windowSize.setBounds (row.removeFromLeft (220));
+    dragAudio.setBounds (row.removeFromRight (audioWidth).removeFromTop (40));
 }
 
 void OutPage::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds();
-    drawGroupRule (g, area.removeFromTop (14).toFloat(), "NOTES AND LINES");
+    auto rules = area.removeFromTop (14).toFloat();
+    drawGroupRule (g, rules.removeFromRight (static_cast<float> (audioWidth)), "AUDIO");
+    drawGroupRule (g, rules.withTrimmedRight (32.0f), "NOTES AND LINES");
+    g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+    g.setColour (colour::legendDim);
+    g.drawText ("WAV, LINED UP WITH THE MIDI CLIP", dragAudio.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
     area.removeFromTop (8 + 58 + 14);
     const auto first = songState::keyName (processor.song()[ids::baseKey]);
     drawParagraph (g,

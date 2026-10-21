@@ -11,13 +11,28 @@ namespace midiExport
     std::vector<ClipNote> arrange (const rv::LineScore& score, int baseKey)
     {
         std::vector<ClipNote> out;
+        const double samplesPerBeat = 60.0 * score.sampleRate / score.bpm;
+        const double makeWay = 0.010 * score.sampleRate;
         double bar = 1.0; // one empty bar first
+        const rv::LineTake* before = nullptr;
         for (int i = 0; i < static_cast<int> (score.lines.size()); ++i)
         {
-            const auto& take = *score.lines[static_cast<std::size_t> (i)].withPickup;
-            const double start = bar * beatsPerBar - 1.0;
-            bar += take.bars;
-            out.push_back ({ baseKey + i, start, bar * beatsPerBar - 1.0, i });
+            const auto& line = score.lines[static_cast<std::size_t> (i)];
+            const rv::LineTake* take = line.withPickup.get();
+            double start = bar * beatsPerBar - 1.0;
+            if (before != nullptr && take->pickupSlots > 0)
+            {
+                /* where the line before stops, in frames from this line's bar line */
+                const double beforeEnds = static_cast<double> (before->voiceEnd) - before->bars * beatsPerBar * samplesPerBeat;
+                if (beforeEnds > static_cast<double> (take->firstSound) - makeWay)
+                {
+                    start = bar * beatsPerBar;
+                    take = line.onBar.get();
+                }
+            }
+            bar += take->bars;
+            out.push_back ({ baseKey + i, start, bar * beatsPerBar, i });
+            before = take;
         }
         return out;
     }
@@ -26,7 +41,7 @@ namespace midiExport
     {
         double end = beatsPerBar;
         for (const auto& n : notes)
-            end = std::max (end, n.end + 1.0);
+            end = std::max (end, n.end);
         return std::ceil (end / beatsPerBar) * beatsPerBar;
     }
 
