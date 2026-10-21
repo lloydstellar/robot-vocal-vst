@@ -39,19 +39,19 @@ jobs:
       - name: Chip diagnosis
         continue-on-error: true
         run: |
-          for i in 1 2 3 4 5 6 7 8 9 10; do ./"$BUILD"/Tests "[.chipdiag]" | grep DIAG | sed 's/round *[0-9]*//'; done | sort | uniq -c
-          echo "--- with MallocScribble"
-          for i in 1 2 3 4 5; do MallocScribble=1 MallocPreScribble=1 ./"$BUILD"/Tests "[.chipdiag]" | grep DIAG | sed 's/round *[0-9]*//'; done | sort | uniq -c
-
-      - name: Chip diagnosis with sanitizers
-        continue-on-error: true
-        run: |
-          flags="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -g"
-          cmake -B Sanitize -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_C_FLAGS="$flags" -DCMAKE_CXX_FLAGS="$flags" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > /dev/null
-          cmake --build Sanitize --parallel 4 --target Tests > /dev/null
-          UBSAN_OPTIONS=print_stacktrace=1 ./Sanitize/Tests "[.chipdiag]" 2>&1 | grep -v "^DIAG" | head -60
-          UBSAN_OPTIONS=print_stacktrace=1 ./Sanitize/Tests "[.chipdiag]" 2>&1 | grep "^DIAG" | sed 's/round *[0-9]*//' | sort | uniq -c
+          cmake -B Variant -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
+          run_variant() {
+            echo "=== $1: CXX_FLAGS '$2' RELEASE '$3'"
+            cmake -B Variant -DCMAKE_CXX_FLAGS="$2" -DCMAKE_CXX_FLAGS_RELEASE="$3" > /dev/null
+            cmake --build Variant --parallel 4 --target RobotVocalCore flite espeak-ng > /dev/null
+            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp $(find Variant -name libRobotVocalCore.a) $(find Variant -name libflite.a) $(find Variant -name libespeak-ng.a) -o chipdiag
+            for i in 1 2 3; do ./chipdiag | tail -14; done
+          }
+          run_variant baseline "" "-O3 -DNDEBUG"
+          run_variant zero-init "-ftrivial-auto-var-init=zero" "-O3 -DNDEBUG"
+          run_variant no-contract "-ffp-contract=off" "-O3 -DNDEBUG"
+          run_variant no-vectorize "-fno-vectorize -fno-slp-vectorize" "-O3 -DNDEBUG"
+          run_variant O1 "" "-O1 -DNDEBUG"
 
       - name: Unit tests
         continue-on-error: true
