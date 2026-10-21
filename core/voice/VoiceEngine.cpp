@@ -1,6 +1,7 @@
 #include "voice/VoiceEngine.h"
 
 #include "voice/formant/FormantEngine.h"
+#include "voice/retro/Retro.h"
 
 namespace rv
 {
@@ -15,6 +16,8 @@ namespace rv
     {
         static const auto registry = std::make_shared<const VoiceRegistry> (std::vector<std::shared_ptr<const VoiceEngine>> {
             std::make_shared<const FormantEngine>(),
+            std::make_shared<const MicroEngine>(),
+            std::make_shared<const RetroEngine>(),
         });
         return registry;
     }
