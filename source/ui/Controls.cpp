@@ -341,6 +341,93 @@ void Selector::mouseUp (const juce::MouseEvent& e)
     });
 }
 
+NoteKeyboard::NoteKeyboard()
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+void NoteKeyboard::setNotes (int b, int c)
+{
+    if (base != b || chosen != c)
+    {
+        base = b;
+        chosen = c;
+        repaint();
+    }
+}
+
+bool NoteKeyboard::isBlack (int note)
+{
+    const int pitch = ((note % 12) + 12) % 12;
+    return pitch == 1 || pitch == 3 || pitch == 6 || pitch == 8 || pitch == 10;
+}
+
+int NoteKeyboard::lowest() const
+{
+    const int below = base - 12;
+    return below - (((below % 12) + 12) % 12);
+}
+
+juce::Rectangle<float> NoteKeyboard::keyArea (int note) const
+{
+    const auto area = getLocalBounds().toFloat();
+    const float whiteWidth = area.getWidth() / static_cast<float> (octaves * 7);
+    int whitesBefore = 0;
+    for (int n = lowest(); n < note; ++n)
+        whitesBefore += isBlack (n) ? 0 : 1;
+    const float x = area.getX() + static_cast<float> (whitesBefore) * whiteWidth;
+    if (! isBlack (note))
+        return { x + 1.0f, area.getY(), whiteWidth - 2.0f, area.getHeight() };
+    const float blackWidth = whiteWidth * 0.62f;
+    return { x - blackWidth / 2.0f, area.getY(), blackWidth, area.getHeight() * 0.6f };
+}
+
+void NoteKeyboard::paint (juce::Graphics& g)
+{
+    const float alpha = isEnabled() ? 1.0f : 0.45f;
+    const int first = lowest();
+    const int last = first + octaves * 12;
+    for (const bool black : { false, true })
+        for (int note = first; note < last; ++note)
+        {
+            if (isBlack (note) != black)
+                continue;
+            const auto key = keyArea (note);
+            const auto cap = black ? colour::keyCap : colour::stepKeys[3];
+            const auto edge = black ? colour::keyEdge : colour::stepEdges[3];
+            drawKeyCap (g, key, cap.withMultipliedAlpha (alpha), edge.withMultipliedAlpha (alpha), note == chosen);
+            const auto bottom = key.getBottom() - (black ? 9.0f : 11.0f);
+            if (note == chosen)
+                drawLamp (g, { key.getCentreX(), bottom }, 6.0f, true);
+            else if (note == base)
+            {
+                g.setColour ((black ? colour::legendDim : colour::ink).withAlpha (0.55f * alpha));
+                g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ key.getCentreX(), bottom }));
+            }
+            if (! black && ((note % 12) + 12) % 12 == 0)
+            {
+                g.setFont (legend (9.5f, Weight::semiBold, 0.0f));
+                g.setColour (colour::ink.withAlpha (0.7f * alpha));
+                g.drawText ("C" + juce::String (note / 12 - 2), key.withTrimmedBottom (18.0f).removeFromBottom (12.0f), juce::Justification::centred, false);
+            }
+        }
+}
+
+void NoteKeyboard::mouseUp (const juce::MouseEvent& e)
+{
+    if (! e.mouseWasClicked() || ! onNote)
+        return;
+    /* black keys lie over the white ones */
+    const int first = lowest();
+    for (const bool black : { true, false })
+        for (int note = first; note < first + octaves * 12; ++note)
+            if (isBlack (note) == black && keyArea (note).contains (e.position))
+            {
+                onNote (note);
+                return;
+            }
+}
+
 StepRow::StepRow()
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);

@@ -138,6 +138,36 @@ private:
     SegmentDisplay display { SegmentDisplay::Kind::seg14, 12, 15.0f };
 };
 
+/**
+ * A small keyboard to give a syllable its note: three octaves around the
+ * song's note, which is marked with a dot. The chosen note's key has its lamp
+ * lit. The C keys carry their names, as Live names keys.
+ */
+class NoteKeyboard : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    NoteKeyboard();
+
+    /** The song's note, and the chosen note (-1: none). */
+    void setNotes (int base, int chosen);
+
+    std::function<void (int note)> onNote;
+
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+    static constexpr int octaves = 3;
+
+private:
+    /** The C the keyboard starts on: an octave or more below the song's note. */
+    int lowest() const;
+    juce::Rectangle<float> keyArea (int note) const;
+    static bool isBlack (int note);
+
+    int base = 48;
+    int chosen = -1;
+};
+
 /** The data of one step key: the syllable that starts on it, and whether a syllable holds over it. */
 struct StepCell
 {

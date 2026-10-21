@@ -45,6 +45,7 @@ namespace songState
             line.locks = mapFromString (child[ids::locks].toString());
             line.notes = mapFromString (child[ids::notes].toString());
             line.stutters = mapFromString (child[ids::stutters].toString());
+            line.holds = mapFromString (child[ids::holds].toString());
             return line;
         }
     }
@@ -155,6 +156,7 @@ namespace songState
         set (ids::locks, mapToString (edits.locks), ! edits.locks.empty());
         set (ids::notes, mapToString (edits.notes), ! edits.notes.empty());
         set (ids::stutters, mapToString (edits.stutters), ! edits.stutters.empty());
+        set (ids::holds, mapToString (edits.holds), ! edits.holds.empty());
     }
 
     void clearPlacements (juce::ValueTree& state)

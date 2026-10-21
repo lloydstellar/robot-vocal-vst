@@ -23,6 +23,8 @@ namespace rv
         std::map<int, int> notes;
         /** Syllables whose start repeats 2, 4 or 8 times: "ro-ro-ro-robot". */
         std::map<int, int> stutters;
+        /** Steps a syllable sounds, set by hand; the others sound the gate's share of their steps. */
+        std::map<int, int> holds;
     };
 
     /** Everything that makes a song; the rendered sound is always made from this again. */

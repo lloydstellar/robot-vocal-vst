@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <map>
 #include <vector>
 
 namespace rv
@@ -60,6 +61,8 @@ namespace rv
             double offsetMs = 0.0;
             double gate = 0.85;
             double feel = 0.0;
+            /** Steps a syllable sounds (syllable index to steps), instead of [gate]; never past the next syllable. */
+            std::map<int, int> holds;
         };
 
         explicit TimingPlanner (double sampleRate) : rate (sampleRate) {}

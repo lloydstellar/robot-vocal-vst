@@ -190,11 +190,16 @@ namespace rv
 
             std::vector<TimingPlanner::Settings> settings;
             for (const auto& line : arrangement.lines)
+            {
                 settings.push_back ({ song.bpm,
                     song.swing.value_or (line.preset->swing),
                     line.preset->offsetMs,
                     song.gate.value_or (line.preset->gate),
-                    song.feel });
+                    song.feel,
+                    {} });
+                if (static_cast<std::size_t> (line.index) < song.lines.size())
+                    settings.back().holds = song.lines[static_cast<std::size_t> (line.index)].holds;
+            }
 
             int syllableBase = 0;
             int wordBase = 0;

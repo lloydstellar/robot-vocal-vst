@@ -196,7 +196,9 @@ namespace rv
             p.overrides = i < song.lines.size() ? &song.lines[i] : nullptr;
             p.syllables = lyrics->line (split.texts[i]).syllables();
             p.preset = &FlowPreset::byId (p.overrides != nullptr && p.overrides->flow ? *p.overrides->flow : song.flow);
-            p.settings = { request.bpm, song.swing.value_or (p.preset->swing), p.preset->offsetMs, song.gate.value_or (p.preset->gate), song.feel };
+            p.settings = { request.bpm, song.swing.value_or (p.preset->swing), p.preset->offsetMs, song.gate.value_or (p.preset->gate), song.feel, {} };
+            if (p.overrides != nullptr)
+                p.settings.holds = p.overrides->holds;
             const std::optional<int> bars = p.overrides != nullptr ? p.overrides->bars : std::nullopt;
             const std::map<int, int> locks = p.overrides != nullptr ? p.overrides->locks : std::map<int, int> {};
             p.withPickup = flowPlacer::place (p.syllables, *p.preset, request.bpm, bars, locks, INT_MIN);

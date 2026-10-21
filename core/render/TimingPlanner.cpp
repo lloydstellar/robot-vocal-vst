@@ -46,7 +46,9 @@ namespace rv
             const bool last = k + 1 == count;
             const bool first = k == 0;
             const auto beat = stepFrames[k];
-            const auto speakEnd = beat + roundHalfUp (static_cast<double> (ends[k] - beat) * settings.gate);
+            auto speakEnd = beat + roundHalfUp (static_cast<double> (ends[k] - beat) * settings.gate);
+            if (const auto hold = settings.holds.find (p.syllable); hold != settings.holds.end())
+                speakEnd = ticks::frame (lineStartTick + (p.slot + std::clamp (hold->second, 1, p.length)) * static_cast<double> (perSlot), settings.bpm, rate) + offset;
             std::int64_t nextStart;
             if (k + 1 < stepFrames.size())
                 nextStart = stepFrames[k + 1] - ms (15.0);

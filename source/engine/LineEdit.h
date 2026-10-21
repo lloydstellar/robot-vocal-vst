@@ -44,6 +44,15 @@ namespace lineEdit
     /** Moves the syllable on [slot] to [target], or nothing when it does not fit there. */
     std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target);
 
+    /** The steps from syllable [syllable] to the next one (or the end of the line): the longest it can sound. */
+    int stepsFree (const rv::SongLine& edits, const rv::LineTake& take, int syllable);
+
+    /** How many steps syllable [syllable] sounds: as set by hand, or the gate's share of its free steps (at least one). */
+    int hold (const rv::SongLine& edits, const rv::LineTake& take, int syllable);
+
+    /** Syllable [syllable] sounding [steps] steps, from one step to its free steps. */
+    rv::SongLine setHold (rv::SongLine edits, const rv::LineTake& take, int syllable, int steps);
+
     /** Moves syllable [syllable] [semitones] up or down from the song's note, within two octaves; 0 sets it back. */
     rv::SongLine shiftNote (rv::SongLine edits, int syllable, int semitones);
 

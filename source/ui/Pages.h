@@ -72,9 +72,9 @@ private:
 };
 
 /**
- * STEPS: the syllable chosen on the step row (when it starts, its note, a
- * stutter) and its line (bars, its own flow, back to the flow). The panel
- * says which line, step and bar the step row shows.
+ * STEPS: the syllable chosen on the step row (when it starts, how long it
+ * sounds, its note, a stutter) and its line (which line and bar the step row
+ * shows, bars, its own flow, back to the flow).
  */
 class StepsPage : public Page
 {
@@ -87,6 +87,7 @@ public:
 
     /** After a move the syllable stays chosen on its new slot. */
     std::function<void (int slot)> onChooseSlot;
+    std::function<void (int line)> onShowLine;
     std::function<void (int bar)> onShowBar;
 
     /** A click on the step row: chooses the syllable on [slot], or moves the chosen one there. */
@@ -100,18 +101,23 @@ private:
     const rv::LineTake* take() const;
     rv::SongLine edits() const;
     int chosenSyllable() const;
+    int baseNote() const;
     void edit (const rv::SongLine& next);
     void moveBy (int delta);
+    void holdBy (int delta);
 
     std::shared_ptr<const rv::LineScore> score;
     int line = 0, slot = noSlot, shownBar = 0;
     KeyButton earlier { "EARLIER", KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton later { "LATER", KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
+    KeyButton shorter { "SHORTER" };
+    KeyButton longer { "LONGER" };
     KeyButton stutter { "STUTTER", KeyButton::Style::dark, KeyButton::Lamp::onCap };
-    KeyButton base { "BASE" };
+    KeyButton base { "BASE NOTE" };
     KeyButton reflow { "REFLOW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
     juce::OwnedArray<KeyButton> barKeys;
-    Selector note, lineFlow, bar;
+    NoteKeyboard keyboard;
+    Selector lineFlow, lineChoice, bar;
     juce::String syllableText, lineText;
 };
 

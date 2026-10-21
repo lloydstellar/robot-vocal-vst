@@ -1,6 +1,7 @@
 #include "LineEdit.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace lineEdit
 {
@@ -68,6 +69,32 @@ namespace lineEdit
             out.locks[s.syllable] = s.slot;
         out.locks[all[static_cast<std::size_t> (i)].syllable] = target;
         return out;
+    }
+
+    int stepsFree (const rv::SongLine& edits, const rv::LineTake& take, int syllable)
+    {
+        const auto all = spots (edits, take);
+        for (std::size_t i = 0; i < all.size(); ++i)
+            if (all[i].syllable == syllable)
+            {
+                const int next = i + 1 < all.size() ? all[i + 1].slot : bars (edits, take) * take.slotsPerBar;
+                return std::max (1, next - all[i].slot);
+            }
+        return 1;
+    }
+
+    int hold (const rv::SongLine& edits, const rv::LineTake& take, int syllable)
+    {
+        const int free = stepsFree (edits, take, syllable);
+        if (const auto set = edits.holds.find (syllable); set != edits.holds.end())
+            return std::clamp (set->second, 1, free);
+        return std::clamp (static_cast<int> (std::lround (free * take.gate)), 1, free);
+    }
+
+    rv::SongLine setHold (rv::SongLine edits, const rv::LineTake& take, int syllable, int steps)
+    {
+        edits.holds[syllable] = std::clamp (steps, 1, stepsFree (edits, take, syllable));
+        return edits;
     }
 
     rv::SongLine shiftNote (rv::SongLine edits, int syllable, int semitones)

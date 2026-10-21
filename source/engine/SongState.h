@@ -42,6 +42,8 @@ namespace songState
         inline const juce::Identifier locks { "locks" };
         inline const juce::Identifier notes { "notes" };
         inline const juce::Identifier stutters { "stutters" };
+        /** "syllable:steps ...": how long syllables sound, set by hand. */
+        inline const juce::Identifier holds { "holds" };
         inline const juce::Identifier memory { "Memory" };
         inline const juce::Identifier entry { "Note" };
         inline const juce::Identifier key { "key" };

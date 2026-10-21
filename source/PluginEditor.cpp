@@ -94,6 +94,7 @@ PanelView::PanelView (PluginProcessor& p)
         chosenSlot = slot;
         shownLine = -2;
     };
+    stepsPage.onShowLine = [this] (int line) { selectLine (line); };
     stepsPage.onShowBar = [this] (int bar) {
         stoppedBar = bar;
         shownLine = -2;
@@ -209,7 +210,8 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
                 cell->stressed = s.stressed;
             }
         }
-        /* a step shows a hold bar when the syllable before it still sounds for most of the step (as in the app) */
+        /* a step shows a hold bar when the syllable before it still sounds for most of the step, as rendered */
+        const double slotFrames = 60.0 / shownScore->bpm * shownScore->sampleRate * 4.0 / slots;
         for (int step = 0; step < slots; ++step)
         {
             const int slot = bar * slots + step;
@@ -217,7 +219,7 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
             if (cell.syllable.isNotEmpty())
                 continue;
             for (const auto& s : take->syllables)
-                if (slot > s.slot && s.length * take->gate - (slot - s.slot) >= 0.75)
+                if (slot > s.slot && static_cast<double> (s.end) - slot * slotFrames >= 0.75 * slotFrames)
                     cell.hold = true;
         }
     }

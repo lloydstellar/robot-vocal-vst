@@ -5,6 +5,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+
 /* The STEPS page's edits, how a line keeps them, and what the renderer makes of them. */
 
 namespace
@@ -154,4 +156,46 @@ TEST_CASE ("a syllable moved into the pickup plays there, and the line still pla
     CHECK (onBar.pickupSlots == 0);
     CHECK (onBar.syllables.front().slot >= 0);
     CHECK (onBar.length() > 0);
+}
+
+TEST_CASE ("a syllable sounds the gate's share of its steps until set by hand, never past the next one", "[steps]")
+{
+    auto take = fourSyllables();
+    take.gate = 0.85;
+    const rv::SongLine edits { "line" };
+    CHECK (lineEdit::stepsFree (edits, take, 2) == 2);
+    CHECK (lineEdit::stepsFree (edits, take, 3) == 12);
+    CHECK (lineEdit::hold (edits, take, 2) == 2);
+    CHECK (lineEdit::hold (edits, take, 3) == 10);
+    CHECK (lineEdit::setHold (edits, take, 3, 40).holds.at (3) == 12);
+    CHECK (lineEdit::setHold (edits, take, 3, 0).holds.at (3) == 1);
+    CHECK (lineEdit::hold (lineEdit::setHold (edits, take, 3, 5), take, 3) == 5);
+}
+
+TEST_CASE ("a hold set by hand ends the syllable on that step", "[steps][plugin]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    const auto first = renderedScore (plugin);
+    REQUIRE (first != nullptr);
+    const auto& take = *first->lines[0].withPickup;
+    const double slotFrames = 60.0 / first->bpm * first->sampleRate * 4.0 / take.slotsPerBar;
+    const auto longest = std::max_element (take.syllables.begin(), take.syllables.end(), [] (const auto& a, const auto& b) { return a.length < b.length; });
+    REQUIRE (longest->length >= 3);
+
+    auto edits = songState::lineEdits (plugin.song(), 0);
+    edits = lineEdit::setHold (edits, take, longest->syllable, 1);
+    songState::setLineEdits (plugin.song(), 0, edits);
+    auto score = renderedScore (plugin, first->generation);
+    REQUIRE (score != nullptr);
+    const auto shortened = score->lines[0].withPickup->syllables[static_cast<std::size_t> (longest->syllable)];
+    CHECK (shortened.end <= static_cast<std::int64_t> ((longest->slot + 1) * slotFrames) + 480);
+
+    edits = lineEdit::setHold (edits, take, longest->syllable, longest->length);
+    songState::setLineEdits (plugin.song(), 0, edits);
+    score = renderedScore (plugin, score->generation);
+    REQUIRE (score != nullptr);
+    const auto held = score->lines[0].withPickup->syllables[static_cast<std::size_t> (longest->syllable)];
+    CHECK (held.end >= static_cast<std::int64_t> ((longest->slot + longest->length - 1) * slotFrames));
+    CHECK (held.end > shortened.end);
 }
