@@ -23,6 +23,13 @@ PanelLookAndFeel::PanelLookAndFeel()
 
 juce::Font PanelLookAndFeel::getPopupMenuFont() { return legend (14.0f, Weight::semiBold, 0.06f); }
 
+void PanelLookAndFeel::getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardHeight, int& idealWidth, int& idealHeight)
+{
+    LookAndFeel_V4::getIdealPopupMenuItemSize (text, isSeparator, standardHeight, idealWidth, idealHeight);
+    /* room for the lamp before the text and the arrow of a submenu after it */
+    idealWidth += 36;
+}
+
 void PanelLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
 {
     g.fillAll (colour::panelHigh);
@@ -31,7 +38,7 @@ void PanelLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, in
 }
 
 void PanelLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area, bool isSeparator, bool isActive,
-    bool isHighlighted, bool isTicked, bool, const juce::String& text, const juce::String&, const juce::Drawable*, const juce::Colour*)
+    bool isHighlighted, bool isTicked, bool hasSubMenu, const juce::String& text, const juce::String&, const juce::Drawable*, const juce::Colour*)
 {
     if (isSeparator)
     {
@@ -47,6 +54,17 @@ void PanelLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectang
     auto row = area.reduced (10, 0);
     drawLamp (g, { static_cast<float> (row.getX()) + 4.0f, static_cast<float> (row.getCentreY()) }, 7.0f, isTicked);
     row.removeFromLeft (18);
+    if (hasSubMenu)
+    {
+        /* a small arrow: the item opens a list of its own */
+        const auto arrow = row.removeFromRight (10).toFloat().withSizeKeepingCentre (5.0f, 9.0f);
+        juce::Path p;
+        p.startNewSubPath (arrow.getX(), arrow.getY());
+        p.lineTo (arrow.getRight(), arrow.getCentreY());
+        p.lineTo (arrow.getX(), arrow.getBottom());
+        g.setColour (colour::legendDim);
+        g.strokePath (p, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
     g.setFont (getPopupMenuFont());
     g.setColour (isActive ? colour::legend : colour::legendFaint);
     g.drawText (text, row, juce::Justification::centredLeft, true);

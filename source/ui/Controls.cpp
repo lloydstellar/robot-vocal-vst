@@ -378,7 +378,9 @@ void Selector::mouseUp (const juce::MouseEvent& e)
 {
     if (! display.getBounds().contains (e.getPosition()))
         return;
+    /* the list in the panel's own lettering and colours */
     juce::PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
     if (groups.size() == choices.size())
     {
         for (int i = 0; i < static_cast<int> (choices.size());)
@@ -392,6 +394,7 @@ void Selector::mouseUp (const juce::MouseEvent& e)
                 continue;
             }
             juce::PopupMenu sub;
+            sub.setLookAndFeel (&getLookAndFeel());
             bool holdsSelected = false;
             for (; i < static_cast<int> (choices.size()) && groups[static_cast<std::size_t> (i)] == group; ++i)
             {

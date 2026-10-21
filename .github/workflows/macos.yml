@@ -70,7 +70,7 @@ jobs:
           folder="Robot Vocal $version macOS"
           mkdir -p "dist/$folder"
           cp -R "$ARTEFACTS/VST3/Robot Vocal.vst3" "$ARTEFACTS/AU/Robot Vocal.component" "dist/$folder/"
-          cp packaging/macos/install.command packaging/macos/README.txt "dist/$folder/"
+          cp packaging/macos/install.command packaging/macos/README.txt docs/manual/RobotVocal-Manual.pdf "dist/$folder/"
           chmod +x "dist/$folder/install.command"
           ditto -c -k --sequesterRsrc --keepParent "dist/$folder" "dist/RobotVocal-$version-macOS.zip"
 

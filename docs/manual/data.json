@@ -1,0 +1,638 @@
+{
+  "version": "0.1.0",
+  "panel": {
+    "width": 1500,
+    "height": 990,
+    "line": {
+      "x": 36,
+      "y": 75,
+      "w": 1012,
+      "h": 67
+    },
+    "tempo": {
+      "x": 1071,
+      "y": 75,
+      "w": 166,
+      "h": 67
+    },
+    "drag": {
+      "x": 36,
+      "y": 186,
+      "w": 223,
+      "h": 61
+    },
+    "preview": {
+      "x": 273,
+      "y": 186,
+      "w": 139,
+      "h": 61
+    },
+    "flow": {
+      "x": 447,
+      "y": 186,
+      "w": 491,
+      "h": 88
+    },
+    "voice": {
+      "x": 973,
+      "y": 186,
+      "w": 492,
+      "h": 88
+    },
+    "steps": {
+      "x": 36,
+      "y": 294,
+      "w": 1429,
+      "h": 151
+    },
+    "follow": {
+      "x": 1318,
+      "y": 292,
+      "w": 142,
+      "h": 28
+    },
+    "pages": {
+      "x": 36,
+      "y": 459,
+      "w": 196,
+      "h": 79
+    },
+    "site": {
+      "x": 1341,
+      "y": 942,
+      "w": 100,
+      "h": 49
+    }
+  },
+  "flows": [
+    {
+      "name": "ROBOT 8THS",
+      "bpm": "110-140",
+      "group": "120-145 BPM",
+      "syllables": "4-8",
+      "echoes": "The Robots, Pocket Calculator",
+      "middle": 125.0
+    },
+    {
+      "name": "WORD PER BEAT",
+      "bpm": "115-140",
+      "group": "120-145 BPM",
+      "syllables": "4-8",
+      "echoes": "Numbers, Technologic",
+      "middle": 127.5
+    },
+    {
+      "name": "CALL AND RESPONSE",
+      "bpm": "115-140",
+      "group": "120-145 BPM",
+      "syllables": "4-7",
+      "echoes": "Planet Rock",
+      "middle": 127.5
+    },
+    {
+      "name": "ELECTRO 3+3+2",
+      "bpm": "105-140",
+      "group": "120-145 BPM",
+      "syllables": "6-10",
+      "echoes": "Egyptian Lover, Cybotron",
+      "middle": 122.5
+    },
+    {
+      "name": "COUNTDOWN",
+      "bpm": "128-136",
+      "group": "120-145 BPM",
+      "syllables": "3-5",
+      "echoes": "Numbers, Expo 2000, Computer World",
+      "middle": 132.0
+    },
+    {
+      "name": "MANTRA",
+      "bpm": "128-142",
+      "group": "120-145 BPM",
+      "syllables": "5-8",
+      "echoes": "It's More Fun to Compute, Musique Non Stop",
+      "middle": 135.0
+    },
+    {
+      "name": "BACKBEAT POP",
+      "bpm": "128-138",
+      "group": "120-145 BPM",
+      "syllables": "4-6",
+      "echoes": "Planet Rock",
+      "middle": 133.0
+    },
+    {
+      "name": "DOTTED DRIVE",
+      "bpm": "130-142",
+      "group": "120-145 BPM",
+      "syllables": "5-6",
+      "echoes": "Aux 88, Anthony Rother",
+      "middle": 136.0
+    },
+    {
+      "name": "SHUFFLE BOT",
+      "bpm": "128-140",
+      "group": "120-145 BPM",
+      "syllables": "5-8",
+      "echoes": "Pack Jam, Egypt Egypt",
+      "middle": 134.0
+    },
+    {
+      "name": "COMMAND",
+      "bpm": "130-142",
+      "group": "120-145 BPM",
+      "syllables": "3-6",
+      "echoes": "Jam On It, Destroy Him My Robots",
+      "middle": 136.0
+    },
+    {
+      "name": "OLD-SCHOOL COUPLET",
+      "bpm": "95-115",
+      "group": "100-120 BPM",
+      "syllables": "6-9",
+      "echoes": "Kurtis Blow",
+      "middle": 105.0
+    },
+    {
+      "name": "BOOM BAP LAID BACK",
+      "bpm": "84-100",
+      "group": "UNDER 100 BPM",
+      "syllables": "8-13",
+      "echoes": "the MCFlow norms",
+      "middle": 92.0
+    },
+    {
+      "name": "PICKUP FLOW",
+      "bpm": "85-100",
+      "group": "UNDER 100 BPM",
+      "syllables": "8-12",
+      "echoes": "99 Problems",
+      "middle": 92.5
+    },
+    {
+      "name": "16TH RAPID FIRE",
+      "bpm": "80-100",
+      "group": "UNDER 100 BPM",
+      "syllables": "12-16",
+      "echoes": "Blazing Arrow",
+      "middle": 90.0
+    },
+    {
+      "name": "TRIPLET FLOW",
+      "bpm": "120-150",
+      "group": "120-145 BPM",
+      "syllables": "9-12",
+      "echoes": "Versace, Bad and Boujee",
+      "middle": 135.0
+    },
+    {
+      "name": "HALF-TIME TRAP",
+      "bpm": "130-160",
+      "group": "145+ BPM",
+      "syllables": "6-10",
+      "echoes": "trap, UK drill",
+      "middle": 145.0
+    },
+    {
+      "name": "STUTTER SNAP",
+      "bpm": "130-150",
+      "group": "120-145 BPM",
+      "syllables": "6-8",
+      "echoes": "Scotch snaps on each beat",
+      "middle": 140.0
+    }
+  ],
+  "voices": [
+    {
+      "bank": "FORMANT",
+      "name": "UNIT ONE",
+      "description": "A clean synthesizer voice, steady and clear"
+    },
+    {
+      "bank": "FORMANT",
+      "name": "ALLOPHONE",
+      "description": "Jumps from sound to sound like a 1970s speech chip"
+    },
+    {
+      "bank": "FORMANT",
+      "name": "ROBOVOX",
+      "description": "A sung monotone with long vowels"
+    },
+    {
+      "bank": "FORMANT",
+      "name": "TIN MAN",
+      "description": "A small, bright robot"
+    },
+    {
+      "bank": "FORMANT",
+      "name": "DEEP UNIT",
+      "description": "A big, low machine"
+    },
+    {
+      "bank": "8-BIT",
+      "name": "HOME MICRO",
+      "description": "Three tones restarted on every pulse, 4-bit: the software voice of the early home computers"
+    },
+    {
+      "bank": "8-BIT",
+      "name": "STUFFED",
+      "description": "A low mouth and a blocked nose"
+    },
+    {
+      "bank": "8-BIT",
+      "name": "TINY BOT",
+      "description": "A very small robot"
+    },
+    {
+      "bank": "8-BIT",
+      "name": "VISITOR",
+      "description": "A long throat and a tiny mouth, from far away"
+    },
+    {
+      "bank": "8-BIT",
+      "name": "CRISP MICRO",
+      "description": "The same three tones in 8 bits and twice the steps: cleaner, still a machine"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "DESKTOP",
+      "description": "Low, level and a little nasal, like a desktop computer of 1984"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "MONOTONE",
+      "description": "A machine: dead flat, no flutter, a pressed buzz"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "GRAVEL",
+      "description": "Deep, with some gravel in it"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "KID",
+      "description": "A short vocal tract, young and bright"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "ALTO",
+      "description": "A higher register and a breathier source"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "TREBLE",
+      "description": "Young, high and bright"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "WHEEZE",
+      "description": "Low, wheezy and a little unwell"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "ALIEN",
+      "description": "A tiny vocal tract and a hard buzz"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "HUSH",
+      "description": "Breath through the formants, no voice at all"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "UNDERWATER",
+      "description": "Muffled, as if under water"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "BLEAT",
+      "description": "A sheep: nearly all of it is pitch flutter"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "UNHINGED",
+      "description": "Jumps all over the place, with a bad wobble"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "GIGGLE",
+      "description": "Very high and far too pleased, jumping up"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "ARPEGGIO",
+      "description": "Sings a rising arpeggio over your notes"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "FANFARE",
+      "description": "Sings a bright major fanfare, with vibrato"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "MOUNTAIN KING",
+      "description": "Sings Grieg's Mountain King figure, dark, with vibrato"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "DIRGE",
+      "description": "Sings a funeral march in minor, low and resigned"
+    },
+    {
+      "bank": "WHACKINTALK",
+      "name": "ORGAN",
+      "description": "Sings a solemn line that steps down and back"
+    },
+    {
+      "bank": "FLITE",
+      "name": "KAL",
+      "description": "The diphone voice of 1990s speech software, 8 kHz"
+    },
+    {
+      "bank": "LPC CHIP",
+      "name": "SPELLER",
+      "description": "A talking spelling toy of 1978: ten poles at 8 kHz, the chirp, 8 bits"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT",
+      "description": "A buzzing sawtooth formant voice"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT 2",
+      "description": "Robosoft, rounder"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT 3",
+      "description": "Robosoft, higher and thinner"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT 4",
+      "description": "Robosoft, rough"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT 5",
+      "description": "Robosoft, deep"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT 6",
+      "description": "Robosoft, nasal"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT 7",
+      "description": "Robosoft, bright"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ROBOSOFT 8",
+      "description": "Robosoft, hard"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "UNIROBOT",
+      "description": "A flat machine voice"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "ANIKA ROBOT",
+      "description": "A female robot"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "KLATT 1",
+      "description": "The Klatt synthesizer, impulse source"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "KLATT 2",
+      "description": "Klatt with a natural glottal source"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "KLATT 3",
+      "description": "Klatt with a sampled source"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "KLATT 4",
+      "description": "Klatt with a sampled source, brighter"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "KLATT 5",
+      "description": "Klatt with a sawtooth source"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "WHISPER",
+      "description": "Only breath, no voice"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "CROAK",
+      "description": "A rough, broken voice"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "STANDARD M",
+      "description": "eSpeak's plain male voice"
+    },
+    {
+      "bank": "ESPEAK NG",
+      "name": "STANDARD F",
+      "description": "eSpeak's plain female voice"
+    }
+  ],
+  "robots": [
+    {
+      "name": "DRY",
+      "description": "The voice as the engine made it"
+    },
+    {
+      "name": "BRAZEN HEAD I",
+      "description": "Twenty-band vocoder on a raw sawtooth, some bare voice, coarse steps"
+    },
+    {
+      "name": "BRAZEN HEAD II",
+      "description": "The vocoder on a choir of detuned minor triads"
+    },
+    {
+      "name": "BRAZEN HEAD III",
+      "description": "The vocoder on a sub bass an octave and two below"
+    },
+    {
+      "name": "FLAT TWENTY",
+      "description": "Wider bands, clearer words"
+    },
+    {
+      "name": "SIXTEEN CHANNEL",
+      "description": "Sixteen bands from 50 Hz to 5 kHz on a pulse wave"
+    },
+    {
+      "name": "SUPERSAW CHOIR",
+      "description": "Seven detuned saws, wide and bright"
+    },
+    {
+      "name": "MONOTONE UNIT",
+      "description": "Any voice on one note, clear and level"
+    },
+    {
+      "name": "MOUTH TUBE",
+      "description": "A talkbox on a sawtooth synth"
+    },
+    {
+      "name": "TALK TUBE",
+      "description": "Talkbox with the hiss of the voice for clear consonants"
+    },
+    {
+      "name": "SPELLING CHIP",
+      "description": "Ten-pole LPC at 8 kHz, the way a 1978 talking toy spoke"
+    },
+    {
+      "name": "EXTERMINATOR",
+      "description": "Ring modulation at 30 Hz, lifted mids, driven"
+    },
+    {
+      "name": "CENTURION",
+      "description": "A pulse-wave vocoder through a slow phaser, dark"
+    },
+    {
+      "name": "PHASE ROBOT",
+      "description": "A phaser that sweeps once a bar"
+    },
+    {
+      "name": "JET",
+      "description": "A flanger sweeping over two bars"
+    },
+    {
+      "name": "TIN CAN",
+      "description": "Telephone band, a metal ring and coarse steps"
+    },
+    {
+      "name": "TIGHT DELAY",
+      "description": "A very short ringing echo and a slap one 16th later"
+    },
+    {
+      "name": "STUTTER",
+      "description": "A square-wave vocoder cut in 16ths on the beat"
+    },
+    {
+      "name": "BASS DROID",
+      "description": "A vocoder on a square an octave down, driven"
+    },
+    {
+      "name": "WHISPER UNIT",
+      "description": "A vocoder on noise: words without pitch"
+    },
+    {
+      "name": "EIGHT BIT",
+      "description": "Eight bits at 11 kHz, nothing more"
+    }
+  ],
+  "motions": [
+    {
+      "name": "NONE",
+      "description": "No movement"
+    },
+    {
+      "name": "ENSEMBLE",
+      "description": "Three slowly drifting copies, as the choir ensembles of 1979"
+    },
+    {
+      "name": "FILTER SWEEP",
+      "description": "A resonant filter that opens and closes every two bars"
+    },
+    {
+      "name": "FILTER WAH",
+      "description": "The filter sweep once a bar, narrower"
+    },
+    {
+      "name": "BEAT REPEAT",
+      "description": "The last beat of every two bars stutters in 16ths"
+    },
+    {
+      "name": "BEAT REPEAT 8",
+      "description": "A roll over the last half bar of every four bars"
+    },
+    {
+      "name": "TAPE STOP",
+      "description": "The last word of every line slows to a standstill"
+    },
+    {
+      "name": "WIDE CHORUS",
+      "description": "Two drifting copies, one left and one right. Stereo"
+    },
+    {
+      "name": "AUTO PAN",
+      "description": "The voice moves from side to side once a bar. Stereo"
+    },
+    {
+      "name": "AUTO PAN 1/2",
+      "description": "From side to side every two beats. Stereo"
+    }
+  ],
+  "spaces": [
+    {
+      "name": "NONE",
+      "description": "No delay, no reverb"
+    },
+    {
+      "name": "DELAY 3/16",
+      "description": "Echoes a dotted 8th apart, the classic electro bounce"
+    },
+    {
+      "name": "DELAY 1/4",
+      "description": "Echoes on every beat"
+    },
+    {
+      "name": "DELAY 1/8",
+      "description": "Quick echoes on the 8ths, tucked behind the voice"
+    },
+    {
+      "name": "DUB DELAY",
+      "description": "Long, dark repeats on the beat that slowly fall apart"
+    },
+    {
+      "name": "ECHO THROW",
+      "description": "Only the last word of every line echoes, as in rap records"
+    },
+    {
+      "name": "SMALL PLATE",
+      "description": "A short, bright plate"
+    },
+    {
+      "name": "BIG PLATE",
+      "description": "A long plate for held words"
+    },
+    {
+      "name": "GATED PLATE",
+      "description": "A big plate cut off an 8th after the voice, 1980s style"
+    },
+    {
+      "name": "DELAY AND PLATE",
+      "description": "Dotted 8th echoes in a small plate"
+    },
+    {
+      "name": "REVERSE SWELL",
+      "description": "Backwards reverb that grows into every line"
+    },
+    {
+      "name": "PING-PONG 3/16",
+      "description": "Dotted 8th echoes from left to right. Stereo"
+    },
+    {
+      "name": "PING-PONG 1/8",
+      "description": "8th echoes bouncing between the sides. Stereo"
+    },
+    {
+      "name": "STEREO PLATE",
+      "description": "A wide plate around the voice. Stereo"
+    }
+  ]
+}

@@ -8,9 +8,11 @@ it until the install script has run. Install it like this:
 2. Open Terminal (Applications > Utilities > Terminal).
 3. Type "bash " (with the space), drag install.command from the folder into
    the Terminal window, and press Return.
-4. Start Ableton Live 12. In Settings > Plug-Ins, turn on "Use VST3 Plug-ins
-   in System Folders" and, for the Audio Unit, "Use Audio Units" if they are
+4. Start Ableton Live 12. In Settings > Plug-Ins, turn on "Use VST3 Plug-In
+   System Folders" and, for the Audio Unit, "Use Audio Units" if they are
    off, and press Rescan if Robot Vocal does not show up under Plug-Ins.
+
+RobotVocal-Manual.pdf explains every page of the plug-in.
 
 To check that it works in Live 12:
 

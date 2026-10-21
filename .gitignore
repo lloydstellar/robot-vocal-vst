@@ -31,3 +31,9 @@ packaging/Output/*Builds/
 
 # Audio rendered by tests and rv-render to check by ear
 /audio/
+
+# Other build folders (sanitizers, experiments)
+Builds-*/
+
+# Made by docs/manual/build.py on the way to the PDF
+docs/manual/manual.html
