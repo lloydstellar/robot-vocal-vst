@@ -11,6 +11,8 @@ licences are in `licenses/` and in each folder.
   lives in `resources/espeak-ng-data`.
 - `espeak-ng-msvc/`: small stand-ins for the POSIX headers eSpeak NG includes,
   for MSVC only. Written for Robot Vocal.
+- `espeak-ng-mac/`: an `endian.h` for macOS, which has none, mapping the
+  byte-order macros eSpeak NG uses to `OSByteOrder.h`. Written for Robot Vocal.
 
 ## Changes to eSpeak NG
 
