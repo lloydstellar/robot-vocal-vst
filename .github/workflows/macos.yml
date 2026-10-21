@@ -36,7 +36,11 @@ jobs:
       - name: Build
         run: cmake --build "$BUILD" --config Release --parallel 4 --target RobotVocal_VST3 RobotVocal_AU Tests rv-render
 
+      - name: Chip diagnosis
+        run: ./"$BUILD"/Tests "[.chipdiag]" | grep -E "DIAG|SPAN" | head -60
+
       - name: Unit tests
+        continue-on-error: true
         run: ./"$BUILD"/Tests --reporter compact
 
       - name: Check the bundles

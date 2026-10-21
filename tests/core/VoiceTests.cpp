@@ -12,6 +12,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -369,4 +370,23 @@ TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and
     everyVoice (*flite, "flite");
     everyVoice (SpellEngine (flite, "flite/kal"), "chip");
     everyVoice (EspeakEngine(), "espeak");
+}
+
+TEST_CASE ("diag chip", "[.chipdiag]")
+{
+    const auto retro = std::make_shared<const RetroEngine>();
+    const SpellEngine engine (retro, "retro/desktop");
+    const auto [out, phones] = sustained (engine, "chip/speller", { Ph::AA, Ph::EH, Ph::IY, Ph::UW }, 110.0);
+    const auto [src, srcPhones] = sustained (*retro, "retro/desktop", { Ph::AA, Ph::EH, Ph::IY, Ph::UW }, 110.0);
+    for (const auto& p : phones)
+    {
+        const auto [f1, f2] = analysis::formants (out.samples, middle (out, p));
+        const auto [s1, s2] = analysis::formants (src.samples, middle (src, p));
+        std::printf ("DIAG %s chip rms %.4f f1 %.0f f2 %.0f | source rms %.4f f1 %.0f f2 %.0f | origin %lld %lld start %lld\n", name (p.ph),
+            analysis::rms (out.samples, middle (out, p)), f1, f2, analysis::rms (src.samples, middle (src, p)), s1, s2,
+            static_cast<long long> (out.origin), static_cast<long long> (src.origin), static_cast<long long> (p.start));
+    }
+    const auto spans = SpellEngine::spans (phones, src.origin, rate, static_cast<int> (src.samples.size()));
+    for (const auto& s : spans)
+        std::printf ("SPAN %.0f %.0f at %.0f w %.0f v %d silent %d\n", s.start, s.end, s.at, s.width, s.voiced ? 1 : 0, s.silent ? 1 : 0);
 }

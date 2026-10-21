@@ -196,7 +196,7 @@ namespace rv::beats
                 if (at < fromBeat || at >= toBeat)
                     continue;
                 const auto step = static_cast<std::size_t> (((n % 16) + 16) % 16);
-                const int offset = static_cast<int> ((at - fromBeat) * samplesPerBeat);
+                const auto offset = static_cast<int> (std::lround ((at - fromBeat) * samplesPerBeat));
                 for (int d = 0; d < drumCount; ++d)
                 {
                     const auto& track = pattern.tracks[static_cast<std::size_t> (d)];
