@@ -384,6 +384,13 @@ void Selector::mouseUp (const juce::MouseEvent& e)
         for (int i = 0; i < static_cast<int> (choices.size());)
         {
             const auto& group = groups[static_cast<std::size_t> (i)];
+            /* a choice without a group stands on its own, above the submenus */
+            if (group.isEmpty())
+            {
+                menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
+                ++i;
+                continue;
+            }
             juce::PopupMenu sub;
             bool holdsSelected = false;
             for (; i < static_cast<int> (choices.size()) && groups[static_cast<std::size_t> (i)] == group; ++i)

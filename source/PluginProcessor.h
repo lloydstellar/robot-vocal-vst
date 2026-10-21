@@ -59,7 +59,17 @@ public:
     };
 
     HostView host() const { return { hostPlaying.load(), hostBpm.load(), hostPpq.load() }; }
-    rv::LinePlayer::Now now() const { return player.now(); }
+
+    /** What plays now: the line the host's notes play, or while PREVIEW runs the line it plays. */
+    rv::LinePlayer::Now now() const { return previewWanted.load() ? previewPlayer.now() : player.now(); }
+
+    /**
+     * PREVIEW: the song played as its MIDI clip would play it, at the host's
+     * tempo and round and round, on a clock of the plugin's own, so a flow can
+     * be heard without dragging the clip again. It stops when the host plays.
+     */
+    void setPreview (bool on) { previewWanted = on; }
+    bool previewing() const { return previewWanted.load(); }
 
     const rv::Lyrics& lyrics() const { return *lyricsParser; }
 
@@ -69,6 +79,7 @@ private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void timerCallback() override;
     void requestRender();
+    void renderPreview (juce::AudioBuffer<float>& buffer, double bpm);
     void copyMemoryOut();
     void adoptRestoredMemory();
     std::vector<rv::NoteMemory::Entry> memorySnapshot() const;
@@ -80,6 +91,13 @@ private:
     rv::LinePlayer player;
     std::vector<rv::MidiNote> notes;
     std::atomic<float>* level = nullptr;
+
+    /* PREVIEW, on the audio thread: its own player, and the clip's time in quarter notes, which only goes forward */
+    rv::LinePlayer previewPlayer;
+    std::vector<rv::MidiNote> previewNotes;
+    std::atomic<bool> previewWanted { false };
+    bool previewRunning = false;
+    double previewBeat = 0.0;
 
     std::atomic<double> hostBpm { 120.0 }, hostPpq { 0.0 };
     std::atomic<bool> hostPlaying { false };

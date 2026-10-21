@@ -263,5 +263,11 @@ TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plug
     CHECK_FALSE (static_cast<bool> (plugin.song()[songState::ids::follow]));
     CHECK_FALSE (plugin.rendering());
     writeSnapshot (*editor, "panel-follow-off");
+
+    /* a clip dragged for other lines: the panel asks for it again */
+    plugin.song().setProperty (songState::ids::draggedClip, "4-20 36:3-4", nullptr);
+    runMessageLoop (200);
+    CHECK_FALSE (plugin.rendering());
+    writeSnapshot (*editor, "panel-clip-outdated");
     plugin.editorBeingDeleted (editor.get());
 }

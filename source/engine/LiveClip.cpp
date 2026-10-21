@@ -156,6 +156,15 @@ namespace liveClip
         return out;
     }
 
+    juce::String signature (const rv::LineScore& score, int baseKey)
+    {
+        const auto layout = arrange (score, baseKey);
+        juce::String out = juce::String (layout.loopStart) + "-" + juce::String (layout.loopEnd);
+        for (const auto& n : layout.notes)
+            out << " " << n.key << ":" << n.start << "-" << n.end;
+        return out;
+    }
+
     juce::String toXml (const Layout& layout, const juce::String& name)
     {
         juce::XmlElement::TextFormat format;

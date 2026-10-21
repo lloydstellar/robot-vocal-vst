@@ -1,5 +1,7 @@
 #include "RenderWorker.h"
 
+#include "LiveClip.h"
+
 void ScoreStore::publish (std::shared_ptr<rv::LineScore> score)
 {
     const std::scoped_lock lock (mutex);
@@ -88,6 +90,12 @@ void RenderWorker::run()
         auto score = renderer.render (*job, [this] { return threadShouldExit() || pending.load(); });
         if (score != nullptr)
         {
+            /* the notes of the MIDI clip, for PREVIEW: line n as key n */
+            const auto clip = liveClip::arrange (*score, 0);
+            for (const auto& n : clip.notes)
+                score->songNotes.push_back ({ n.key, n.start, n.end });
+            score->loopStart = clip.loopStart;
+            score->loopEnd = clip.loopEnd;
             store.publish (std::move (score));
             renderMs = juce::Time::getMillisecondCounterHiRes() - started;
         }

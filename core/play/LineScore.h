@@ -26,6 +26,8 @@ namespace rv
         std::int64_t end = 0;
         /** Its index among the syllables of the line. */
         int syllable = 0;
+        /** Before a comma or a full stop, or the last of the line: it may sound a step longer. */
+        bool phraseEnd = false;
     };
 
     /**
@@ -68,6 +70,13 @@ namespace rv
         std::shared_ptr<const LineTake> onBar;
     };
 
+    /** A line of the song as a note of its MIDI clip, in quarter notes from the clip's start. */
+    struct SongNote
+    {
+        int line = 0;
+        double start = 0.0, end = 0.0;
+    };
+
     /** The whole lyrics as lines that MIDI notes start, rendered for one tempo and sample rate. */
     struct LineScore
     {
@@ -77,6 +86,13 @@ namespace rv
         /** One gain for every take, so the loudest peak of the song is at 0.8. */
         float gain = 1.0f;
         std::uint64_t generation = 0;
+        /**
+         * The song as the notes of its MIDI clip, for the plugin's own preview:
+         * the notes before [loopStart] play once, the others every time round,
+         * up to [loopEnd]. Filled in by the plugin before the score is played.
+         */
+        std::vector<SongNote> songNotes;
+        double loopStart = 0.0, loopEnd = 0.0;
 
         const ScoreLine* line (int index) const
         {

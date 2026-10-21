@@ -4,6 +4,7 @@
 #include "engine/AudioExport.h"
 #include "engine/LineEdit.h"
 #include "engine/NamesRack.h"
+#include "ui/FlowMenu.h"
 #include "score/Ticks.h"
 #include "text/TextUtil.h"
 
@@ -230,13 +231,6 @@ void WordsPage::paint (juce::Graphics& g)
 
 namespace
 {
-    std::vector<std::pair<juce::String, juce::String>> lineFlowChoices()
-    {
-        std::vector<std::pair<juce::String, juce::String>> out { { {}, "SONG FLOW" } };
-        for (const auto& f : rv::FlowPreset::all())
-            out.emplace_back (f.id, f.name);
-        return out;
-    }
 
     /** "1 OF 4" for each of [count]: the ids count from 0. */
     std::vector<std::pair<juce::String, juce::String>> countChoices (int count)
@@ -260,7 +254,7 @@ namespace
 
 StepsPage::StepsPage (PluginProcessor& p)
     : Page (p),
-      lineFlow ("LINE FLOW", lineFlowChoices()),
+      lineFlow ("LINE FLOW", FlowMenu::make (true).choices),
       lineChoice ("LINE", countChoices (1)),
       bar ("BAR OF THE LINE", countChoices (1))
 {
@@ -275,6 +269,7 @@ StepsPage::StepsPage (PluginProcessor& p)
     keyboard.setTooltip ("The note of the chosen syllable: a melody over the song's note, which has the dot.");
     reflow.setTooltip ("Lets the flow place the line again. Lit while syllables of the line are moved by hand.");
     lineFlow.setHelp ("A flow for this line only. SONG FLOW: the flow on the panel.");
+    lineFlow.setGroups (FlowMenu::make (true).groups);
     lineChoice.setHelp ("The line the step row shows while the song stops. Clicking a line on the WORDS page does the same.");
     bar.setHelp ("The bar of the line the step row shows while the song stops, for a line of more than one bar.");
 

@@ -88,7 +88,12 @@ namespace lineEdit
         const int free = stepsFree (edits, take, syllable);
         if (const auto set = edits.holds.find (syllable); set != edits.holds.end())
             return std::clamp (set->second, 1, free);
-        return std::clamp (static_cast<int> (std::lround (free * take.gate)), 1, free);
+        bool phraseEnd = false;
+        for (const auto& s : take.syllables)
+            if (s.syllable == syllable)
+                phraseEnd = s.phraseEnd;
+        const int longest = std::min (free, rv::TimingPlanner::longestSteps (phraseEnd));
+        return std::clamp (static_cast<int> (std::lround (free * take.gate)), 1, longest);
     }
 
     rv::SongLine setHold (rv::SongLine edits, const rv::LineTake& take, int syllable, int steps)

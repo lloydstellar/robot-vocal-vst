@@ -26,6 +26,9 @@ namespace liveClip
     /** The clip as Live's XML (an .alc file is this, gzipped), from the track template in the plugin's assets. */
     juce::String toXml (const Layout& layout, const juce::String& name);
 
+    /** What a dragged clip depends on (its notes, its loop and the first key), as text: when it changes, the clip needs dragging again. */
+    juce::String signature (const rv::LineScore& score, int baseKey);
+
     /** Writes the clip as an .alc file in the temp folder, for dragging into Live. */
     juce::File writeTemporary (const rv::LineScore& score, int baseKey, const juce::String& name);
 }

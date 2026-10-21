@@ -24,6 +24,7 @@ namespace
             s.text = "s" + std::to_string (index);
             s.slot = slot;
             s.syllable = index++;
+            s.phraseEnd = slot == 4;
             take.syllables.push_back (s);
         }
         return take;
@@ -166,7 +167,8 @@ TEST_CASE ("a syllable sounds the gate's share of its steps until set by hand, n
     CHECK (lineEdit::stepsFree (edits, take, 2) == 2);
     CHECK (lineEdit::stepsFree (edits, take, 3) == 12);
     CHECK (lineEdit::hold (edits, take, 2) == 2);
-    CHECK (lineEdit::hold (edits, take, 3) == 10);
+    /* the last syllable may sound three steps, the end of its phrase; the others two */
+    CHECK (lineEdit::hold (edits, take, 3) == 3);
     CHECK (lineEdit::setHold (edits, take, 3, 40).holds.at (3) == 12);
     CHECK (lineEdit::setHold (edits, take, 3, 0).holds.at (3) == 1);
     CHECK (lineEdit::hold (lineEdit::setHold (edits, take, 3, 5), take, 3) == 5);

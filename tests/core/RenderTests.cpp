@@ -1,6 +1,7 @@
 #include "helpers/TestData.h"
 
 #include "render/Renderer.h"
+#include "score/FlowPlacer.h"
 #include "voice/formant/FormantEngine.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -180,4 +181,33 @@ TEST_CASE ("the timing holds at 44.1 kHz too", "[render]")
     const auto firstVowel = std::find_if (take.phones.begin(), take.phones.end(), [] (const TimedPhone& p) { return p.vowel; });
     REQUIRE (firstVowel != take.phones.end());
     CHECK (firstVowel->start == ticks::frame (first.startTick() + first.placement.placed.front().slot * 120.0, song.bpm, 44'100));
+}
+
+TEST_CASE ("no syllable sounds longer than two steps, three at the end of a phrase", "[render]")
+{
+    /* sparse flows leave long gaps; the syllables stay short in them */
+    for (const std::string flow : { "countdown", "command", "halftime", "callresp", "robot8" })
+        for (const char* text : { "Destroy the system", "Robot vocal, talk to me", "We are the machines of the future" })
+        {
+            INFO (flow << ": " << text);
+            const auto syllables = testData::lyrics().line (text).syllables();
+            const auto& preset = FlowPreset::byId (flow);
+            const double bpm = 135.0;
+            const auto placement = flowPlacer::place (syllables, preset, bpm);
+            const TimingPlanner planner (48'000.0);
+            const TimingPlanner::Settings settings { bpm, 0.5, 0.0, preset.gate, 0.0, {} };
+            const auto phones = planner.plan (syllables, placement, 0, settings, 0, 0, noFrame, endOfTime, [] (int) { return 130.0; });
+            const double stepFrames = 60.0 / bpm * 48'000.0 / (placement.slotsPerBar / 4.0);
+            for (std::size_t k = 0; k < placement.placed.size(); ++k)
+            {
+                const auto& p = placement.placed[k];
+                std::int64_t end = 0;
+                for (const auto& phone : phones)
+                    if (phone.syllable == p.syllable)
+                        end = std::max (end, phone.end);
+                const auto& syllable = syllables[static_cast<std::size_t> (p.syllable)];
+                const int longest = k + 1 == placement.placed.size() || syllable.pause ? 3 : 2;
+                CHECK (static_cast<double> (end) <= (p.slot + longest) * stepFrames + 1.0);
+            }
+        }
 }

@@ -28,6 +28,8 @@ namespace songState
         /** Negative: the voice's own note. */
         inline const juce::Identifier note { "note" };
         inline const juce::Identifier baseKey { "baseKey" };
+        /** The notes of the MIDI clip dragged last (liveClip::signature), so the panel can tell when it needs dragging again. */
+        inline const juce::Identifier draggedClip { "draggedClip" };
         /** Whether the step row follows what plays, or stays on the line being edited. */
         inline const juce::Identifier follow { "follow" };
         /** The width of the plugin window, in pixels at 100 %. */

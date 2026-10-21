@@ -135,7 +135,7 @@ public:
 
     void setHelp (const juce::String& text);
 
-    /** The group of every choice, in order: the list then opens with one submenu per group. */
+    /** The group of every choice, in order: the list then opens with one submenu per group (an empty group: no submenu). */
     void setGroups (std::vector<juce::String> groupOfChoice);
 
     /** New choices; the same id stays selected when it is still there. No choices: an empty display. */

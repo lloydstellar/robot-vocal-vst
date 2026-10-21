@@ -1,19 +1,13 @@
 #include "PluginEditor.h"
 
 #include "engine/LiveClip.h"
+#include "ui/FlowMenu.h"
 
 using namespace theme;
 namespace ids = songState::ids;
 
 namespace
 {
-    std::vector<std::pair<juce::String, juce::String>> flowChoices()
-    {
-        std::vector<std::pair<juce::String, juce::String>> out;
-        for (const auto& f : rv::FlowPreset::all())
-            out.emplace_back (f.id, f.name);
-        return out;
-    }
 
     std::vector<std::pair<juce::String, juce::String>> voiceChoices()
     {
@@ -35,7 +29,7 @@ namespace
 
 PanelView::PanelView (PluginProcessor& p)
     : processor (p),
-      flow ("FLOW", flowChoices()),
+      flow ("FLOW", FlowMenu::make (false).choices),
       voice ("VOICE", voiceChoices()),
       words (p, [this] (int line) { selectLine (line); }),
       stepsPage (p),
@@ -47,7 +41,7 @@ PanelView::PanelView (PluginProcessor& p)
     setOpaque (true);
 
     for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &barDisplay, &stepDisplay, &lineLegend,
-             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
+             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &preview, &flow, &voice, &steps, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
     for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
@@ -56,12 +50,15 @@ PanelView::PanelView (PluginProcessor& p)
     site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
     dragMidi.setTooltip ("Drag this key into Live: a clip with one note per line. A bar of silence with the first pickup, then the song as a loop from the first line's bar line.");
     dragMidi.addMouseListener (this, false);
+    preview.setTooltip ("Plays the song as the MIDI clip would, at Live's tempo and round and round, so a flow can be heard at once. While Live stands still.");
+    preview.onClick = [this] { processor.setPreview (! processor.previewing()); };
     dragMidi.onClick = [this] {
         if (! dragStarted)
             help = "Drag the key itself into the arrangement or a clip slot of a MIDI track.";
     };
 
-    flow.setHelp ("The flow: how the syllables go in the bar.");
+    flow.setHelp ("The flow: how the syllables go in the bar. A click on the display lists them by tempo.");
+    flow.setGroups (FlowMenu::make (false).groups);
     flow.onChange = [this] (const juce::String& id) {
         /* the slots of the new flow mean something else: every line is placed again */
         songState::clearPlacements (processor.song());
@@ -175,6 +172,8 @@ void PanelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifi
         outPage.refresh();
         return;
     }
+    if (property == ids::draggedClip)
+        return;
     if (property == ids::follow)
     {
         follow.setToggleState (processor.song()[ids::follow], juce::dontSendNotification);
@@ -262,6 +261,17 @@ void PanelView::timerCallback()
     const auto score = processor.score();
 
     bpmDisplay.setText (juce::String (host.bpm, 1));
+    preview.setEnabled (! host.playing);
+    preview.setLampOn (processor.previewing());
+
+    /* a clip dragged before the lines changed: say so at the drag key */
+    const auto dragged = processor.song()[ids::draggedClip].toString();
+    const bool outdated = score != nullptr && dragged.isNotEmpty() && dragged != liveClip::signature (*score, processor.song()[ids::baseKey]);
+    if (outdated != clipOutdated)
+    {
+        clipOutdated = outdated;
+        repaint (dragMidi.getBounds().withHeight (60));
+    }
     if (processor.rendering() != busy)
     {
         busy = processor.rendering();
@@ -380,6 +390,7 @@ void PanelView::startMidiDrag()
     const auto file = liveClip::writeTemporary (*score, processor.song()[ids::baseKey], processor.song()[ids::title].toString());
     if (file == juce::File())
         return;
+    processor.song().setProperty (ids::draggedClip, liveClip::signature (*score, processor.song()[ids::baseKey]), nullptr);
     juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, &dragMidi);
 }
 
@@ -397,6 +408,16 @@ void PanelView::paint (juce::Graphics& g)
     g.setColour (colour::legendDim);
     g.drawText ("BUSY", header.removeFromRight (34), juce::Justification::centredRight, false);
     drawLamp (g, { static_cast<float> (header.getRight()) - 8.0f, static_cast<float> (header.getCentreY()) }, 7.0f, busy);
+
+    /* under the drag key, when the clip in Live no longer matches the lines */
+    if (clipOutdated)
+    {
+        const auto note = dragMidi.getBounds().toFloat().withY (static_cast<float> (dragMidi.getBottom()) + 3.0f).withHeight (14.0f).withWidth (260.0f);
+        drawLamp (g, { note.getX() + 4.0f, note.getCentreY() }, 7.0f, true);
+        g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+        g.setColour (colour::legend);
+        g.drawText ("LINES CHANGED: DRAG THE CLIP AGAIN", note.withTrimmedLeft (14.0f), juce::Justification::centredLeft, false);
+    }
 
     /* the help line, with the maker's address at its right */
     auto bottom = getLocalBounds().reduced (24, 0).removeFromBottom (36);
@@ -430,7 +451,10 @@ void PanelView::resized()
 
     area.removeFromTop (10);
     auto actions = area.removeFromTop (58);
-    dragMidi.setBounds (actions.removeFromLeft (230).removeFromTop (40));
+    auto mainKeys = actions.removeFromLeft (250).removeFromTop (40);
+    dragMidi.setBounds (mainKeys.removeFromLeft (148));
+    mainKeys.removeFromLeft (10);
+    preview.setBounds (mainKeys);
     actions.removeFromLeft (24);
     const int selectorWidth = (actions.getWidth() - 24) / 2;
     flow.setBounds (actions.removeFromLeft (selectorWidth));

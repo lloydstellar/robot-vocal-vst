@@ -170,3 +170,56 @@ TEST_CASE ("the Live clip file is gzipped XML", "[plugin][clip]")
     juce::GZIPDecompressorInputStream gzip (&in, false, juce::GZIPDecompressorInputStream::gzipFormat);
     CHECK (juce::XmlDocument::parse (gzip.readEntireStreamAsString()) != nullptr);
 }
+
+TEST_CASE ("PREVIEW plays the song on its own clock, the first line first, until the host plays", "[plugin][clip]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    const auto score = renderedScore (plugin);
+    REQUIRE (score != nullptr);
+    REQUIRE (! score->songNotes.empty());
+
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::MidiBuffer midi;
+    float loudest = 0.0f;
+    int firstLine = -1;
+    plugin.setPreview (true);
+    for (int block = 0; block < 200; ++block)
+    {
+        plugin.processBlock (buffer, midi);
+        loudest = std::max (loudest, buffer.getMagnitude (0, 0, 512));
+        if (firstLine < 0 && plugin.now().line >= 0)
+            firstLine = plugin.now().line;
+    }
+    CHECK (loudest > 0.01f);
+    CHECK (firstLine == 0);
+
+    plugin.setPreview (false);
+    for (int block = 0; block < 20; ++block)
+        plugin.processBlock (buffer, midi);
+    CHECK (buffer.getMagnitude (0, 0, 512) == 0.0f);
+}
+
+TEST_CASE ("the clip's signature changes when its lines take other bars", "[plugin][clip]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    const auto first = renderedScore (plugin);
+    REQUIRE (first != nullptr);
+    const auto before = liveClip::signature (*first, 36);
+    CHECK (before == liveClip::signature (*first, 36));
+    CHECK (before != liveClip::signature (*first, 48));
+
+    auto edits = songState::lineEdits (plugin.song(), 0);
+    edits.bars = 2;
+    songState::setLineEdits (plugin.song(), 0, edits);
+    std::shared_ptr<const rv::LineScore> next;
+    for (int waited = 0; waited < 10'000 && next == nullptr; waited += 50)
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        if (plugin.score() != first && ! plugin.rendering())
+            next = plugin.score();
+    }
+    REQUIRE (next != nullptr);
+    CHECK (liveClip::signature (*next, 36) != before);
+}

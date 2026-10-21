@@ -47,7 +47,7 @@ namespace lineEdit
     /** The steps from syllable [syllable] to the next one (or the end of the line): the longest it can sound. */
     int stepsFree (const rv::SongLine& edits, const rv::LineTake& take, int syllable);
 
-    /** How many steps syllable [syllable] sounds: as set by hand, or the gate's share of its free steps (at least one). */
+    /** How many steps syllable [syllable] sounds: as set by hand, or the gate's share of its free steps, from one to the flow's longest. */
     int hold (const rv::SongLine& edits, const rv::LineTake& take, int syllable);
 
     /** Syllable [syllable] sounding [steps] steps, from one step to its free steps. */

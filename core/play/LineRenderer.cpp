@@ -161,7 +161,8 @@ namespace rv
             for (const auto& placed : placement.placed)
             {
                 const auto& syllable = line.syllables[static_cast<std::size_t> (placed.syllable)];
-                TakeSyllable s { syllable.text, placed.slot, placed.length, syllable.stress != Stress::none, endOfTime, 0, noFrame, placed.syllable };
+                TakeSyllable s { syllable.text, placed.slot, placed.length, syllable.stress != Stress::none, endOfTime, 0, noFrame, placed.syllable,
+                    syllable.pause.has_value() || &placed == &placement.placed.back() };
                 for (const auto& p : phones)
                 {
                     if (p.syllable != placed.syllable)

@@ -49,6 +49,7 @@ private:
     Legend lineLegend { "LINE" }, bpmLegend { "BPM" }, barLegend { "BAR" }, stepLegend { "STEP" };
 
     KeyButton dragMidi { "DRAG MIDI CLIP", KeyButton::Style::amber };
+    KeyButton preview { "PREVIEW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
     SiteLink site { "lloydstellar.nl", juce::URL ("https://lloydstellar.nl") };
     Selector flow;
     Selector voice;
@@ -80,6 +81,8 @@ private:
     bool busy = false;
     juce::String help;
     bool dragStarted = false;
+    /** The lines changed since the MIDI clip was dragged: it needs dragging again. */
+    bool clipOutdated = false;
 };
 
 class PluginEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::ValueTree::Listener

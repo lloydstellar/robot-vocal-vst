@@ -61,6 +61,7 @@ PluginProcessor::PluginProcessor()
     rv::native::setEspeakDataPath (espeakDataPath().toStdString());
     level = parameters.getRawParameterValue ("level");
     notes.reserve (1024);
+    previewNotes.reserve (256);
     state.addListener (this);
     startTimerHz (20);
 }
@@ -76,6 +77,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int)
     const auto latency = static_cast<int> (std::lround (latencySeconds * sampleRate));
     setLatencySamples (latency);
     player.prepare (sampleRate, latency);
+    previewPlayer.prepare (sampleRate, latency);
     preparedRate = sampleRate;
 }
 
@@ -159,8 +161,64 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     player.baseKey = baseKeyCache.load();
     player.process (scores.latest(), transport, notes.data(), static_cast<int> (notes.size()),
         buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+    /* the clip itself plays when the host plays: PREVIEW stops */
+    if (transport.playing)
+        previewWanted = false;
+    renderPreview (buffer, transport.bpm);
     buffer.applyGain (juce::Decibels::decibelsToGain (level->load(), -60.0f));
     copyMemoryOut();
+}
+
+void PluginProcessor::renderPreview (juce::AudioBuffer<float>& buffer, double bpm)
+{
+    const auto* score = scores.latest();
+    const bool wanted = previewWanted.load() && score != nullptr && ! score->songNotes.empty() && score->loopEnd > score->loopStart;
+    const int frames = buffer.getNumSamples();
+    if (wanted && ! previewRunning)
+        previewBeat = score->loopStart - 1.0; // a beat before the loop: the first line comes in with its pickup
+    previewRunning = wanted;
+
+    rv::HostTransport transport;
+    transport.bpm = bpm;
+    previewNotes.clear();
+    if (previewRunning)
+    {
+        const double samplesPerBeat = 60.0 * preparedRate.load() / bpm;
+        const double from = previewBeat;
+        const double to = from + frames / samplesPerBeat;
+        const double loop = score->loopEnd - score->loopStart;
+        const auto add = [&] (double beat, int line, bool on) {
+            if (beat >= from && beat < to && previewNotes.size() < previewNotes.capacity())
+                previewNotes.push_back ({ static_cast<int> ((beat - from) * samplesPerBeat), line, on });
+        };
+        /* the clip's notes in this block: those before the loop once, the others every time round */
+        const int round = static_cast<int> (std::floor ((from - score->loopStart) / loop));
+        for (const auto& n : score->songNotes)
+        {
+            if (n.start < score->loopStart)
+            {
+                add (n.start, n.line, true);
+                add (n.end, n.line, false);
+                continue;
+            }
+            for (int k = std::max (0, round - 1); k <= round + 1; ++k)
+            {
+                add (n.start + k * loop, n.line, true);
+                add (n.end + k * loop, n.line, false);
+            }
+        }
+        /* as hosts send them: at the same time, notes stop before notes start */
+        std::sort (previewNotes.begin(), previewNotes.end(), [] (const rv::MidiNote& a, const rv::MidiNote& b) {
+            return a.offset < b.offset || (a.offset == b.offset && ! a.on && b.on);
+        });
+        transport.playing = true;
+        transport.ppq = from;
+        transport.barStartPpq = std::floor (from / 4.0) * 4.0;
+        previewBeat = to;
+    }
+    previewPlayer.baseKey = 0;
+    previewPlayer.process (score, transport, previewNotes.data(), static_cast<int> (previewNotes.size()),
+        buffer.getArrayOfWritePointers(), buffer.getNumChannels(), frames);
 }
 
 void PluginProcessor::copyMemoryOut()
@@ -262,7 +320,7 @@ void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juc
         baseKeyCache = static_cast<int> (state[songState::ids::baseKey]);
         return;
     }
-    if (property == songState::ids::editorWidth || property == songState::ids::follow)
+    if (property == songState::ids::editorWidth || property == songState::ids::follow || property == songState::ids::draggedClip)
         return;
     changedAt = juce::Time::getMillisecondCounterHiRes();
     renderWanted = true;
@@ -270,7 +328,7 @@ void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juc
 
 void PluginProcessor::timerCallback()
 {
-    scores.collect (player.oldestGenerationInUse());
+    scores.collect (std::min (player.oldestGenerationInUse(), previewPlayer.oldestGenerationInUse()));
     if (preparedRate.load() <= 0.0)
         return;
     const auto now = juce::Time::getMillisecondCounterHiRes();

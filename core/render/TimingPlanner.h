@@ -68,6 +68,13 @@ namespace rv
         explicit TimingPlanner (double sampleRate) : rate (sampleRate) {}
 
         /**
+         * The most steps a syllable sounds unless set by hand: two, and three at
+         * the end of a phrase (before a comma or a full stop, or the end of the
+         * line), so no word is drawn out however much room the flow leaves.
+         */
+        static int longestSteps (bool phraseEnd) { return phraseEnd ? 3 : 2; }
+
+        /**
          * [lineBeforeEnds] is where the line before ends and [nextLineStarts] where
          * the line after starts on its own: lines do not overlap.
          */
