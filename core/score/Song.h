@@ -1,0 +1,57 @@
+#pragma once
+
+#include "score/FlowPreset.h"
+
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace rv
+{
+    /**
+     * A line of lyrics as the user wrote it, with what they chose for it: another
+     * flow than the song's, a fixed number of bars, syllables locked to a slot.
+     */
+    struct SongLine
+    {
+        std::string text;
+        std::optional<std::string> flow;
+        std::optional<int> bars;
+        std::map<int, int> locks;
+        /** Semitones above or below the song's note, per syllable: a melody. */
+        std::map<int, int> notes;
+        /** Syllables whose start repeats 2, 4 or 8 times: "ro-ro-ro-robot". */
+        std::map<int, int> stutters;
+    };
+
+    /** Everything that makes a song; the rendered sound is always made from this again. */
+    struct Song
+    {
+        std::string id = "song";
+        std::string title;
+        double bpm = 120.0;
+        std::vector<SongLine> lines;
+        std::string flow = FlowPreset::defaultPreset().id;
+        std::string voice = "formant/unit1";
+        /** A robot effect from the robot presets. */
+        std::string effect = "dry";
+        /** Movement and room after the robot effect. */
+        std::string motion = "none";
+        std::string space = "none";
+        /** MIDI note of the monotone voice; nothing: the voice's own. */
+        std::optional<int> note;
+        /** Nothing: the flow preset's swing and gate. */
+        std::optional<double> swing;
+        std::optional<double> gate;
+        /**
+         * How far the vowel lands after its step, as a share of the consonants
+         * before it (the P-centre lead of docs/research/04, at most 60 ms). 0: the
+         * vowel exactly on the step, which is where robot voices are heard.
+         */
+        double feel = 0.0;
+    };
+
+    /** Java's String.hashCode, which the app uses as the seed of every noise source. */
+    int javaHash (const std::string& text);
+}
