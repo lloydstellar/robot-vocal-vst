@@ -1,6 +1,7 @@
 #include "helpers/Analysis.h"
 #include "helpers/TestData.h"
 
+#include "dsp/Lpc.h"
 #include "export/WavWriter.h"
 #include "render/Renderer.h"
 #include "voice/chip/Chip.h"
@@ -372,21 +373,69 @@ TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and
     everyVoice (EspeakEngine(), "espeak");
 }
 
+namespace
+{
+    template <typename Values>
+    std::uint64_t hashOf (const Values& values)
+    {
+        std::uint64_t h = 1469598103934665603ull;
+        for (const auto& v : values)
+        {
+            const auto* bytes = reinterpret_cast<const unsigned char*> (&v);
+            for (std::size_t i = 0; i < sizeof (v); ++i)
+                h = (h ^ bytes[i]) * 1099511628211ull;
+        }
+        return h;
+    }
+
+    /** Leaves freed memory full of junk, so a read of memory nobody wrote shows up as a different result. */
+    void dirtyTheHeap (int round)
+    {
+        std::vector<std::vector<double>> blocks;
+        for (int size = 16; size < 400'000; size = size * 3 / 2 + round)
+            blocks.emplace_back (static_cast<std::size_t> (size), round % 2 == 0 ? 1.0e30 : -0.37 * round);
+    }
+}
+
 TEST_CASE ("diag chip", "[.chipdiag]")
 {
     const auto retro = std::make_shared<const RetroEngine>();
-    const SpellEngine engine (retro, "retro/desktop");
-    const auto [out, phones] = sustained (engine, "chip/speller", { Ph::AA, Ph::EH, Ph::IY, Ph::UW }, 110.0);
-    const auto [src, srcPhones] = sustained (*retro, "retro/desktop", { Ph::AA, Ph::EH, Ph::IY, Ph::UW }, 110.0);
-    for (const auto& p : phones)
+    TimedPhones phones;
+    std::int64_t t = 0;
+    for (auto ph : { Ph::AA, Ph::EH, Ph::IY, Ph::UW })
     {
-        const auto [f1, f2] = analysis::formants (out.samples, middle (out, p));
-        const auto [s1, s2] = analysis::formants (src.samples, middle (src, p));
-        std::printf ("DIAG %s chip rms %.4f f1 %.0f f2 %.0f | source rms %.4f f1 %.0f f2 %.0f | origin %lld %lld start %lld\n", name (p.ph),
-            analysis::rms (out.samples, middle (out, p)), f1, f2, analysis::rms (src.samples, middle (src, p)), s1, s2,
-            static_cast<long long> (out.origin), static_cast<long long> (src.origin), static_cast<long long> (p.start));
+        TimedPhone p;
+        p.ph = ph;
+        p.start = t;
+        p.end = t + rate * 3 / 10;
+        p.stressed = true;
+        p.pitchHz = 100.0;
+        p.syllable = p.word = static_cast<int> (t / (rate * 4 / 10));
+        p.lineStart = t == 0;
+        p.vowel = true;
+        phones.push_back (p);
+        t += rate * 4 / 10;
     }
-    const auto spans = SpellEngine::spans (phones, src.origin, rate, static_cast<int> (src.samples.size()));
-    for (const auto& s : spans)
-        std::printf ("SPAN %.0f %.0f at %.0f w %.0f v %d silent %d\n", s.start, s.end, s.at, s.width, s.voiced ? 1 : 0, s.silent ? 1 : 0);
+    for (int round = 0; round < 20; ++round)
+    {
+        dirtyTheHeap (round);
+        const auto speech = retro->render (phones, "retro/desktop", rate, 1);
+        const auto low = resampler::convert (speech.samples, rate, chip::rate);
+        const auto spans = SpellEngine::spans (phones, speech.origin, rate, static_cast<int> (speech.samples.size()));
+        std::vector<double> spanValues;
+        for (const auto& s : spans)
+            spanValues.insert (spanValues.end(), { s.start, s.end, s.at, s.width, s.hz, s.voiced ? 1.0 : 0.0, s.silent ? 1.0 : 0.0 });
+        const auto frames = chip::encode (low, static_cast<double> (chip::rate) / rate, spans, chip::Tables::tms5100());
+        std::vector<int> frameValues;
+        for (const auto& f : frames)
+        {
+            frameValues.push_back (f.energy);
+            frameValues.insert (frameValues.end(), f.k.begin(), f.k.end());
+        }
+        const auto out = chip::speak (frames, static_cast<int> (speech.samples.size()), rate, chip::Tables::tms5100(), 1);
+        std::printf ("DIAG round %2d speech %016llx low %016llx spans %016llx frames %016llx out %016llx\n", round,
+            static_cast<unsigned long long> (hashOf (speech.samples)), static_cast<unsigned long long> (hashOf (low)),
+            static_cast<unsigned long long> (hashOf (spanValues)), static_cast<unsigned long long> (hashOf (frameValues)),
+            static_cast<unsigned long long> (hashOf (out)));
+    }
 }

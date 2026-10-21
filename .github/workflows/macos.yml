@@ -39,16 +39,11 @@ jobs:
       - name: Chip diagnosis
         continue-on-error: true
         run: |
-          ./"$BUILD"/Tests "[.chipdiag]" | grep -E "DIAG EH" || true
-          echo "--- after all voices"; ./"$BUILD"/Tests "[voices],[.chipdiag]" | grep -E "DIAG EH" || true
-          echo "--- after everything"; ./"$BUILD"/Tests "~[.],[.chipdiag]" | grep -E "DIAG EH" || true
-          ./"$BUILD"/Tests --list-tests --verbosity quiet > names.txt
-          while IFS= read -r name; do
-            case "$name" in "the speech chip keeps"*) break;; esac
-            spec=$(printf '%s' "$name" | sed 's/[],[\\*~"]/\\&/g')
-            result=$(./"$BUILD"/Tests "$spec,[.chipdiag]" | grep -E "DIAG EH" || true)
-            echo "$result <- $name"
-          done < names.txt
+          for i in 1 2 3 4 5 6 7 8 9 10; do ./"$BUILD"/Tests "[.chipdiag]" | grep DIAG | sed 's/round *[0-9]*//'; done | sort | uniq -c
+          echo "--- with MallocScribble"
+          for i in 1 2 3 4 5; do MallocScribble=1 MallocPreScribble=1 ./"$BUILD"/Tests "[.chipdiag]" | grep DIAG | sed 's/round *[0-9]*//'; done | sort | uniq -c
+          echo "--- x86_64"
+          for i in 1 2 3; do arch -x86_64 ./"$BUILD"/Tests "[.chipdiag]" | grep DIAG | sed 's/round *[0-9]*//'; done | sort | uniq -c
 
       - name: Unit tests
         continue-on-error: true
