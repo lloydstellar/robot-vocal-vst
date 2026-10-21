@@ -241,3 +241,22 @@ TEST_CASE ("a click on a step chooses its syllable, and LATER moves it a step", 
     writeSnapshot (*editor, "panel-steps-chosen");
     plugin.editorBeingDeleted (editor.get());
 }
+
+TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plugin][editor]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    CHECK (static_cast<bool> (plugin.song()[songState::ids::follow]));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    auto* follow = findChild<SlideSwitch> (*editor);
+    REQUIRE (follow != nullptr);
+    CHECK (follow->getToggleState());
+    follow->triggerClick();
+    runMessageLoop (200);
+    CHECK_FALSE (static_cast<bool> (plugin.song()[songState::ids::follow]));
+    CHECK_FALSE (plugin.rendering());
+    writeSnapshot (*editor, "panel-follow-off");
+    plugin.editorBeingDeleted (editor.get());
+}

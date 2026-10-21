@@ -199,6 +199,70 @@ void Legend::paint (juce::Graphics& g)
     g.drawText (text, getLocalBounds(), justification, true);
 }
 
+SlideSwitch::SlideSwitch (const juce::String& legendText) : juce::Button (legendText)
+{
+    setClickingTogglesState (true);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+namespace
+{
+    constexpr float slotWidth = 30.0f, slotHeight = 14.0f, lampSize = 6.0f;
+    juce::Font switchLegend() { return legend (11.0f, Weight::semiBold, 0.12f); }
+}
+
+int SlideSwitch::idealWidth() const
+{
+    /* the measured width leaves out the tracking of the last letters: a little extra */
+    return juce::roundToInt (juce::GlyphArrangement::getStringWidth (switchLegend(), getButtonText()) * 1.15f + 8.0f + lampSize + 6.0f + slotWidth);
+}
+
+void SlideSwitch::clicked() { startTimerHz (60); }
+
+void SlideSwitch::timerCallback()
+{
+    const float target = getToggleState() ? 1.0f : 0.0f;
+    position += juce::jlimit (-0.25f, 0.25f, target - position);
+    if (std::abs (target - position) < 0.001f)
+    {
+        position = target;
+        stopTimer();
+    }
+    repaint();
+}
+
+void SlideSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    if (! isTimerRunning())
+        position = getToggleState() ? 1.0f : 0.0f;
+    auto area = getLocalBounds().toFloat();
+
+    const auto slot = area.removeFromRight (slotWidth).withSizeKeepingCentre (slotWidth, slotHeight);
+    area.removeFromRight (6.0f);
+    drawLamp (g, { area.getRight() - lampSize / 2.0f, area.getCentreY() }, lampSize, getToggleState());
+    area.removeFromRight (lampSize + 8.0f);
+    g.setFont (switchLegend());
+    g.setColour (highlighted ? colour::legend : colour::legendDim);
+    g.drawText (getButtonText(), area, juce::Justification::centredRight, false);
+
+    /* the slot, sunk into the panel, and the ridged cap in it */
+    g.setColour (colour::keyEdge);
+    g.fillRoundedRectangle (slot, 3.0f);
+    g.setColour (colour::rule.withAlpha (0.6f));
+    g.drawRoundedRectangle (slot.reduced (0.5f), 3.0f, 1.0f);
+    const float capWidth = 15.0f;
+    const auto travel = slot.getWidth() - capWidth - 4.0f;
+    const auto cap = juce::Rectangle<float> (slot.getX() + 2.0f + travel * position, slot.getY() + 2.0f, capWidth, slot.getHeight() - 4.0f);
+    g.setColour (colour::stepKeys[3]);
+    g.fillRoundedRectangle (cap, 2.0f);
+    g.setColour (colour::stepEdges[3]);
+    for (int i = -1; i <= 1; ++i)
+    {
+        const float x = cap.getCentreX() + static_cast<float> (i) * 3.5f;
+        g.fillRect (x - 0.5f, cap.getY() + 2.5f, 1.0f, cap.getHeight() - 5.0f);
+    }
+}
+
 SiteLink::SiteLink (const juce::String& t, const juce::URL& u) : text (t), url (u)
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
@@ -442,6 +506,12 @@ void StepRow::setSteps (std::vector<StepCell> p, std::vector<StepCell> b, const 
     repaint();
 }
 
+void StepRow::setLabelRoom (int width)
+{
+    labelRoom = width;
+    repaint();
+}
+
 void StepRow::setChosen (int step, bool inPickup)
 {
     if (chosen != step || chosenInPickup != inPickup)
@@ -535,7 +605,7 @@ void StepRow::paint (juce::Graphics& g)
 
     const auto labels = getLocalBounds().toFloat().removeFromTop (16.0f);
     drawGroupRule (g, labels.withX (firstPickup.getX()).withRight (lastPickup.getRight()), pickupLabel);
-    drawGroupRule (g, labels.withX (firstStep.getX()).withRight (keyArea (3 + slots).getRight()), barLabel);
+    drawGroupRule (g, labels.withX (firstStep.getX()).withRight (keyArea (3 + slots).getRight() - static_cast<float> (labelRoom)), barLabel);
 
     for (int i = 0; i < 4; ++i)
     {

@@ -84,6 +84,7 @@ namespace songState
         ensure (ids::note, -1);
         ensure (ids::baseKey, 36);
         ensure (ids::editorWidth, 1000);
+        ensure (ids::follow, true);
         if (! state.getChildWithName (ids::memory).isValid())
             state.appendChild (juce::ValueTree (ids::memory), nullptr);
         if (! state.getChildWithName (ids::lines).isValid())

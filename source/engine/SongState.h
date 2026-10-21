@@ -28,6 +28,8 @@ namespace songState
         /** Negative: the voice's own note. */
         inline const juce::Identifier note { "note" };
         inline const juce::Identifier baseKey { "baseKey" };
+        /** Whether the step row follows what plays, or stays on the line being edited. */
+        inline const juce::Identifier follow { "follow" };
         /** The width of the plugin window, in pixels at 100 %. */
         inline const juce::Identifier editorWidth { "editorWidth" };
         /** The edits of every line, one child per line of the lyrics, matched by its text. */

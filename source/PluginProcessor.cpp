@@ -262,7 +262,7 @@ void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juc
         baseKeyCache = static_cast<int> (state[songState::ids::baseKey]);
         return;
     }
-    if (property == songState::ids::editorWidth)
+    if (property == songState::ids::editorWidth || property == songState::ids::follow)
         return;
     changedAt = juce::Time::getMillisecondCounterHiRes();
     renderWanted = true;

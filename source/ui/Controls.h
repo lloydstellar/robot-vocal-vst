@@ -57,6 +57,29 @@ private:
     juce::String text;
 };
 
+/**
+ * A two-position slide switch, as on the back panel of a drum machine: a cap
+ * that slides in a dark slot, on to the right, with its legend and a lamp that
+ * is lit while it is on.
+ */
+class SlideSwitch : public juce::Button, private juce::Timer
+{
+public:
+    explicit SlideSwitch (const juce::String& legend);
+
+    /** The width of the legend, the lamp and the slot. */
+    int idealWidth() const;
+
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    void clicked() override;
+    void timerCallback() override;
+
+    /** Where the cap is, from 0 (off) to 1 (on); it slides there after a click. */
+    float position = 1.0f;
+};
+
 /** The maker's web address, printed small on the panel; a click opens it in the browser. */
 class SiteLink : public juce::Component, public juce::SettableTooltipClient
 {
@@ -201,6 +224,9 @@ public:
     /** A click on a step of the bar, or of the pickup when [inPickup]. */
     std::function<void (int step, bool inPickup)> onStep;
 
+    /** Room left free at the right end of the bar's label row, for a switch over it. */
+    void setLabelRoom (int width);
+
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
 
@@ -215,4 +241,5 @@ private:
     bool lampInPickup = false;
     int chosen = -1;
     bool chosenInPickup = false;
+    int labelRoom = 0;
 };

@@ -47,7 +47,7 @@ PanelView::PanelView (PluginProcessor& p)
     setOpaque (true);
 
     for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &barDisplay, &stepDisplay, &lineLegend,
-             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
+             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &flow, &voice, &steps, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
     for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
@@ -90,6 +90,9 @@ PanelView::PanelView (PluginProcessor& p)
 
     steps.setTooltip ("Click a syllable to choose it and change it on the STEPS page. With a syllable chosen, a click on an empty step moves it there.");
     steps.onStep = [this] (int step, bool inPickup) { stepClicked (step, inPickup); };
+    follow.setTooltip ("FOLLOW: while the song plays, the step row follows the line and bar that play. Off: it stays on the line you edit.");
+    follow.setToggleState (processor.song()[ids::follow], juce::dontSendNotification);
+    follow.onClick = [this] { processor.song().setProperty (ids::follow, follow.getToggleState(), nullptr); };
     stepsPage.onChooseSlot = [this] (int slot) {
         chosenSlot = slot;
         shownLine = -2;
@@ -170,6 +173,12 @@ void PanelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifi
     if (property == ids::editorWidth)
     {
         outPage.refresh();
+        return;
+    }
+    if (property == ids::follow)
+    {
+        follow.setToggleState (processor.song()[ids::follow], juce::dontSendNotification);
+        shownLine = -2;
         return;
     }
     if (property == ids::lyrics)
@@ -260,24 +269,28 @@ void PanelView::timerCallback()
     }
 
     const bool playing = now.line >= 0;
-    const int line = playing ? now.line : selectedLine;
+    /* the step row follows what plays, or with FOLLOW off stays on the line being edited */
+    const bool following = playing && follow.getToggleState();
+    const int line = following ? now.line : selectedLine;
+    const auto slotsOf = [&score] (int l) {
+        const auto* scoreLine = score != nullptr ? score->line (l) : nullptr;
+        return scoreLine != nullptr ? scoreLine->withPickup->slotsPerBar : 16;
+    };
+    const int slots = slotsOf (line);
     int bar = 0;
-    int slots = 16;
-    if (score != nullptr)
-        if (const auto* l = score->line (line))
-            slots = l->withPickup->slotsPerBar;
-    if (playing)
+    if (following)
         bar = juce::jmax (0, rv::floorDiv (now.slot, slots));
     else if (score != nullptr)
         if (const auto* l = score->line (line))
             bar = juce::jlimit (0, juce::jmax (0, l->withPickup->bars - 1), stoppedBar);
-    if (line != shownLine || bar != shownBar || score != shownScore || now.onBar != shownOnBar)
+    const bool onBar = following && now.onBar;
+    if (line != shownLine || bar != shownBar || score != shownScore || onBar != shownOnBar)
     {
         shownLine = line;
         shownBar = bar;
         shownScore = score;
-        shownOnBar = now.onBar;
-        refreshSteps (line, bar, playing && now.onBar);
+        shownOnBar = onBar;
+        refreshSteps (line, bar, onBar);
         stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
         juce::String text, legendText = "LINE";
         if (score != nullptr)
@@ -290,15 +303,22 @@ void PanelView::timerCallback()
             }
         lineDisplay.setText (text);
         lineLegend.setText (legendText);
-        words.setPlaying (playing ? line : -1);
     }
     if (playing)
     {
-        const bool inPickup = now.slot < 0;
-        const int step = rv::floorMod (now.slot, slots);
-        steps.setLamp (step, inPickup && bar == 0);
-        barDisplay.setText (inPickup ? juce::String() : juce::String (bar + 1));
+        /* the lamp of the step that plays, when the row shows it */
+        const int playSlots = slotsOf (now.line);
+        const int playBar = rv::floorDiv (now.slot, playSlots);
+        const int step = rv::floorMod (now.slot, playSlots);
+        if (now.line == line && playBar == bar)
+            steps.setLamp (step, false);
+        else if (now.line == line && playBar == bar - 1 && step >= slots - 4)
+            steps.setLamp (step, true);
+        else
+            steps.setLamp (-1, false);
+        barDisplay.setText (playBar < 0 ? juce::String() : juce::String (playBar + 1));
         stepDisplay.setText (juce::String (step + 1));
+        words.setPlaying (now.line);
     }
     else
     {
@@ -419,6 +439,10 @@ void PanelView::resized()
 
     area.removeFromTop (14);
     steps.setBounds (area.removeFromTop (100));
+    /* the switch sits at the right end of the step row's label row */
+    const int switchWidth = follow.idealWidth();
+    follow.setBounds (steps.getRight() - 3 - switchWidth, steps.getY() - 1, switchWidth, 18);
+    steps.setLabelRoom (switchWidth + 10);
 
     area.removeFromTop (10);
     auto keys = area.removeFromTop (52);

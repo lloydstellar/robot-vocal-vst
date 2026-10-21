@@ -53,6 +53,7 @@ private:
     Selector flow;
     Selector voice;
     StepRow steps;
+    SlideSwitch follow { "FOLLOW" };
 
     KeyButton wordsKey { "WORDS", KeyButton::Style::dark, KeyButton::Lamp::above };
     KeyButton stepsKey { "STEPS", KeyButton::Style::dark, KeyButton::Lamp::above };
