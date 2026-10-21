@@ -37,7 +37,18 @@ jobs:
         run: cmake --build "$BUILD" --config Release --parallel 4 --target RobotVocal_VST3 RobotVocal_AU Tests rv-render
 
       - name: Chip diagnosis
-        run: ./"$BUILD"/Tests "[.chipdiag]" | grep -E "DIAG|SPAN" | head -60
+        continue-on-error: true
+        run: |
+          ./"$BUILD"/Tests "[.chipdiag]" | grep -E "DIAG EH" || true
+          echo "--- after all voices"; ./"$BUILD"/Tests "[voices],[.chipdiag]" | grep -E "DIAG EH" || true
+          echo "--- after everything"; ./"$BUILD"/Tests "~[.],[.chipdiag]" | grep -E "DIAG EH" || true
+          ./"$BUILD"/Tests --list-tests --verbosity quiet > names.txt
+          while IFS= read -r name; do
+            case "$name" in "the speech chip keeps"*) break;; esac
+            spec=$(printf '%s' "$name" | sed 's/[],[\\*~"]/\\&/g')
+            result=$(./"$BUILD"/Tests "$spec,[.chipdiag]" | grep -E "DIAG EH" || true)
+            echo "$result <- $name"
+          done < names.txt
 
       - name: Unit tests
         continue-on-error: true
