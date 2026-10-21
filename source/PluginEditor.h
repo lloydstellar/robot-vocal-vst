@@ -38,6 +38,8 @@ private:
     void refreshAll();
     void startMidiDrag();
     juce::String helpUnderMouse() const;
+    /** Where the notice under the drag key goes. */
+    juce::Rectangle<int> clipNoticeArea() const;
 
     PluginProcessor& processor;
     PanelLookAndFeel lookAndFeel;

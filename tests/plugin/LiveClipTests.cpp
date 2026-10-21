@@ -195,7 +195,7 @@ TEST_CASE ("PREVIEW plays the song on its own clock, the first line first, until
     CHECK (firstLine == 0);
 
     plugin.setPreview (false);
-    for (int block = 0; block < 20; ++block)
+    for (int block = 0; block < 120; ++block)
         plugin.processBlock (buffer, midi);
     CHECK (buffer.getMagnitude (0, 0, 512) == 0.0f);
 }

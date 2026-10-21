@@ -49,6 +49,9 @@ namespace
 
     /** Wait this long after the last change before rendering, so typing does not start a render per key. */
     constexpr double settleSeconds = 0.25;
+
+    /** The example beat under PREVIEW, below the voice. */
+    constexpr float beatGain = 0.5f;
 }
 
 PluginProcessor::PluginProcessor()
@@ -78,6 +81,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int)
     setLatencySamples (latency);
     player.prepare (sampleRate, latency);
     previewPlayer.prepare (sampleRate, latency);
+    beatPlayer.prepare (sampleRate);
     preparedRate = sampleRate;
 }
 
@@ -164,8 +168,8 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     /* the clip itself plays when the host plays: PREVIEW stops */
     if (transport.playing)
         previewWanted = false;
-    renderPreview (buffer, transport.bpm);
     buffer.applyGain (juce::Decibels::decibelsToGain (level->load(), -60.0f));
+    renderPreview (buffer, transport.bpm);
     copyMemoryOut();
 }
 
@@ -181,9 +185,13 @@ void PluginProcessor::renderPreview (juce::AudioBuffer<float>& buffer, double bp
     rv::HostTransport transport;
     transport.bpm = bpm;
     previewNotes.clear();
+    const double samplesPerBeat = 60.0 * preparedRate.load() / bpm;
+    /* the beat under it, where the voice is heard: a latency after the notes */
+    const auto latencyBeats = getLatencySamples() / samplesPerBeat;
+    beatPlayer.process (*beatPattern.load(), previewRunning, previewBeat - latencyBeats, samplesPerBeat, beatSwing.load(), beatGain,
+        buffer.getArrayOfWritePointers(), buffer.getNumChannels(), frames);
     if (previewRunning)
     {
-        const double samplesPerBeat = 60.0 * preparedRate.load() / bpm;
         const double from = previewBeat;
         const double to = from + frames / samplesPerBeat;
         const double loop = score->loopEnd - score->loopStart;
@@ -341,6 +349,9 @@ void PluginProcessor::timerCallback()
     }
     if (std::abs (worker.requestedRate() - preparedRate.load()) > 1e-9)
         renderWanted = true;
+    const auto& flow = rv::FlowPreset::byId (state[songState::ids::flow].toString().toStdString());
+    beatPattern = &rv::beats::BeatPattern::byId (flow.beat);
+    beatSwing = flow.swing;
     if (renderWanted && now - changedAt >= settleSeconds * 1000.0)
         requestRender();
 }

@@ -2,6 +2,7 @@
 
 #include "engine/RenderWorker.h"
 #include "engine/SongState.h"
+#include "beats/Beats.h"
 #include "play/LinePlayer.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -66,7 +67,8 @@ public:
     /**
      * PREVIEW: the song played as its MIDI clip would play it, at the host's
      * tempo and round and round, on a clock of the plugin's own, so a flow can
-     * be heard without dragging the clip again. It stops when the host plays.
+     * be heard without dragging the clip again, with the example beat of the
+     * flow under it. It stops when the host plays.
      */
     void setPreview (bool on) { previewWanted = on; }
     bool previewing() const { return previewWanted.load(); }
@@ -94,6 +96,10 @@ private:
 
     /* PREVIEW, on the audio thread: its own player, and the clip's time in quarter notes, which only goes forward */
     rv::LinePlayer previewPlayer;
+    rv::beats::BeatPlayer beatPlayer;
+    /* the example beat of the song's flow and its swing, set by the message thread */
+    std::atomic<const rv::beats::BeatPattern*> beatPattern { &rv::beats::BeatPattern::all().front() };
+    std::atomic<double> beatSwing { 0.5 };
     std::vector<rv::MidiNote> previewNotes;
     std::atomic<bool> previewWanted { false };
     bool previewRunning = false;

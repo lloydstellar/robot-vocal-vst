@@ -9,11 +9,11 @@ juce::String FlowMenu::groupOf (int bpmMin, int bpmMax)
     const double middle = (bpmMin + bpmMax) / 2.0;
     if (middle < 100.0)
         return "UNDER 100 BPM";
-    if (middle < 125.0)
-        return "100 TO 125 BPM";
-    if (middle < 135.0)
-        return "125 TO 135 BPM";
-    return "135 BPM AND UP";
+    if (middle < 120.0)
+        return "100-120 BPM";
+    if (middle < 145.0)
+        return "120-145 BPM";
+    return "145+ BPM";
 }
 
 FlowMenu FlowMenu::make (bool withSongFlow)

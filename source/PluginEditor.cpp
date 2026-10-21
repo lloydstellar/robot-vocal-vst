@@ -270,7 +270,7 @@ void PanelView::timerCallback()
     if (outdated != clipOutdated)
     {
         clipOutdated = outdated;
-        repaint (dragMidi.getBounds().withHeight (60));
+        repaint (clipNoticeArea());
     }
     if (processor.rendering() != busy)
     {
@@ -347,6 +347,11 @@ void PanelView::timerCallback()
     }
 }
 
+juce::Rectangle<int> PanelView::clipNoticeArea() const
+{
+    return { dragMidi.getX(), dragMidi.getBottom() + 3, 300, 14 };
+}
+
 juce::String PanelView::helpUnderMouse() const
 {
     auto* c = juce::Desktop::getInstance().getMainMouseSource().getComponentUnderMouse();
@@ -412,7 +417,7 @@ void PanelView::paint (juce::Graphics& g)
     /* under the drag key, when the clip in Live no longer matches the lines */
     if (clipOutdated)
     {
-        const auto note = dragMidi.getBounds().toFloat().withY (static_cast<float> (dragMidi.getBottom()) + 3.0f).withHeight (14.0f).withWidth (260.0f);
+        const auto note = clipNoticeArea().toFloat();
         drawLamp (g, { note.getX() + 4.0f, note.getCentreY() }, 7.0f, true);
         g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
         g.setColour (colour::legend);

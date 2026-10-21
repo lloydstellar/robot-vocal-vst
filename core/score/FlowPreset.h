@@ -34,6 +34,8 @@ namespace rv
         /** The shortest a stressed syllable should be, in ms (see FlowPlacer). Snap flows go lower. */
         double shortestMs = 120.0;
         std::string echoes;
+        /** The example beat (rv::beats) the flow is heard on in the plugin's preview. */
+        std::string beat = "electro1";
 
         int slotsPerBar() const { return static_cast<int> (bars.front().size()); }
 
