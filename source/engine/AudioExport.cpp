@@ -11,8 +11,6 @@ namespace audioExport
     {
         constexpr int blockSize = 512;
         constexpr double beatsPerBar = 4.0;
-        /** Below this the ring-out after the clip is silence. */
-        constexpr float silent = 1e-5f;
 
         struct Event
         {
@@ -26,17 +24,24 @@ namespace audioExport
         const double rate = score.sampleRate;
         const double samplesPerBeat = 60.0 * rate / score.bpm;
         const auto clip = midiExport::arrange (score, baseKey);
-        const auto clipFrames = static_cast<int> (std::ceil (midiExport::clipLength (clip) * samplesPerBeat));
-        const int total = clipFrames + static_cast<int> (rate * 4.0);
+        const double loopBeats = midiExport::clipLength (clip);
+        const auto loopFrames = static_cast<int> (std::llround (loopBeats * samplesPerBeat));
+        constexpr int passes = 3;
+        const int total = passes * loopFrames;
 
-        /* the notes on the host's timeline, which runs [latency] ahead of the audio */
+        /* the notes on the host's timeline, which runs [latency] ahead of the audio; the clip three times */
         std::vector<Event> events;
-        for (const auto& n : clip)
-        {
-            events.push_back ({ std::llround (n.start * samplesPerBeat), { 0, n.key, true } });
-            events.push_back ({ std::llround (n.end * samplesPerBeat), { 0, n.key, false } });
-        }
-        std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) { return a.at < b.at; });
+        for (int pass = 0; pass < passes; ++pass)
+            for (const auto& n : clip)
+            {
+                const double shift = pass * loopBeats;
+                events.push_back ({ std::llround ((n.start + shift) * samplesPerBeat), { 0, n.key, true } });
+                events.push_back ({ std::llround ((n.end + shift) * samplesPerBeat), { 0, n.key, false } });
+            }
+        /* as hosts send them: at the same time, notes stop before notes start */
+        std::stable_sort (events.begin(), events.end(), [] (const Event& a, const Event& b) {
+            return a.at < b.at || (a.at == b.at && ! a.note.on && b.note.on);
+        });
 
         auto player = std::make_unique<rv::LinePlayer>();
         player->prepare (rate, latency);
@@ -64,22 +69,12 @@ namespace audioExport
             float* channels[] = { out.getWritePointer (0, start), out.getWritePointer (1, start) };
             player->process (&score, transport, block.data(), static_cast<int> (block.size()), channels, 2, frames);
         }
-        out.applyGain (gain);
-
-        /* whole bars of the clip, and the ring-out after it while it can be heard */
-        int used = clipFrames;
-        for (int ch = 0; ch < out.getNumChannels(); ++ch)
-        {
-            const auto* x = out.getReadPointer (ch);
-            for (int i = total; i > used; --i)
-                if (std::abs (x[i - 1]) > silent)
-                {
-                    used = i;
-                    break;
-                }
-        }
-        out.setSize (2, used, true);
-        return out;
+        /* the second time round: the pickup from the first, and the ring-out of the first at its start */
+        juce::AudioBuffer<float> loop (2, loopFrames);
+        for (int ch = 0; ch < 2; ++ch)
+            loop.copyFrom (ch, 0, out, ch, loopFrames, loopFrames);
+        loop.applyGain (gain);
+        return loop;
     }
 
     juce::File writeTemporary (const rv::LineScore& score, int baseKey, int latency, float gain, const juce::String& name)

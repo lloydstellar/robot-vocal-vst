@@ -139,6 +139,9 @@ namespace rv
             bool successorScheduled = false;
             /** Frames from the bar line: where it stops (with a short fade), and where it came in. */
             std::int64_t cut = 0;
+            /** The key let go last, and where the line was to stop before that: struck again in time, the line goes on. */
+            int releasedKey = -1;
+            std::int64_t cutBeforeRelease = 0;
             std::int64_t fadeInFrom = 0;
             bool started = false;
             /** Cut loose from the timeline (the host jumped or stopped): it fades out from [cursor] on its own. */

@@ -6,16 +6,18 @@
 
 /**
  * The song as audio for the arrangement: the MIDI clip of midiExport played
- * through a line player of its own, block by block as a host plays it. The
- * file sounds as the plugin does on that clip and starts where the clip
- * starts, so the two line up when dropped on the same bar.
+ * through a line player of its own, block by block as a host plays it, and
+ * like the clip a loop. It is the clip's second time round, of three: the
+ * first line comes in with its pickup, and what rings on past the end of the
+ * loop comes back at its start, so the file loops without a gap and lines up
+ * with the clip when both start on the same bar.
  */
 namespace audioExport
 {
     /**
-     * Renders the clip at the score's tempo and sample rate, in stereo, with
-     * what rings on after the last line. [latency] is the plugin's, in samples:
-     * the clip's notes reach the player that much early, as in the host.
+     * Renders the clip as a loop at the score's tempo and sample rate, in
+     * stereo, exactly as long as the clip. [latency] is the plugin's, in
+     * samples: the clip's notes reach the player that much early, as in the host.
      */
     juce::AudioBuffer<float> render (const rv::LineScore& score, int baseKey, int latency, float gain);
 

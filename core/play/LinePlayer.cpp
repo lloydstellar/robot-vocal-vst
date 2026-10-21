@@ -143,13 +143,19 @@ namespace rv
         /*
          * The same line on the same bar: a second note for it. Its own note takes
          * it over from a held one that went on into it; a held note never takes
-         * it from its own, or letting go of the held note would stop it.
+         * it from its own, or letting go of the held note would stop it. A key
+         * let go and struck again before the line stopped (a looped clip does
+         * this on its loop point) lets the line go on.
          */
         for (auto& v : voices)
             if (v.active && ! v.detached && v.score == &score && v.line == line && std::abs (v.barPpq - barPpq) < sameTime)
             {
-                if (ownNote)
-                    v.note = note;
+                if (! ownNote)
+                    return;
+                v.note = note;
+                if (v.releasedKey == note && frameOf (v, nowTimeline - latency) < v.cut)
+                    v.cut = v.cutBeforeRelease;
+                v.releasedKey = -1;
                 return;
             }
 
@@ -161,18 +167,23 @@ namespace rv
             if (! v.active || v.detached)
                 continue;
             const double otherBar = timeline (v.barPpq);
+            /*
+             * A voice that still runs when the other line sounds stops 10 ms before
+             * it. One that ends before, as a take that made way for the next line
+             * does (give or take the few ms each take is shifted by), is left alone.
+             */
             if (v.barPpq < barPpq - sameTime)
             {
-                /* an earlier line stops 10 ms before this one sounds, if its voice still runs then */
+                /* an earlier line */
                 const auto stop = toFrames (bar + static_cast<double> (take.firstSound) - makeWay - otherBar);
-                if (v.take->voiceEnd > stop)
+                if (static_cast<double> (v.take->voiceEnd) > static_cast<double> (stop) + makeWay)
                     cutAt (v, stop);
             }
             else if (v.barPpq > barPpq + sameTime)
             {
                 /* a later line was asked for first: this one makes way for it */
                 const auto stop = toFrames (otherBar + static_cast<double> (v.take->firstSound) - makeWay - bar);
-                if (take.voiceEnd > stop)
+                if (static_cast<double> (take.voiceEnd) > static_cast<double> (stop) + makeWay)
                     ownCut = std::min (ownCut, stop);
             }
             else
@@ -211,6 +222,8 @@ namespace rv
             if (! v.active || v.note != key)
                 continue;
             v.note = -1;
+            v.releasedKey = key;
+            v.cutBeforeRelease = v.cut;
             const auto& take = *v.take;
             const auto off = frameOf (v, at);
             const auto outputNow = frameOf (v, at - latency);

@@ -11,29 +11,45 @@ namespace midiExport
     std::vector<ClipNote> arrange (const rv::LineScore& score, int baseKey)
     {
         std::vector<ClipNote> out;
-        const double samplesPerBeat = 60.0 * score.sampleRate / score.bpm;
-        const double makeWay = 0.010 * score.sampleRate;
-        double bar = 1.0; // one empty bar first
+        if (score.lines.empty())
+            return out;
+        /*
+         * Whether the pickup of [take] starts after the step the last syllable of
+         * the line before starts on, as the renderer decides when a line makes
+         * way for the next one: that syllable is cut short, never left out.
+         */
+        const auto leavesRoom = [] (const rv::LineTake& before, const rv::LineTake& take) {
+            if (before.syllables.empty() || take.syllables.empty())
+                return true;
+            const double lastStep = (before.syllables.back().slot + 1) * beatsPerBar / before.slotsPerBar - before.bars * beatsPerBar;
+            const double pickup = take.syllables.front().slot * beatsPerBar / take.slotsPerBar;
+            return pickup >= lastStep - 1e-9;
+        };
+
+        double bar = 0.0;
         const rv::LineTake* before = nullptr;
         for (int i = 0; i < static_cast<int> (score.lines.size()); ++i)
         {
             const auto& line = score.lines[static_cast<std::size_t> (i)];
             const rv::LineTake* take = line.withPickup.get();
-            double start = bar * beatsPerBar - 1.0;
-            if (before != nullptr && take->pickupSlots > 0)
+            const double lineBar = bar * beatsPerBar;
+            double start = lineBar - 1.0;
+            if (i == 0)
+                start = lineBar;
+            else if (take->pickupSlots > 0 && ! leavesRoom (*before, *take))
             {
-                /* where the line before stops, in frames from this line's bar line */
-                const double beforeEnds = static_cast<double> (before->voiceEnd) - before->bars * beatsPerBar * samplesPerBeat;
-                if (beforeEnds > static_cast<double> (take->firstSound) - makeWay)
-                {
-                    start = bar * beatsPerBar;
-                    take = line.onBar.get();
-                }
+                start = lineBar;
+                take = line.onBar.get();
             }
             bar += take->bars;
-            out.push_back ({ baseKey + i, start, bar * beatsPerBar, i });
+            out.push_back ({ baseKey + i, start, bar * beatsPerBar, i, lineBar });
             before = take;
         }
+
+        /* the first line's pickup in the last beat: round again it comes in on time */
+        const auto& first = *score.lines.front().withPickup;
+        if (first.pickupSlots > 0 && leavesRoom (*before, first))
+            out.push_back ({ baseKey, bar * beatsPerBar - 1.0, bar * beatsPerBar, 0, bar * beatsPerBar });
         return out;
     }
 

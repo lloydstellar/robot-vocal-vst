@@ -58,7 +58,8 @@ namespace
 
         std::vector<float> run (const LineScore& s, double fromPpq, double beats, std::vector<Note> notes)
         {
-            std::sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.ppq < b.ppq; });
+            /* as hosts send them: at the same time, notes stop before notes start */
+            std::sort (notes.begin(), notes.end(), [] (const Note& a, const Note& b) { return a.ppq < b.ppq || (a.ppq == b.ppq && ! a.on && b.on); });
             const auto total = static_cast<int> (beats * samplesPerBeat);
             /* what comes out [latency] samples late, so output sample i of block b is timeline sample b + i - latency */
             std::vector<float> heard (static_cast<std::size_t> (total), 0.0f);
@@ -239,6 +240,20 @@ TEST_CASE ("a line keeps its own note when the note of the line before is held i
     const auto& last = second.syllables.back();
     for (int t = toSample (8.0) + static_cast<int> (second.syllables.front().vowelStart); t < toSample (8.0) + static_cast<int> (last.vowelStart); t += 11)
         REQUIRE (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, second, 0.0, 8.0, t)) < 1e-6f);
+}
+
+TEST_CASE ("a key let go and struck again on the bar line goes on with its line, as on a clip's loop point", "[play]")
+{
+    const auto s = score ("I am the voice of the machine");
+    const auto& take = *s->lines[0].withPickup;
+    Host host;
+    /* the pickup note in the last beat of a looped clip, then the line's own note from the loop's start */
+    const auto heard = host.run (*s, 0.0, 12.0, { { 3.0, 36, true }, { 4.0, 36, false }, { 4.0, 36, true }, { 8.0, 36, false } });
+    int differences = 0;
+    for (int t = 0; t < static_cast<int> (heard.size()); ++t)
+        if (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, take, 0.0, 4.0, t)) > 1e-6f)
+            ++differences;
+    CHECK (differences == 0);
 }
 
 TEST_CASE ("play started inside a note goes on from the right syllable once the note is known", "[play]")

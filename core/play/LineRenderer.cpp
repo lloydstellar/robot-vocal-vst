@@ -244,6 +244,14 @@ namespace rv
                     if (! plan.empty())
                         job.nextStarts = ticks::frame (job.placement->bars * static_cast<double> (ticks::bar), request.bpm, request.sampleRate) + plan.front().start;
                 }
+                else if (const auto& first = planned.front(); i + 1 == count && first.hasPickup()
+                         && first.withPickup.placed.front().slot >= firstFreeAfter (*job.placement, first.preset->slotsPerBar()))
+                {
+                    /* the song goes round, as the MIDI clip loops: the last line makes way for the first line's pickup */
+                    const auto plan = planner.plan (first.syllables, first.withPickup, 0, first.settings, 0, 0, noFrame, endOfTime, [] (int) { return 0.0; });
+                    if (! plan.empty())
+                        job.nextStarts = ticks::frame (job.placement->bars * static_cast<double> (ticks::bar), request.bpm, request.sampleRate) + plan.front().start;
+                }
                 jobs.push_back (job);
             }
 

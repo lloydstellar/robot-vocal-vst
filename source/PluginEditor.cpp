@@ -54,7 +54,7 @@ PanelView::PanelView (PluginProcessor& p)
 
     bpmDisplay.setText ("120.0");
     site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
-    dragMidi.setTooltip ("Drag this key into the arrangement: a MIDI clip with one note per line, from a beat before its bar line to the next line's.");
+    dragMidi.setTooltip ("Drag this key into the arrangement: a MIDI clip with one note per line. It loops without a gap: the pickup of the first line is in its last beat.");
     dragMidi.addMouseListener (this, false);
     dragMidi.onClick = [this] {
         if (! dragStarted)
