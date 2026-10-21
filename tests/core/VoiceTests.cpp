@@ -375,67 +375,35 @@ TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and
 
 namespace
 {
-    template <typename Values>
-    std::uint64_t hashOf (const Values& values)
-    {
-        std::uint64_t h = 1469598103934665603ull;
-        for (const auto& v : values)
-        {
-            const auto* bytes = reinterpret_cast<const unsigned char*> (&v);
-            for (std::size_t i = 0; i < sizeof (v); ++i)
-                h = (h ^ bytes[i]) * 1099511628211ull;
-        }
-        return h;
-    }
-
-    /** Leaves freed memory full of junk, so a read of memory nobody wrote shows up as a different result. */
-    void dirtyTheHeap (int round)
+    /** Leaves freed memory full of [value], so code that reads memory nobody wrote gets another answer. */
+    void dirtyTheHeap (double value)
     {
         std::vector<std::vector<double>> blocks;
-        for (int size = 16; size < 400'000; size = size * 3 / 2 + round)
-            blocks.emplace_back (static_cast<std::size_t> (size), round % 2 == 0 ? 1.0e30 : -0.37 * round);
+        for (int size = 16; size < 400'000; size = size * 3 / 2)
+            blocks.emplace_back (static_cast<std::size_t> (size), value);
     }
 }
 
-TEST_CASE ("diag chip", "[.chipdiag]")
+TEST_CASE ("the speech chip encodes the same frames whatever memory held before", "[voices]")
 {
-    const auto retro = std::make_shared<const RetroEngine>();
-    TimedPhones phones;
-    std::int64_t t = 0;
-    for (auto ph : { Ph::AA, Ph::EH, Ph::IY, Ph::UW })
+    const RetroEngine retro;
+    const auto [speech, phones] = sustained (retro, "retro/desktop", { Ph::AA, Ph::EH, Ph::IY, Ph::UW }, 100.0);
+    const auto low = resampler::convert (speech.samples, rate, chip::rate);
+    const auto spans = SpellEngine::spans (phones, speech.origin, rate, static_cast<int> (speech.samples.size()));
+    const auto encode = [&] (double junk) {
+        dirtyTheHeap (junk);
+        return chip::encode (low, static_cast<double> (chip::rate) / rate, spans, chip::Tables::tms5100());
+    };
+    const auto first = encode (1.0e30);
+    for (double junk : { -0.37, 0.0, -1.0e30, 0.5 })
     {
-        TimedPhone p;
-        p.ph = ph;
-        p.start = t;
-        p.end = t + rate * 3 / 10;
-        p.stressed = true;
-        p.pitchHz = 100.0;
-        p.syllable = p.word = static_cast<int> (t / (rate * 4 / 10));
-        p.lineStart = t == 0;
-        p.vowel = true;
-        phones.push_back (p);
-        t += rate * 4 / 10;
-    }
-    for (int round = 0; round < 20; ++round)
-    {
-        dirtyTheHeap (round);
-        const auto speech = retro->render (phones, "retro/desktop", rate, 1);
-        const auto low = resampler::convert (speech.samples, rate, chip::rate);
-        const auto spans = SpellEngine::spans (phones, speech.origin, rate, static_cast<int> (speech.samples.size()));
-        std::vector<double> spanValues;
-        for (const auto& s : spans)
-            spanValues.insert (spanValues.end(), { s.start, s.end, s.at, s.width, s.hz, s.voiced ? 1.0 : 0.0, s.silent ? 1.0 : 0.0 });
-        const auto frames = chip::encode (low, static_cast<double> (chip::rate) / rate, spans, chip::Tables::tms5100());
-        std::vector<int> frameValues;
-        for (const auto& f : frames)
-        {
-            frameValues.push_back (f.energy);
-            frameValues.insert (frameValues.end(), f.k.begin(), f.k.end());
-        }
-        const auto out = chip::speak (frames, static_cast<int> (speech.samples.size()), rate, chip::Tables::tms5100(), 1);
-        std::printf ("DIAG round %2d speech %016llx low %016llx spans %016llx frames %016llx out %016llx\n", round,
-            static_cast<unsigned long long> (hashOf (speech.samples)), static_cast<unsigned long long> (hashOf (low)),
-            static_cast<unsigned long long> (hashOf (spanValues)), static_cast<unsigned long long> (hashOf (frameValues)),
-            static_cast<unsigned long long> (hashOf (out)));
+        const auto again = encode (junk);
+        REQUIRE (again.size() == first.size());
+        int differing = 0;
+        for (std::size_t i = 0; i < first.size(); ++i)
+            if (again[i].energy != first[i].energy || again[i].k != first[i].k)
+                ++differing;
+        INFO ("memory left full of " << junk);
+        CHECK (differing == 0);
     }
 }
