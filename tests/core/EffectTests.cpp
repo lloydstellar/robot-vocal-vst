@@ -1,0 +1,279 @@
+#include "helpers/TestData.h"
+
+#include "dsp/Effects.h"
+#include "export/WavWriter.h"
+#include "render/Renderer.h"
+#include "voice/formant/FormantEngine.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <numbers>
+
+using namespace rv;
+
+/* The effects: the cases of the app's SpaceTest, VocoderTest and PresetsTest. */
+
+namespace
+{
+    constexpr double rate = 48'000.0;
+
+    FxContext context (double bpm, std::vector<FrameRange> lineEnds = {})
+    {
+        FxContext ctx;
+        ctx.rate = rate;
+        ctx.bpm = bpm;
+        ctx.seed = 1;
+        ctx.lineEnds = std::move (lineEnds);
+        ctx.pitch = [] (std::int64_t) { return 110.0; };
+        return ctx;
+    }
+
+    /** A vowel-like modulator: the first 30 harmonics of 110 Hz, loudest around 700 and 1200 Hz. */
+    double vowel (int i)
+    {
+        double v = 0.0;
+        for (int h = 1; h <= 30; ++h)
+        {
+            const double f = 110.0 * h;
+            const double a = (f - 700) / 300, b = (f - 1200) / 300;
+            v += (1 / (1 + a * a) + 0.6 / (1 + b * b)) * std::sin (2 * std::numbers::pi * f * i / rate);
+        }
+        return v * 0.05;
+    }
+
+    double rms (const std::vector<float>& x, int from, int to)
+    {
+        double sum = 0.0;
+        for (int i = from; i < to; ++i)
+            sum += static_cast<double> (x[static_cast<std::size_t> (i)]) * x[static_cast<std::size_t> (i)];
+        return std::sqrt (sum / (to - from));
+    }
+
+    /** How alike the signal is to itself one pitch period later: 1 for a steady tone, about 0 for noise. */
+    double periodicity (const std::vector<float>& x, int from, int to, int lag)
+    {
+        double xy = 0.0, xx = 0.0, yy = 0.0;
+        for (int i = from; i < to; ++i)
+        {
+            const double a = x[static_cast<std::size_t> (i)], b = x[static_cast<std::size_t> (i + lag)];
+            xy += a * b;
+            xx += a * a;
+            yy += b * b;
+        }
+        return xy / std::sqrt (xx * yy);
+    }
+
+    int loudestNear (const std::vector<float>& y, int at, int reach)
+    {
+        int best = at;
+        for (int i = at - reach; i <= at + reach; ++i)
+            if (std::abs (y[static_cast<std::size_t> (i)]) > std::abs (y[static_cast<std::size_t> (best)]))
+                best = i;
+        return best;
+    }
+
+    std::filesystem::path presetFolder()
+    {
+        const auto folder = std::filesystem::path (RV_ASSETS_DIR).parent_path() / "audio" / "presets";
+        std::filesystem::create_directories (folder);
+        return folder;
+    }
+
+    Song exampleSong()
+    {
+        Song song;
+        song.id = "tin-voice";
+        song.title = "Tin Voice";
+        song.bpm = 124.0;
+        for (const char* text : { "I am the voice of the machine", "Every word right on the beat", "Turn the dial, push the key", "Robot vocal, talk to me" })
+            song.lines.push_back ({ text });
+        return song;
+    }
+}
+
+TEST_CASE ("echoes come exactly a dotted 8th apart at any tempo", "[effects]")
+{
+    for (double bpm : { 90.0, 124.0, 127.0, 140.0 })
+    {
+        std::vector<float> x (static_cast<std::size_t> (rate * 3), 0.0f);
+        x[1000] = 1.0f;
+        const auto y = fx::BeatDelay ({ 0.75, 0.5, 1.0, 20'000.0, 1.0, false, false }).process (x, context (bpm));
+        const auto gap = static_cast<int> (std::llround (0.75 * 60.0 / bpm * rate));
+        CHECK (std::abs (loudestNear (y, 1000 + gap, 3) - (1000 + gap)) <= 1);
+        CHECK (std::abs (loudestNear (y, 1000 + 2 * gap, 3) - (1000 + 2 * gap)) <= 2);
+    }
+}
+
+TEST_CASE ("an echo throw repeats only the line ends", "[effects]")
+{
+    std::vector<float> x (static_cast<std::size_t> (rate * 2), 0.0f);
+    for (int i = 0; i < static_cast<int> (x.size()); ++i)
+        if ((i >= 1000 && i <= 2000) || (i >= 30'000 && i <= 31'000))
+            x[static_cast<std::size_t> (i)] = 0.5f;
+    const auto y = fx::BeatDelay ({ 1.0, 0.0, 1.0, 4500.0, 250.0, false, true }).process (x, context (120.0, { { 30'000, 31'000 } }));
+    const int beat = static_cast<int> (rate / 2);
+    float early = 0.0f, late = 0.0f;
+    for (int i = 1000 + beat; i <= 2000 + beat; ++i)
+        early = std::max (early, std::abs (y[static_cast<std::size_t> (i)]));
+    for (int i = 30'200 + beat; i <= 30'800 + beat; ++i)
+        late = std::max (late, std::abs (y[static_cast<std::size_t> (i)]));
+    CHECK (early < 1e-3f);
+    CHECK (late > 0.05f);
+}
+
+TEST_CASE ("ping-pong puts the first echo left and the second right", "[effects]")
+{
+    std::vector<float> x (static_cast<std::size_t> (rate * 3), 0.0f);
+    x[1000] = 1.0f;
+    const auto gap = static_cast<int> (std::llround (0.5 * 60.0 / 120.0 * rate));
+    const auto out = fx::PingPong (0.5, 0.6, 1.0, 20'000.0, 1.0).process ({ x }, context (120.0));
+    const auto near = [] (const std::vector<float>& c, int at) {
+        float m = 0.0f;
+        for (int i = at - 4; i <= at + 4; ++i)
+            m = std::max (m, std::abs (c[static_cast<std::size_t> (i)]));
+        return m;
+    };
+    CHECK (near (out[0], 1000 + gap) > 0.3f);
+    CHECK (near (out[1], 1000 + gap) < 0.05f);
+    CHECK (near (out[1], 1000 + 2 * gap) > 0.1f);
+    CHECK (near (out[0], 1000 + 2 * gap) < 0.05f);
+}
+
+TEST_CASE ("a tape stop slows the last word and then it is silent", "[effects]")
+{
+    std::vector<float> x (static_cast<std::size_t> (rate));
+    for (std::size_t i = 0; i < x.size(); ++i)
+        x[i] = static_cast<float> (std::sin (2 * std::numbers::pi * 440 * static_cast<double> (i) / rate) * 0.5);
+    const auto y = fx::TapeStop().process (x, context (120.0, { { 10'000, 20'000 } }));
+    for (int i = 0; i < 10'000; ++i)
+        REQUIRE (y[static_cast<std::size_t> (i)] == x[static_cast<std::size_t> (i)]);
+    for (int i = 20'000; i < 22'000; ++i)
+        REQUIRE (y[static_cast<std::size_t> (i)] == 0.0f);
+    int crossings = 0;
+    for (int i = 14'000; i < 16'000; ++i)
+        if (y[static_cast<std::size_t> (i)] < 0 && y[static_cast<std::size_t> (i + 1)] >= 0)
+            ++crossings;
+    CHECK (crossings >= 6);
+    CHECK (crossings <= 13);
+}
+
+TEST_CASE ("where the voice is noise, the vocoder's carrier is noise", "[effects]")
+{
+    const int second = static_cast<int> (rate);
+    std::vector<float> x (static_cast<std::size_t> (second));
+    for (int i = 0; i < second; ++i)
+        x[static_cast<std::size_t> (i)] = static_cast<float> (vowel (i));
+    auto ctx = context (120.0);
+    ctx.noise = [second] (std::int64_t f) { return f >= second / 3 && f < 2 * second / 3 ? 1.0 : 0.0; };
+    fx::VocoderSettings settings;
+    settings.hiss = 0.0;
+    const auto y = fx::Vocoder (settings).process (x, ctx);
+    const int lag = static_cast<int> (rate / 110.0) * 4;
+    CHECK (periodicity (y, second / 6, second / 6 + 4800, lag) > 0.8);
+    CHECK (periodicity (y, second / 2, second / 2 + 4800, lag) < 0.3);
+    const double level = 20 * std::log10 (rms (y, second / 2 - 2400, second / 2 + 2400) / rms (y, second / 6 - 2400, second / 6 + 2400));
+    CHECK (level > -6);
+    CHECK (level < 6);
+}
+
+TEST_CASE ("the closure of a stop stays a gap in the vocoder", "[effects]")
+{
+    std::vector<float> x (static_cast<std::size_t> (rate / 2));
+    for (int i = 0; i < static_cast<int> (x.size()); ++i)
+        x[static_cast<std::size_t> (i)] = i >= 12'000 && i < 13'920 ? 0.0f : static_cast<float> (vowel (i));
+    fx::VocoderSettings settings;
+    settings.hiss = 0.0;
+    settings.tightMs = 0.0;
+    const auto y = fx::Vocoder (settings).process (x, context (120.0));
+    CHECK (20 * std::log10 (rms (y, 12'480, 13'920) / rms (y, 6'000, 12'000)) < -10);
+}
+
+TEST_CASE ("every robot, motion and space preset sounds, stays in range and repeats exactly", "[effects][slow]")
+{
+    const FormantEngine engine;
+    auto song = exampleSong();
+    const auto arrangement = arranger::arrange (song, testData::lyrics());
+    struct Variant
+    {
+        std::string name;
+        Song song;
+        bool stereo;
+    };
+    std::vector<Variant> variants;
+    for (const auto& p : robotPresets::robots())
+    {
+        auto s = song;
+        s.effect = p.id;
+        variants.push_back ({ "robot-" + p.id, s, p.isStereo() });
+    }
+    for (const auto& p : robotPresets::motions())
+    {
+        auto s = song;
+        s.effect = "monotone";
+        s.motion = p.id;
+        variants.push_back ({ "motion-" + p.id, s, p.isStereo() });
+    }
+    for (const auto& p : robotPresets::spaces())
+    {
+        auto s = song;
+        s.effect = "monotone";
+        s.space = p.id;
+        variants.push_back ({ "space-" + p.id, s, p.isStereo() });
+    }
+    const auto folder = presetFolder();
+    for (const auto& v : variants)
+    {
+        INFO (v.name);
+        const auto a = renderer::loop (renderer::render (v.song, arrangement, engine, rate));
+        const auto b = renderer::loop (renderer::render (v.song, arrangement, engine, rate));
+        CHECK (a.size() == (v.stereo ? 2u : 1u));
+        CHECK (a == b);
+        bool sane = true;
+        double sum = 0.0;
+        for (const auto& c : a)
+            for (auto s : c)
+            {
+                sane = sane && std::isfinite (s) && s >= -1.0f && s <= 1.0f;
+                sum += static_cast<double> (s) * s;
+            }
+        CHECK (sane);
+        CHECK (std::sqrt (sum / static_cast<double> (a[0].size() * a.size())) > 0.03);
+        wavWriter::write ((folder / (v.name + ".wav")).string(), a, static_cast<int> (rate), WavFormat::pcm24, { v.name, song.bpm, arrangement.bars * 4, true });
+    }
+}
+
+TEST_CASE ("an effect sounds the same whatever level the engine speaks at", "[effects][slow]")
+{
+    const FormantEngine engine;
+    const auto song = exampleSong();
+    const auto take = renderer::render (song, arranger::arrange (song, testData::lyrics()), engine, rate);
+    auto ctx = context (song.bpm);
+    ctx.origin = take.origin;
+    for (const auto& preset : robotPresets::robots())
+    {
+        INFO (preset.name);
+        std::vector<float> quiet (take.dry.size());
+        for (std::size_t i = 0; i < quiet.size(); ++i)
+            quiet[i] = take.dry[i] * 0.01f;
+        const auto loud = preset.apply ({ take.dry }, ctx)[0];
+        const auto soft = preset.apply ({ quiet }, ctx)[0];
+        double a = 0.0, b = 0.0;
+        for (std::size_t i = 0; i < loud.size(); ++i)
+        {
+            a += static_cast<double> (loud[i]) * loud[i];
+            b += static_cast<double> (soft[i]) * soft[i];
+        }
+        a = std::sqrt (a);
+        b = std::sqrt (b);
+        double difference = 0.0;
+        for (std::size_t i = 0; i < loud.size(); ++i)
+        {
+            const double d = loud[i] / a - soft[i] / b;
+            difference += d * d;
+        }
+        CHECK (std::sqrt (difference) < 0.01);
+    }
+}

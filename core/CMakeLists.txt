@@ -11,7 +11,7 @@ target_compile_features(RobotVocalCore PUBLIC cxx_std_20)
 set_target_properties(RobotVocalCore PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 if (MSVC)
-    target_compile_options(RobotVocalCore PRIVATE /W4 /permissive- /utf-8)
+    target_compile_options(RobotVocalCore PRIVATE /W4 /permissive- /utf-8 /wd4458)
 else ()
     target_compile_options(RobotVocalCore PRIVATE -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion)
 endif ()

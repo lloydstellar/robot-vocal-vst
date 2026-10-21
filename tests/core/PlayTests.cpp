@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
+#include <cstdio>
 #include <map>
 
 using namespace rv;
@@ -258,3 +260,28 @@ TEST_CASE ("keys outside the lyrics play nothing", "[play]")
     CHECK (firstSoundAt (heard) == -1);
 }
 
+
+TEST_CASE ("how long a verse takes to render", "[.bench]")
+{
+    static const auto lyricsParser = std::make_shared<const Lyrics> (testData::lexicon());
+    LineRenderer renderer (lyricsParser, VoiceRegistry::standard());
+    ScoreRequest request;
+    std::string lyrics;
+    for (int i = 0; i < 4; ++i)
+        lyrics += "I am the voice of the machine\nEvery word right on the beat\nTurn the dial, push the key\nRobot vocal, talk to me\n\n";
+    request.lyrics = lyrics;
+    request.bpm = 120.0;
+    request.sampleRate = 48'000.0;
+    for (const auto& [effect, space] : std::vector<std::pair<std::string, std::string>> { { "dry", "none" }, { "monotone", "none" }, { "mouthtube", "bigplate" }, { "spellchip", "delay316" } })
+    {
+        request.song.effect = effect;
+        request.song.space = space;
+        const auto started = std::chrono::steady_clock::now();
+        const auto s = renderer.render (request);
+        const auto ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now() - started).count();
+        std::size_t samples = 0;
+        for (const auto& line : s->lines)
+            samples += static_cast<std::size_t> (line.withPickup->length()) + (line.onBar != line.withPickup ? static_cast<std::size_t> (line.onBar->length()) : 0);
+        printf ("%s + %s: 16 lines in %.0f ms, %.1f MB of audio\n", effect.c_str(), space.c_str(), ms, samples * 4.0 / 1e6);
+    }
+}
