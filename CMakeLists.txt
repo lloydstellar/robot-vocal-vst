@@ -17,9 +17,12 @@ set(PRODUCT_NAME "Robot Vocal")
 set(COMPANY_NAME "Lloyd Stellar")
 set(BUNDLE_ID "nl.lloydstellar.robotvocal")
 
-# Live 12 loads VST3 on Windows, and VST3 and Audio Units on macOS
+# Live 12 loads VST3 on Windows, and VST3 and Audio Units on macOS; Linux DAWs load
+# VST3 (Bitwig, Reaper) or LV2 (Ardour, Carla)
 if (APPLE)
     set(FORMATS VST3 AU)
+elseif (CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    set(FORMATS VST3 LV2)
 else ()
     set(FORMATS VST3)
 endif ()
@@ -51,6 +54,7 @@ juce_add_plugin("${PROJECT_NAME}"
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     VST3_CATEGORIES Instrument Synth
+    LV2URI "https://lloydstellar.nl/plugins/robot-vocal"
     PRODUCT_NAME "${PRODUCT_NAME}")
 
 # The plugin code, shared by the plugin target and the tests (no ODR trouble)
@@ -101,15 +105,26 @@ add_executable(rv-render tools/render/main.cpp)
 target_link_libraries(rv-render PRIVATE RobotVocalCore)
 target_compile_definitions(rv-render PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}")
 
-# eSpeak NG reads its data from files: they go into the Resources folder of every plugin bundle.
+# eSpeak NG reads its data from files: they go into the Resources folder of every plugin bundle
+# (next to the binary in an LV2 bundle, which has no Contents folder).
 # On macOS the bundle is signed again afterwards (ad hoc until there is a Developer ID), so its
 # signature covers the files added to it; Apple Silicon only loads signed code.
 foreach (format ${FORMATS})
     set(target "${PROJECT_NAME}_${format}")
+    if (format STREQUAL "LV2")
+        set(resources "$<TARGET_FILE_DIR:${target}>/Resources")
+    else ()
+        set(resources "$<TARGET_FILE_DIR:${target}>/../Resources")
+    endif ()
     add_custom_command(TARGET "${target}" POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${RV_ESPEAK_DATA}" "$<TARGET_FILE_DIR:${target}>/../Resources/espeak-ng-data"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "$<TARGET_FILE_DIR:${target}>/../Resources/licenses"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${RV_ESPEAK_DATA}" "${resources}/espeak-ng-data"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "${resources}/licenses"
         VERBATIM)
+    # A Linux build has to load on distributions older than the one it was built on: the C++
+    # runtime goes into the plugin, so it only needs the system's glibc
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_link_options("${target}" PRIVATE -static-libstdc++ -static-libgcc)
+    endif ()
     if (APPLE)
         add_custom_command(TARGET "${target}" POST_BUILD
             COMMAND codesign --force --deep --sign - "$<TARGET_BUNDLE_DIR:${target}>"

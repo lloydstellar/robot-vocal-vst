@@ -1,0 +1,87 @@
+# The Linux build: a VST3 and an LV2 for 64-bit Linux, tested with the unit
+# tests and pluginval, and packed with an install script. It is built on
+# Ubuntu 22.04 with the C++ runtime linked in, so it loads on any distribution
+# with glibc 2.35 or later (2022 on).
+#
+# Like the macOS build, this runs when asked (Actions > Linux > Run workflow),
+# for a version tag, and on pushes to branches whose name starts with "linux-".
+
+name: Linux
+
+on:
+  workflow_dispatch:
+  push:
+    tags: [ "v*" ]
+    branches: [ "linux-*" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      BUILD: Builds
+      ARTEFACTS: Builds/RobotVocal_artefacts/Release
+      CC: gcc-12
+      CXX: g++-12
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install the compiler and JUCE's libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build g++-12 xvfb \
+            libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev \
+            libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev
+
+      - name: Configure
+        run: cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build "$BUILD" --parallel 4 --target RobotVocal_VST3 RobotVocal_LV2 Tests rv-render
+
+      - name: Unit tests
+        run: xvfb-run -a ./"$BUILD"/Tests --reporter compact
+
+      - name: Check the bundles
+        run: |
+          for bundle in "$ARTEFACTS/VST3/Robot Vocal.vst3/Contents" "$ARTEFACTS/LV2/Robot Vocal.lv2"; do
+            test -f "$bundle/Resources/espeak-ng-data/phondata"
+          done
+          for binary in "$ARTEFACTS/VST3/Robot Vocal.vst3/Contents/x86_64-linux/Robot Vocal.so" "$ARTEFACTS/LV2/Robot Vocal.lv2/libRobot Vocal.so"; do
+            readelf -d "$binary" | grep NEEDED
+            # the C++ runtime is linked in, so the plug-in loads where the system's is older
+            ! readelf -d "$binary" | grep -q -e libstdc++ -e libgcc_s
+          done
+
+      - name: pluginval
+        run: |
+          curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
+          unzip -q pluginval.zip
+          for plugin in "$ARTEFACTS/VST3/Robot Vocal.vst3" "$ARTEFACTS/LV2/Robot Vocal.lv2"; do
+            xvfb-run -a ./pluginval --strictness-level 10 --validate-in-process --output-dir pluginval-logs --validate "$plugin"
+          done
+
+      - name: Package
+        run: |
+          version=$(cat VERSION)
+          folder="Robot Vocal $version Linux"
+          mkdir -p "dist/$folder"
+          cp -R "$ARTEFACTS/VST3/Robot Vocal.vst3" "$ARTEFACTS/LV2/Robot Vocal.lv2" "dist/$folder/"
+          cp packaging/linux/install.sh packaging/linux/README.txt docs/manual/RobotVocal-Manual.pdf "dist/$folder/"
+          chmod +x "dist/$folder/install.sh"
+          tar -czf "dist/RobotVocal-$version-Linux-x86_64.tar.gz" -C dist "$folder"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RobotVocal-Linux
+          path: dist/*.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pluginval-logs-linux
+          path: pluginval-logs
+          if-no-files-found: ignore

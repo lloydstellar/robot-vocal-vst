@@ -32,7 +32,9 @@ namespace
 
     /**
      * eSpeak NG reads its data from files, which the build puts in the Resources
-     * folder of the VST3 bundle; the tests read them from the source tree.
+     * folder of the plugin bundle: next to the Contents/<platform> folder of the
+     * binary in a VST3 or AU, next to the binary in an LV2. The tests read them
+     * from the source tree.
      */
     juce::String espeakDataPath()
     {
@@ -40,6 +42,9 @@ namespace
         const auto bundled = binary.getParentDirectory().getParentDirectory().getChildFile ("Resources").getChildFile ("espeak-ng-data");
         if (bundled.getChildFile ("phondata").existsAsFile())
             return bundled.getFullPathName();
+        const auto besideBinary = binary.getParentDirectory().getChildFile ("Resources").getChildFile ("espeak-ng-data");
+        if (besideBinary.getChildFile ("phondata").existsAsFile())
+            return besideBinary.getFullPathName();
        #ifdef RV_ESPEAK_DATA
         return RV_ESPEAK_DATA;
        #else
