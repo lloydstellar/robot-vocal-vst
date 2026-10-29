@@ -9,6 +9,7 @@ namespace liveClip
     namespace
     {
         constexpr double beatsPerBar = 4.0;
+        constexpr int ticksPerQuarter = 960;
 
         juce::XmlElement& add (juce::XmlElement& parent, const juce::String& tag) { return *parent.createNewChildElement (tag); }
 
@@ -179,16 +180,51 @@ namespace liveClip
             .replace ("{{TRACK}}", trackName);
     }
 
-    juce::File writeTemporary (const rv::LineScore& score, int baseKey, const juce::String& name)
+    juce::MidiFile toMidiFile (const Layout& layout, double bpm, const juce::String& name)
+    {
+        juce::MidiMessageSequence track;
+        auto title = juce::MidiMessage::textMetaEvent (3, name);
+        title.setTimeStamp (0);
+        track.addEvent (title);
+        auto tempo = juce::MidiMessage::tempoMetaEvent (juce::roundToInt (60'000'000.0 / bpm));
+        tempo.setTimeStamp (0);
+        track.addEvent (tempo);
+        auto timeSignature = juce::MidiMessage::timeSignatureMetaEvent (4, 4);
+        timeSignature.setTimeStamp (0);
+        track.addEvent (timeSignature);
+        for (const auto& n : layout.notes)
+        {
+            track.addEvent (juce::MidiMessage::noteOn (1, n.key, static_cast<juce::uint8> (100)), n.start * ticksPerQuarter);
+            track.addEvent (juce::MidiMessage::noteOff (1, n.key), n.end * ticksPerQuarter);
+        }
+        /* the clip ends on the loop's end, so the host sees whole bars */
+        auto end = juce::MidiMessage::endOfTrack();
+        end.setTimeStamp (layout.loopEnd * ticksPerQuarter);
+        track.addEvent (end);
+        track.updateMatchedPairs();
+
+        juce::MidiFile file;
+        file.setTicksPerQuarterNote (ticksPerQuarter);
+        file.addTrack (track);
+        return file;
+    }
+
+    juce::File writeTemporary (const rv::LineScore& score, int baseKey, const juce::String& name, Format format)
     {
         const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Robot Vocal");
         folder.createDirectory();
         const auto title = name.isEmpty() ? juce::String ("Robot Vocal") : name;
-        auto file = folder.getChildFile (juce::File::createLegalFileName (title) + " " + juce::String (score.bpm, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + "bpm.alc");
+        const auto extension = format == Format::live ? "alc" : "mid";
+        auto file = folder.getChildFile (juce::File::createLegalFileName (title) + " " + juce::String (score.bpm, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + "bpm." + extension);
         file.deleteFile();
         juce::FileOutputStream out (file);
         if (! out.openedOk())
             return {};
+        if (format == Format::midi)
+        {
+            toMidiFile (arrange (score, baseKey), score.bpm, title).writeTo (out);
+            return file;
+        }
         {
             juce::GZIPCompressorOutputStream gzip (out, 9, juce::GZIPCompressorOutputStream::windowBitsGZIP);
             const auto xml = toXml (arrange (score, baseKey), title);

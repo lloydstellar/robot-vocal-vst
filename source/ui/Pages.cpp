@@ -743,6 +743,12 @@ OutPage::OutPage (PluginProcessor& p)
     windowSize.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::editorWidth, id.getIntValue(), nullptr); };
     dragNames.setTooltip ("Drag this key onto the MIDI track, before Robot Vocal: a MIDI Effect Rack that shows the words of every line on its key in "
                           "Live's piano roll. Drag it again after changing the lyrics.");
+    /* the rack is a device of Live: other hosts cannot open it */
+    if (! juce::PluginHostType().isAbletonLive())
+    {
+        dragNames.setEnabled (false);
+        dragNames.setTooltip ("Key names are a MIDI Effect Rack for Ableton Live, so this key only works in Live.");
+    }
     dragAudio.setTooltip ("Drag this key into an audio track: the song as a WAV loop at this tempo, from the first line's bar line, as the MIDI clip loops it.");
     for (auto* key : { &dragNames, &dragAudio })
     {
