@@ -3,7 +3,8 @@ Robot vocals from typed lyrics, every syllable on the beat. VST3 project. Port f
 
 The sound engine is the app's, ported to C++: the same flows, voices and
 effects. The plugin plays it on the timeline of the DAW. It is built and tested
-for Ableton Live 12 on Windows; the macOS build follows.
+for Ableton Live 12 on Windows and macOS, and runs in other VST3 hosts and, on
+Linux, as a VST3 and an LV2.
 
 ## How it plays
 
@@ -20,8 +21,10 @@ Hold a note past its line and the next line of the block follows.
 DRAG MIDI CLIP drops a Live clip with one note per line into the arrangement
 or a clip slot. It starts with a bar of silence in which the first line's
 pickup comes in, then loops the song from the first line's bar line, with that
-pickup again in the loop's last beat, so it runs on without a gap. DRAG AUDIO
-on the OUT page drops the loop as a WAV.
+pickup again in the loop's last beat, so it runs on without a gap. In any
+other host it drops a MIDI file with the same notes, which the host has to
+loop from its second bar itself. DRAG AUDIO on the OUT page drops the loop as
+a WAV. DRAG KEY NAMES is a rack for Live and is off in other hosts.
 
 The plugin reports 150 ms of latency to the host, so the consonants before a
 beat can sound before it.
@@ -83,6 +86,24 @@ cmake --build Builds --target RobotVocal_VST3 RobotVocal_AU
 
 Until it is signed with a Developer ID, the build is signed ad hoc and the
 install script takes the quarantine flag off the downloaded plug-ins.
+
+### Linux
+
+The Linux build is a VST3 and an LV2 for x86_64. The `Linux` workflow on
+GitHub Actions builds it on Ubuntu 22.04, runs the tests and pluginval, and
+uploads a tar.gz with `install.sh` and a README (Actions > Linux > Run
+workflow). It links the C++ runtime in, so it only needs glibc 2.35 or later
+(Ubuntu 22.04, Debian 12, Fedora 36 and newer) plus ALSA, FreeType,
+Fontconfig and X11. A build made on a newer distribution, such as Arch, only
+loads on systems at least as new: fine for testing, not for the download.
+To build yourself, with GCC 12 or newer, CMake, and JUCE's libraries
+(on Ubuntu: `libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev
+libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev`):
+
+```
+cmake -B Builds -DCMAKE_BUILD_TYPE=Release
+cmake --build Builds --target RobotVocal_VST3 RobotVocal_LV2
+```
 
 `rv-render` renders lyrics to a WAV without a DAW:
 `rv-render --text "I am the voice of the machine" --voice espeak/klatt --out take.wav`.
