@@ -98,7 +98,7 @@ Fontconfig and X11. A build made on a newer distribution, such as Arch, only
 loads on systems at least as new: fine for testing, not for the download.
 To build yourself, with GCC 12 or newer, CMake, and JUCE's libraries
 (on Ubuntu: `libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev
-libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev`):
+libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev`):
 
 ```
 cmake -B Builds -DCMAKE_BUILD_TYPE=Release
