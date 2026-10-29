@@ -163,12 +163,51 @@ TEST_CASE ("the Live clip file is gzipped XML", "[plugin][clip]")
     plugin.prepareToPlay (48'000.0, 512);
     const auto score = renderedScore (plugin);
     REQUIRE (score != nullptr);
-    const auto file = liveClip::writeTemporary (*score, 36, "Test");
+    const auto file = liveClip::writeTemporary (*score, 36, "Test", liveClip::Format::live);
     REQUIRE (file.existsAsFile());
     CHECK (file.hasFileExtension ("alc"));
     juce::FileInputStream in (file);
     juce::GZIPDecompressorInputStream gzip (&in, false, juce::GZIPDecompressorInputStream::gzipFormat);
     CHECK (juce::XmlDocument::parse (gzip.readEntireStreamAsString()) != nullptr);
+}
+
+TEST_CASE ("other hosts get the Live clip's notes as a MIDI file, as long as the clip", "[plugin][clip]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    const auto score = renderedScore (plugin);
+    REQUIRE (score != nullptr);
+    const auto layout = liveClip::arrange (*score, 36);
+    const auto file = liveClip::writeTemporary (*score, 36, "Test", liveClip::Format::midi);
+    REQUIRE (file.existsAsFile());
+    CHECK (file.hasFileExtension ("mid"));
+
+    juce::FileInputStream in (file);
+    juce::MidiFile midi;
+    REQUIRE (midi.readFrom (in));
+    REQUIRE (midi.getNumTracks() == 1);
+    midi.convertTimestampTicksToSeconds();
+    const double secondsPerBeat = 60.0 / score->bpm;
+    const auto& track = *midi.getTrack (0);
+    std::vector<midiExport::ClipNote> notes;
+    double end = 0.0;
+    for (const auto* event : track)
+    {
+        if (event->message.isNoteOn())
+            notes.push_back ({ event->message.getNoteNumber(), event->message.getTimeStamp() / secondsPerBeat,
+                event->noteOffObject->message.getTimeStamp() / secondsPerBeat });
+        if (event->message.isEndOfTrackMetaEvent())
+            end = event->message.getTimeStamp() / secondsPerBeat;
+    }
+    REQUIRE (notes.size() == layout.notes.size());
+    for (std::size_t i = 0; i < notes.size(); ++i)
+    {
+        INFO ("note " << i);
+        CHECK (notes[i].key == layout.notes[i].key);
+        CHECK (std::abs (notes[i].start - layout.notes[i].start) < 1e-3);
+        CHECK (std::abs (notes[i].end - layout.notes[i].end) < 1e-3);
+    }
+    CHECK (std::abs (end - layout.loopEnd) < 1e-3);
 }
 
 TEST_CASE ("PREVIEW plays the song on its own clock, the first line first, until the host plays", "[plugin][clip]")

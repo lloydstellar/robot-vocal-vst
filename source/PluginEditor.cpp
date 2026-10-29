@@ -48,7 +48,8 @@ PanelView::PanelView (PluginProcessor& p)
 
     bpmDisplay.setText ("120.0");
     site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
-    dragMidi.setTooltip ("Drag this key into Live: a clip with one note per line. A bar of silence with the first pickup, then the song as a loop from the first line's bar line.");
+    dragMidi.setTooltip (inLive ? "Drag this key into Live: a clip with one note per line. A bar of silence with the first pickup, then the song as a loop from the first line's bar line."
+                                : "Drag this key into the arrangement: a MIDI file with one note per line. A bar of silence with the first pickup, then the song: loop it from its second bar.");
     dragMidi.addMouseListener (this, false);
     preview.setTooltip ("Plays the song as the MIDI clip would, at Live's tempo and round and round, so a flow can be heard at once. While Live stands still.");
     preview.onClick = [this] { processor.setPreview (! processor.previewing()); };
@@ -392,7 +393,8 @@ void PanelView::startMidiDrag()
         repaint();
         return;
     }
-    const auto file = liveClip::writeTemporary (*score, processor.song()[ids::baseKey], processor.song()[ids::title].toString());
+    const auto format = inLive ? liveClip::Format::live : liveClip::Format::midi;
+    const auto file = liveClip::writeTemporary (*score, processor.song()[ids::baseKey], processor.song()[ids::title].toString(), format);
     if (file == juce::File())
         return;
     processor.song().setProperty (ids::draggedClip, liveClip::signature (*score, processor.song()[ids::baseKey]), nullptr);

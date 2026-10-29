@@ -83,6 +83,8 @@ private:
     bool busy = false;
     juce::String help;
     bool dragStarted = false;
+    /** Live takes the clip as a Live clip with its loop; any other host as a MIDI file. */
+    const bool inLive = juce::PluginHostType().isAbletonLive();
     /** The lines changed since the MIDI clip was dragged: it needs dragging again. */
     bool clipOutdated = false;
 };

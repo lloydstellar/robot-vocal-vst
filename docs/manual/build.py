@@ -124,7 +124,7 @@ BODY = f"""
   <h1>User manual</h1>
   <p class="lead">Robot vocals from typed lyrics, every syllable on the beat.</p>
   <img class="cover-shot" src="img/panel.png" alt="">
-  <p class="meta">Version {esc(VERSION)} &middot; For Ableton Live 12 on Windows and macOS &middot; lloydstellar.nl</p>
+  <p class="meta">Version {esc(VERSION)} &middot; Made for Ableton Live 12 &middot; Windows, macOS and Linux &middot; lloydstellar.nl</p>
 </section>
 
 <section>
@@ -136,7 +136,7 @@ BODY = f"""
 
 <section>
 <h2>2. Installation</h2>
-<p>Robot Vocal is a VST3 plug-in on Windows, and a VST3 and an Audio Unit on macOS. Installing it means putting the plug-in in the folder where Live looks for plug-ins.</p>
+<p>Robot Vocal is a VST3 plug-in on Windows, a VST3 and an Audio Unit on macOS, and a VST3 and an LV2 on Linux. Installing it means putting the plug-in in the folder where your DAW looks for plug-ins.</p>
 
 <h3>Windows</h3>
 <ol class="steps">
@@ -160,6 +160,19 @@ BODY = f"""
 <div class="keep"><p>The script copies the plug-ins to these folders in your home folder. You can also copy them there yourself:</p>
 {table(["Plug-in", "Folder"], cls="keep", rows=[("Robot Vocal.vst3", "~/Library/Audio/Plug-Ins/VST3"), ("Robot Vocal.component", "~/Library/Audio/Plug-Ins/Components")])}</div>
 <p class="note">To open the Library folder in Finder, choose <b>Go &gt; Go to Folder</b> (Cmd+Shift+G) and type <code>~/Library/Audio/Plug-Ins</code>. If you copy the plug-ins yourself, run this in Terminal afterwards, or macOS will not load them:<br><code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Robot Vocal.vst3" ~/Library/Audio/Plug-Ins/Components/"Robot Vocal.component"</code></p>
+
+<h3>Linux</h3>
+<p>The download works on 64-bit Linux on an Intel or AMD processor, from 2022 or later: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 or newer, or a rolling distribution such as Arch. ARM computers, such as a Raspberry Pi, cannot run it.</p>
+<p>Live does not run on Linux. Robot Vocal works in DAWs that load VST3 plug-ins, such as Bitwig Studio, Reaper, Ardour, Renoise and Tracktion Waveform, or LV2 plug-ins, such as Ardour, Carla and Qtractor. Chapter 6 says what DRAG MIDI CLIP gives you there.</p>
+<ol class="steps">
+  <li>Close your DAW.</li>
+  <li>Unpack the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.lv2</code>, <code>install.sh</code> and <code>README.txt</code>.</li>
+  <li>Open a terminal in that folder and type <code>bash install.sh</code>.</li>
+  <li>Start your DAW. If Robot Vocal does not show up, let the DAW scan for new plug-ins.</li>
+</ol>
+<div class="keep"><p>The script copies the plug-ins to these folders in your home folder. You can also copy them there yourself:</p>
+{table(["Plug-in", "Folder"], cls="keep", rows=[("Robot Vocal.vst3", "~/.vst3"), ("Robot Vocal.lv2", "~/.lv2")])}</div>
+<p class="note">Robot Vocal needs ALSA, FreeType, Fontconfig and the X11 libraries. Every Linux desktop has them. On Wayland, its window opens through XWayland, which most desktops start on their own. Both plug-ins are folders: copy them whole, as the ESPEAK NG voices read their data from inside them. In a DAW that loads both formats, such as Ardour, use one of the two.</p>
 </section>
 
 <section>
@@ -201,6 +214,8 @@ BODY = f"""
 <p>Drag this key into the arrangement or into a clip slot. You get a clip with one note for every line. The clip starts with one bar of silence, in which the pickup of the first line comes in. After that, the clip loops the song from the bar line of the first line. The pickup of the first line is also in the last beat of the loop, so the loop runs on without a gap.</p>
 <p>To make the song repeat in the arrangement, drag the right edge of the clip further to the right.</p>
 <p>When you change the lyrics, the flow or the bars of a line, the lines may move. Then a lamp lights under the key with <b>LINES CHANGED: DRAG THE CLIP AGAIN</b>. Drag the clip again and delete the old one.</p>
+<h3>In other DAWs</h3>
+<p>Outside Live, such as in Bitwig Studio, Reaper or any DAW on Linux, DRAG MIDI CLIP gives you a MIDI file with the same notes. Drag it onto the Robot Vocal track. It starts with the bar of silence and the first pickup, then plays the song once. A MIDI file cannot say where a loop starts, so to repeat the song, loop the clip from its second bar. The lamp under the key works the same.</p>
 <h3>PREVIEW</h3>
 <p>Press <b>PREVIEW</b> to hear the song without dragging a clip. Robot Vocal plays the lines as the clip would, at Live's tempo, round and round, on an example beat that suits the flow. Change the flow or the voice and you hear the result as soon as it is ready.</p>
 <p>PREVIEW only works while Live stands still. It stops when you press play in Live. The example beat is never part of an export.</p>
@@ -269,7 +284,7 @@ BODY = f"""
 {shot("page-out", "The OUT page.")}
 <ul>
   <li><b>FIRST KEY</b> is the key that plays the first line. The keys above it play the lines after it.</li>
-  <li><b>DRAG KEY NAMES</b> makes a MIDI Effect Rack for Live. Drag it onto the MIDI track, to the left of Robot Vocal. Live's piano roll then shows the words of each line on its key. Drag it again after you change the lyrics.</li>
+  <li><b>DRAG KEY NAMES</b> makes a MIDI Effect Rack for Live. Drag it onto the MIDI track, to the left of Robot Vocal. Live's piano roll then shows the words of each line on its key. Drag it again after you change the lyrics. Other DAWs cannot open the rack, so there the key is grey.</li>
   <li><b>DRAG AUDIO</b> gives you the song as a WAV file at the tempo of your set. It is the loop of the MIDI clip, starting on the bar line of the first line. Drag it onto an audio track.</li>
   <li><b>SIZE</b> sets the size of the window.</li>
 </ul>
@@ -285,7 +300,8 @@ BODY = f"""
 <h2>13. When something does not work</h2>
 {table(["Problem", "What to do"], cls="keep", rows=[
     ("Robot Vocal does not show up in Live", "Check that the plug-in is in the right folder (chapter 2). In Live's Settings, Plug-Ins, turn on the system folders and click Rescan. On a Mac, run the install script."),
-    ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole. Copy the whole Robot Vocal.vst3 folder again."),
+    ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole. Copy the whole Robot Vocal.vst3 or Robot Vocal.lv2 folder again."),
+    ("Robot Vocal does not load on Linux", "It needs a Linux from 2022 or later (glibc 2.35). Type ldd --version in a terminal: the first line ends with the version."),
     ("The lines do not fall on their bars", "The clip in Live is older than the lyrics. Drag the clip again when the lamp under DRAG MIDI CLIP is lit."),
     ("PREVIEW makes no sound", "Stop Live first. PREVIEW only plays while Live stands still."),
     ("A word sounds wrong", "Type it in brackets with its syllables and stress, such as [ro-BOT]."),
