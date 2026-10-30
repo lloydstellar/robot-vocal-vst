@@ -296,6 +296,9 @@ void PanelView::timerCallback()
     const bool onBar = following && now.onBar;
     if (line != shownLine || bar != shownBar || score != shownScore || onBar != shownOnBar)
     {
+        /* the KEYS list shows the bars and pickups of the newest score: a render lands after the change that asked for it */
+        if (score != shownScore)
+            words.refresh();
         shownLine = line;
         shownBar = bar;
         shownScore = score;

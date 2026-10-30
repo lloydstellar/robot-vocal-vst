@@ -27,6 +27,7 @@ public:
     };
 
     void setRows (std::vector<Row> rows);
+    const std::vector<Row>& shownRows() const { return rows; }
     void setSelected (int line);
     void setPlaying (int line);
 

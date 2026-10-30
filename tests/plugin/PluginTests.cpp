@@ -271,3 +271,26 @@ TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plug
     writeSnapshot (*editor, "panel-clip-outdated");
     plugin.editorBeingDeleted (editor.get());
 }
+
+TEST_CASE ("the KEYS list shows the pickup of the score rendered after a change of flow", "[plugin][editor]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    runMessageLoop (200);
+    auto* keys = findChild<KeyList> (*editor);
+    REQUIRE (keys != nullptr);
+    REQUIRE (keys->shownRows().size() == 4);
+    CHECK (keys->shownRows()[0].info == "PICKUP 2  1 BAR");
+
+    /* ELECTRO 3+3+2 starts the first line on the bar line, once it is rendered */
+    plugin.song().setProperty (songState::ids::flow, "electro332", nullptr);
+    for (int waited = 0; waited < 10'000 && plugin.score()->lines[0].withPickup->pickupSlots != 0; waited += 50)
+        runMessageLoop (50);
+    REQUIRE (plugin.score()->lines[0].withPickup->pickupSlots == 0);
+    runMessageLoop (100);
+    CHECK (keys->shownRows()[0].info == "1 BAR");
+    plugin.editorBeingDeleted (editor.get());
+}
