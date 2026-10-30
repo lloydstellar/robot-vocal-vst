@@ -92,6 +92,17 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
 
 pamplejuce_add_tests()
 
+# The demo video: the panel filmed from the plugin itself, with its own sound; Media Foundation encodes it
+if (WIN32)
+    file(GLOB DemoVideoFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/demo-video/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/tools/demo-video/*.h")
+    add_executable(DemoVideo ${DemoVideoFiles})
+    target_compile_features(DemoVideo PRIVATE cxx_std_20)
+    target_include_directories(DemoVideo PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/source")
+    target_compile_definitions(DemoVideo PRIVATE $<TARGET_PROPERTY:${PROJECT_NAME},COMPILE_DEFINITIONS> RV_ESPEAK_DATA="${RV_ESPEAK_DATA}"
+        JUCE_MODAL_LOOPS_PERMITTED=1) # the film runs the message loop itself
+    target_link_libraries(DemoVideo PRIVATE SharedCode mfplat mfreadwrite mfuuid propsys)
+endif ()
+
 # Tests read the assets and the eSpeak NG data from the source tree
 target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}")
 target_include_directories(Tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
