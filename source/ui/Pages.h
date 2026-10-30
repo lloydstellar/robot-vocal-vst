@@ -28,6 +28,7 @@ public:
     };
 
     void setRows (std::vector<Row> rows);
+    const std::vector<Row>& shownRows() const { return rows; }
     void setSelected (int line);
     /** The lamp of [line] is lit; that of [waiting], a line that waits for its bar line, blinks: lit when [waitingLit]. */
     void setPlaying (int line, int waiting, bool waitingLit);
