@@ -111,6 +111,19 @@ pamplejuce_add_tests()
 lloydstellar_add_update_check(Tests)
 target_compile_definitions(Tests PRIVATE JUCE_USE_CURL=0)
 
+# The demo video: the panel filmed from the plugin itself, with its own sound; Media Foundation encodes it.
+# The film has no host either, so its panel never checks for updates
+if (WIN32)
+    file(GLOB DemoVideoFiles CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/demo-video/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/tools/demo-video/*.h")
+    add_executable(DemoVideo ${DemoVideoFiles})
+    target_compile_features(DemoVideo PRIVATE cxx_std_20)
+    target_include_directories(DemoVideo PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/source")
+    target_compile_definitions(DemoVideo PRIVATE $<TARGET_PROPERTY:${PROJECT_NAME},COMPILE_DEFINITIONS> RV_ESPEAK_DATA="${RV_ESPEAK_DATA}"
+        JUCE_MODAL_LOOPS_PERMITTED=1) # the film runs the message loop itself
+    target_link_libraries(DemoVideo PRIVATE SharedCode mfplat mfreadwrite mfuuid propsys)
+    lloydstellar_add_update_check(DemoVideo)
+endif ()
+
 # Tests read the assets and the eSpeak NG data from the source tree
 target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}"
     RV_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
