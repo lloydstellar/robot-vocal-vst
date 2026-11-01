@@ -204,7 +204,7 @@ BODY = f"""
 <h2>5. The panel</h2>
 {shot("panel", "The panel, with the WORDS page open.", CALLOUTS)}
 {callout_list()}
-<p>To make the window bigger or smaller, drag its bottom right corner, or choose a size on the OUT page. A new Robot Vocal opens at the size you chose last, and smaller if that does not fit the screen. Your Live set keeps the size of each Robot Vocal in it.</p>
+<p>To make the window bigger or smaller, drag its bottom right corner, or choose a size on the OUT page. Your Live set keeps the size of each Robot Vocal in it, and a new Robot Vocal opens at the size you chose last. A window that does not fit your screen opens smaller.</p>
 </section>
 
 <section>
