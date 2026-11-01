@@ -515,14 +515,15 @@ int PluginEditor::openingWidth() const
 {
     using namespace windowSize;
     const int stored = processor.song()[ids::editorWidth];
-    const int wanted = stored > 0 ? juce::jlimit (widths.front(), widths.back(), stored) : remembered.get();
-    /* the window opens where the mouse is, which has just asked for it */
+    if (stored > 0)
+        return juce::jlimit (widths.front(), widths.back(), stored);
+    /* a new instance opens where the mouse is, which has just asked for it */
     const auto& desktop = juce::Desktop::getInstance();
     const auto& displays = desktop.getDisplays();
     const auto* display = displays.getDisplayForPoint (desktop.getMainMouseSource().getScreenPosition());
     if (display == nullptr)
         display = displays.getPrimaryDisplay();
-    return display != nullptr ? fitting (wanted, display->userBounds.toNearestIntEdges()) : wanted;
+    return display != nullptr ? fitting (remembered.get(), display->userBounds.toNearestIntEdges()) : remembered.get();
 }
 
 void PluginEditor::paint (juce::Graphics& g) { g.fillAll (colour::panel); }

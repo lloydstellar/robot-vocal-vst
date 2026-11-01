@@ -194,10 +194,9 @@ TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][edit
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
+    plugin.song().setProperty (songState::ids::editorWidth, 1200, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
-    /* set once the window is open, so the screen of the test does not make it smaller */
-    plugin.song().setProperty (songState::ids::editorWidth, 1200, nullptr);
     CHECK (editor->getWidth() == 1200);
     CHECK (editor->getHeight() == 792);
     runMessageLoop (200);
@@ -243,7 +242,7 @@ namespace
     }
 }
 
-TEST_CASE ("a window opens at its saved size, a new one at a size of the list, and neither larger than the screen", "[plugin][editor]")
+TEST_CASE ("a new window opens at a size of the list that fits the screen, a saved one at its own size", "[plugin][editor]")
 {
     using namespace windowSize;
     /* a 1920 x 1080 laptop with Windows at 150 %, and a screen of that size at 100 % */
@@ -266,11 +265,10 @@ TEST_CASE ("a window opens at its saved size, a new one at a size of the list, a
         CHECK (editor->getHeight() == heightFor (width));
         plugin.editorBeingDeleted (editor.get());
     }
-    /* the smallest size fits any screen it can */
-    plugin.song().setProperty (songState::ids::editorWidth, widths.front(), nullptr);
+    plugin.song().setProperty (songState::ids::editorWidth, 1100, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
-    CHECK (editor->getWidth() == widths.front());
+    CHECK (editor->getWidth() == 1100);
 
     /* a set loaded while the window is open brings its size */
     juce::MemoryBlock saved;

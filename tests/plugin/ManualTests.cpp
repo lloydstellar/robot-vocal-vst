@@ -96,10 +96,9 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     for (int waited = 0; waited < 10'000 && (plugin.score() == nullptr || plugin.rendering()); waited += 50)
         runMessageLoop (50);
     REQUIRE (plugin.score() != nullptr);
+    plugin.song().setProperty (songState::ids::editorWidth, 1500, nullptr);
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
-    /* set once the window is open, so the screen does not make it smaller */
-    plugin.song().setProperty (songState::ids::editorWidth, 1500, nullptr);
     runMessageLoop (400);
     const auto snap = [&] { return editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f); };
 

@@ -101,7 +101,7 @@ public:
 
 private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
-    /** The width the window opens at: the song's, or for a new instance the one last chosen, and no larger than fits the screen. */
+    /** The width the window opens at: the song's, or for a new instance the one last chosen, as large as fits the screen. */
     int openingWidth() const;
 
     PluginProcessor& processor;
