@@ -13,6 +13,9 @@ namespace ids = songState::ids;
 
 namespace
 {
+    /** On the VOICE page when eSpeak NG cannot read its data inside the plug-in. */
+    constexpr const char* espeakMissing = "ESPEAK NG cannot find its data, so these voices are silent. Copy the whole plug-in folder again, see chapter 2 of the manual.";
+
     std::vector<std::pair<juce::String, juce::String>> presetChoices (const std::vector<rv::RobotPreset>& presets)
     {
         std::vector<std::pair<juce::String, juce::String>> out;
@@ -539,8 +542,11 @@ VoicePage::VoicePage (PluginProcessor& p)
         const juce::String bank (v.engine);
         auto* key = voiceKeys.add (new KeyButton (v.name, KeyButton::Style::dark, KeyButton::Lamp::onCap));
         const juce::String id (v.id);
+        const bool silent = id.startsWith ("espeak/") && ! processor.espeakReady();
+        if (silent)
+            silentBank = bank;
         key->setTextHeight (12.5f);
-        key->setTooltip (juce::String (v.description));
+        key->setTooltip (silent ? espeakMissing : juce::String (v.description));
         key->onClick = [this, id] { processor.song().setProperty (ids::voice, id, nullptr); };
         addChildComponent (key);
         voiceBanks.add (bank);
@@ -650,8 +656,9 @@ void VoicePage::paint (juce::Graphics& g)
     drawGroupRule (g, area.removeFromTop (14).toFloat(), "VOICE", juce::String (static_cast<int> (rv::VoiceRegistry::standard()->all().size())) + " VOICES");
     area.removeFromTop (8 + 32 + 12 + 78 + 4);
     g.setFont (body (14.0f, Weight::medium));
-    g.setColour (colour::legendDim);
-    g.drawText (description, area.removeFromTop (22), juce::Justification::centredLeft, true);
+    const bool silent = shownBank == silentBank;
+    g.setColour (silent ? colour::legend : colour::legendDim);
+    g.drawText (silent ? espeakMissing : description, area.removeFromTop (22), juce::Justification::centredLeft, true);
 }
 
 /* ---------- EFFECT ---------- */

@@ -364,6 +364,45 @@ TEST_CASE ("eSpeak NG renders a word the same whatever it spoke before", "[voice
     }
 }
 
+TEST_CASE ("every eSpeak NG voice sounds different from the others", "[voices]")
+{
+    /* a variant eSpeak cannot read falls back to its plain voice without a word */
+    native::setEspeakDataPath (RV_ESPEAK_DATA);
+    REQUIRE (native::espeakRate() > 0);
+    const EspeakEngine engine;
+    std::set<std::vector<float>> takes;
+    for (const auto& voice : engine.voices())
+    {
+        INFO (voice.id);
+        const auto take = native::espeakRender ("en-us+" + voice.id.substr (voice.id.find ('/') + 1), "[[h@l'oU m@S'i:n]]", 190, 50, 0);
+        REQUIRE (take.has_value());
+        CHECK (takes.insert (take->samples).second);
+    }
+}
+
+TEST_CASE ("eSpeak NG reads its data where it finds its voice variants, also in a folder with an accent", "[voices]")
+{
+    namespace fs = std::filesystem;
+    const auto utf8 = [] (const fs::path& path) {
+        const auto text = path.u8string();
+        return std::string (text.begin(), text.end());
+    };
+    CHECK (native::espeakDataReadable (RV_ESPEAK_DATA));
+    const auto folder = fs::temp_directory_path() / "rv-espeak-data";
+    fs::remove_all (folder);
+    CHECK_FALSE (native::espeakDataReadable (utf8 (folder / "espeak-ng-data")));
+
+    /* on Windows eSpeak gets this folder by its short name */
+    const auto accented = folder / u8"Donn\u00e9es" / "espeak-ng-data";
+    fs::create_directories (accented);
+    fs::copy (RV_ESPEAK_DATA, accented, fs::copy_options::recursive);
+    CHECK (native::espeakDataReadable (utf8 (accented)));
+
+    fs::remove_all (accented / "voices" / "!v");
+    CHECK_FALSE (native::espeakDataReadable (utf8 (accented)));
+    fs::remove_all (folder);
+}
+
 TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and keeps its rests", "[voices][slow]")
 {
     native::setEspeakDataPath (RV_ESPEAK_DATA);

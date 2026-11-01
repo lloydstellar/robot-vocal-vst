@@ -66,7 +66,9 @@ PluginProcessor::PluginProcessor()
       state (songState::createDefault()),
       worker (lyricsParser, scores)
 {
-    rv::native::setEspeakDataPath (espeakDataPath().toStdString());
+    const auto espeakData = espeakDataPath().toStdString();
+    rv::native::setEspeakDataPath (espeakData);
+    espeakFound = rv::native::espeakDataReadable (espeakData);
     level = parameters.getRawParameterValue ("level");
     notes.reserve (1024);
     previewNotes.reserve (256);

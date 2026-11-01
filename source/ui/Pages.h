@@ -143,6 +143,8 @@ private:
     juce::OwnedArray<KeyButton> voiceKeys;
     juce::StringArray voiceBanks;
     juce::String shownBank, shownVoice;
+    /* the bank of the ESPEAK NG voices when eSpeak NG cannot read its data, so they would be silent */
+    juce::String silentBank;
     Selector note, feel, gate;
     juce::String description;
 };

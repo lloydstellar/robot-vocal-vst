@@ -75,6 +75,9 @@ public:
 
     const rv::Lyrics& lyrics() const { return *lyricsParser; }
 
+    /** Whether eSpeak NG can read its data inside the plug-in: without it the ESPEAK NG voices are silent. */
+    bool espeakReady() const { return espeakFound; }
+
     static constexpr double latencySeconds = 0.150;
 
 private:
@@ -87,6 +90,7 @@ private:
     std::vector<rv::NoteMemory::Entry> memorySnapshot() const;
 
     std::shared_ptr<const rv::Lyrics> lyricsParser;
+    bool espeakFound = false;
     juce::ValueTree state;
     ScoreStore scores;
     RenderWorker worker;
