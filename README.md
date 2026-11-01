@@ -66,6 +66,9 @@ cmake --build Builds --config Release --target RobotVocal_VST3
 
 The plugin lands in `Builds/RobotVocal_artefacts/Release/VST3`.
 `tools/install.ps1` copies it to the system VST3 folder (with Live closed).
+`tools/package-windows.ps1` packs it into `dist/RobotVocal-<version>-Windows.zip`
+for the download page, with a README and the manual, and checks that the zip
+holds the whole bundle with the eSpeak NG data.
 
 Tests: build the `Tests` target and run `Builds/Release/Tests.exe`. The plugin
 also passes [pluginval](https://github.com/Tracktion/pluginval) at strictness
