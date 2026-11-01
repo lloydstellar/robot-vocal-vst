@@ -656,7 +656,7 @@ void VoicePage::paint (juce::Graphics& g)
     drawGroupRule (g, area.removeFromTop (14).toFloat(), "VOICE", juce::String (static_cast<int> (rv::VoiceRegistry::standard()->all().size())) + " VOICES");
     area.removeFromTop (8 + 32 + 12 + 78 + 4);
     g.setFont (body (14.0f, Weight::medium));
-    const bool silent = shownBank == silentBank;
+    const bool silent = silentBank.isNotEmpty() && shownBank == silentBank;
     g.setColour (silent ? colour::legend : colour::legendDim);
     g.drawText (silent ? espeakMissing : description, area.removeFromTop (22), juce::Justification::centredLeft, true);
 }
