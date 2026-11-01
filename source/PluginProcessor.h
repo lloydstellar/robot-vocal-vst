@@ -114,6 +114,8 @@ private:
     std::atomic<double> preparedRate { 0.0 };
     std::atomic<int> baseKeyCache { 36 };
     bool renderWanted = true;
+    /* a loaded state changes the song without the user changing it */
+    bool loadingState = false;
     double changedAt = 0.0;
     double lastSeenBpm = 0.0;
     std::mutex requestMutex;

@@ -322,11 +322,15 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
         memoryToRestore = true;
     }
     loaded.getChildWithName (songState::ids::memory).removeAllChildren (nullptr);
+    const juce::ScopedValueSetter<bool> loading (loadingState, true);
     state.copyPropertiesAndChildrenFrom (loaded, nullptr);
 }
 
 void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
 {
+    /* the host's project holds the song, the window's size with it: tell the host it changed, so it asks to save it */
+    if (! loadingState)
+        updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
     if (tree == state && property == songState::ids::lyrics)
         songState::matchLines (state);
     if (property == songState::ids::baseKey)

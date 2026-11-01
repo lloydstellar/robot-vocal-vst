@@ -32,7 +32,7 @@ namespace songState
         inline const juce::Identifier draggedClip { "draggedClip" };
         /** Whether the step row follows what plays, or stays on the line being edited. */
         inline const juce::Identifier follow { "follow" };
-        /** The width of the plugin window, in pixels at 100 %. */
+        /** The width of the plugin window, in pixels at 100 %; 0 until it first opens, at the size last chosen on the computer. */
         inline const juce::Identifier editorWidth { "editorWidth" };
         /** The edits of every line, one child per line of the lyrics, matched by its text. */
         inline const juce::Identifier lines { "Lines" };

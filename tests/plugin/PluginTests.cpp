@@ -70,6 +70,32 @@ TEST_CASE ("the state comes back with its lyrics, settings and parameters", "[pl
     CHECK (restored.parameters.getParameter ("level")->getValue() == level);
 }
 
+namespace
+{
+    /** Counts the host's notes that the plugin's state changed outside its parameters. */
+    struct StateChanges : juce::AudioProcessorListener
+    {
+        void audioProcessorParameterChanged (juce::AudioProcessor*, int, float) override {}
+        void audioProcessorChanged (juce::AudioProcessor*, const ChangeDetails& details) override { count += details.nonParameterStateChanged ? 1 : 0; }
+        int count = 0;
+    };
+}
+
+TEST_CASE ("the host hears that the song changed, so it asks to save it, but not that a state was loaded", "[plugin]")
+{
+    PluginProcessor plugin;
+    juce::MemoryBlock saved;
+    plugin.getStateInformation (saved);
+    StateChanges changes;
+    plugin.addListener (&changes);
+    plugin.song().setProperty (songState::ids::lyrics, "one line", nullptr);
+    CHECK (changes.count > 0);
+    changes.count = 0;
+    plugin.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    CHECK (changes.count == 0);
+    plugin.removeListener (&changes);
+}
+
 TEST_CASE ("a note on C1 plays the first line through processBlock", "[plugin]")
 {
     PluginProcessor plugin;
@@ -214,6 +240,47 @@ namespace
         }
         return nullptr;
     }
+}
+
+TEST_CASE ("a new window opens at a size of the list that fits the screen, a saved one at its own size", "[plugin][editor]")
+{
+    using namespace windowSize;
+    /* a 1920 x 1080 laptop with Windows at 150 %, and a screen of that size at 100 % */
+    const juce::Rectangle<int> laptop (0, 0, 1280, 672), screen (0, 0, 1920, 1040);
+    CHECK (fitting (1000, screen) == 1000);
+    CHECK (fitting (1137, screen) == 1137);
+    CHECK (fitting (1000, laptop) == 900);
+    CHECK (fitting (2000, laptop) == 900);
+    CHECK (fitting (1000, { 0, 0, 640, 480 }) == 750);
+
+    PluginProcessor plugin;
+    {
+        /* the size last chosen on this computer, so any of the list */
+        std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+        REQUIRE (editor != nullptr);
+        const int width = plugin.song()[songState::ids::editorWidth];
+        CHECK (width == editor->getWidth());
+        CHECK (width >= widths.front());
+        CHECK (width <= widths.back());
+        CHECK (editor->getHeight() == heightFor (width));
+        plugin.editorBeingDeleted (editor.get());
+    }
+    plugin.song().setProperty (songState::ids::editorWidth, 1100, nullptr);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    CHECK (editor->getWidth() == 1100);
+
+    /* a set loaded while the window is open brings its size */
+    juce::MemoryBlock saved;
+    {
+        PluginProcessor other;
+        other.song().setProperty (songState::ids::editorWidth, 1250, nullptr);
+        other.getStateInformation (saved);
+    }
+    plugin.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    CHECK (editor->getWidth() == 1250);
+    CHECK (editor->getHeight() == heightFor (1250));
+    plugin.editorBeingDeleted (editor.get());
 }
 
 TEST_CASE ("a click on a step chooses its syllable, and LATER moves it a step", "[plugin][editor][steps]")

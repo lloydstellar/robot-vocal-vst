@@ -737,17 +737,20 @@ OutPage::OutPage (PluginProcessor& p)
               out.emplace_back (juce::String (n), songState::keyName (n));
           return out;
       }()),
-      windowSize ("SIZE", [] {
+      size ("SIZE", [] {
           std::vector<std::pair<juce::String, juce::String>> out;
-          for (int percent : { 75, 90, 100, 110, 125, 150, 175, 200 })
-              out.emplace_back (juce::String (percent * 10), juce::String (percent) + " %");
+          for (int width : windowSize::widths)
+              out.emplace_back (juce::String (width), juce::String (width * 100 / windowSize::baseWidth) + " %");
           return out;
       }())
 {
     firstKey.setHelp ("The key that plays the first line. The keys above it play the lines after it.");
     firstKey.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::baseKey, id.getIntValue(), nullptr); };
-    windowSize.setHelp ("The size of this window.");
-    windowSize.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::editorWidth, id.getIntValue(), nullptr); };
+    size.setHelp ("The size of this window. New windows of Robot Vocal open at the size chosen last.");
+    size.onChange = [this] (const juce::String& id) {
+        rememberedSize.set (id.getIntValue());
+        processor.song().setProperty (ids::editorWidth, id.getIntValue(), nullptr);
+    };
     dragNames.setTooltip ("Drag this key onto the MIDI track, before Robot Vocal: a MIDI Effect Rack that shows the words of every line on its key in "
                           "Live's piano roll. Drag it again after changing the lyrics.");
     /* the rack is a device of Live: other hosts cannot open it */
@@ -763,7 +766,7 @@ OutPage::OutPage (PluginProcessor& p)
         addAndMakeVisible (key);
     }
     addAndMakeVisible (firstKey);
-    addAndMakeVisible (windowSize);
+    addAndMakeVisible (size);
     refresh();
 }
 
@@ -809,11 +812,11 @@ void OutPage::refresh()
     firstKey.setSelected (juce::String (static_cast<int> (processor.song()[ids::baseKey])));
     /* a window sized by its corner shows the nearest size of the list */
     const int width = processor.song()[ids::editorWidth];
-    int nearest = 1000;
-    for (int percent : { 75, 90, 100, 110, 125, 150, 175, 200 })
-        if (std::abs (percent * 10 - width) < std::abs (nearest - width))
-            nearest = percent * 10;
-    windowSize.setSelected (juce::String (nearest));
+    int nearest = windowSize::baseWidth;
+    for (int w : windowSize::widths)
+        if (std::abs (w - width) < std::abs (nearest - width))
+            nearest = w;
+    size.setSelected (juce::String (nearest));
     repaint();
 }
 
@@ -829,7 +832,7 @@ void OutPage::resized()
     row.removeFromLeft (groupGap);
     dragAudio.setBounds (row.removeFromLeft (audioWidth).removeFromTop (40));
     row.removeFromLeft (groupGap);
-    windowSize.setBounds (row);
+    size.setBounds (row);
 }
 
 void OutPage::paint (juce::Graphics& g)

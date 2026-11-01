@@ -497,17 +497,34 @@ void PanelView::resized()
 
 PluginEditor::PluginEditor (PluginProcessor& p) : AudioProcessorEditor (&p), processor (p), panel (p)
 {
-    /* read the stored width first: setting the limits resizes the editor, and resized() stores its width */
-    const int width = juce::jlimit (PanelView::baseWidth * 3 / 4, PanelView::baseWidth * 2, static_cast<int> (processor.song()[ids::editorWidth]));
+    using namespace windowSize;
     addAndMakeVisible (panel);
     setResizable (true, true);
-    setResizeLimits (PanelView::baseWidth * 3 / 4, PanelView::baseHeight * 3 / 4, PanelView::baseWidth * 2, PanelView::baseHeight * 2);
-    getConstrainer()->setFixedAspectRatio (static_cast<double> (PanelView::baseWidth) / PanelView::baseHeight);
-    setSize (width, width * PanelView::baseHeight / PanelView::baseWidth);
+    setResizeLimits (widths.front(), heightFor (widths.front()), widths.back(), heightFor (widths.back()));
+    getConstrainer()->setFixedAspectRatio (static_cast<double> (baseWidth) / baseHeight);
+    const int width = openingWidth();
+    setSize (width, heightFor (width));
+    opened = true;
+    processor.song().setProperty (ids::editorWidth, width, nullptr);
     processor.song().addListener (this);
 }
 
 PluginEditor::~PluginEditor() { processor.song().removeListener (this); }
+
+int PluginEditor::openingWidth() const
+{
+    using namespace windowSize;
+    const int stored = processor.song()[ids::editorWidth];
+    if (stored > 0)
+        return juce::jlimit (widths.front(), widths.back(), stored);
+    /* a new instance opens where the mouse is, which has just asked for it */
+    const auto& desktop = juce::Desktop::getInstance();
+    const auto& displays = desktop.getDisplays();
+    const auto* display = displays.getDisplayForPoint (desktop.getMainMouseSource().getScreenPosition());
+    if (display == nullptr)
+        display = displays.getPrimaryDisplay();
+    return display != nullptr ? fitting (remembered.get(), display->userBounds.toNearestIntEdges()) : remembered.get();
+}
 
 void PluginEditor::paint (juce::Graphics& g) { g.fillAll (colour::panel); }
 
@@ -516,7 +533,11 @@ void PluginEditor::resized()
     const float scale = static_cast<float> (getWidth()) / PanelView::baseWidth;
     panel.setTransform (juce::AffineTransform::scale (scale));
     panel.setBounds (0, 0, PanelView::baseWidth, PanelView::baseHeight);
+    /* a size the song does not have yet comes from the corner or the host's window: new instances open at it too */
+    if (! opened || getWidth() == static_cast<int> (processor.song()[ids::editorWidth]))
+        return;
     processor.song().setProperty (ids::editorWidth, getWidth(), nullptr);
+    remembered.set (getWidth());
 }
 
 void PluginEditor::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
@@ -525,5 +546,5 @@ void PluginEditor::valueTreePropertyChanged (juce::ValueTree&, const juce::Ident
         return;
     const int width = processor.song()[ids::editorWidth];
     if (width != getWidth() && width > 0)
-        setSize (width, width * PanelView::baseHeight / PanelView::baseWidth);
+        setSize (width, windowSize::heightFor (width));
 }

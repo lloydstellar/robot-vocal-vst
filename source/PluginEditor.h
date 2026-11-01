@@ -4,6 +4,7 @@
 #include "ui/Controls.h"
 #include "ui/PanelLookAndFeel.h"
 #include "ui/Pages.h"
+#include "ui/WindowSize.h"
 
 /**
  * The front panel, landscape: what sounds at the top (the line on a
@@ -18,8 +19,8 @@ public:
     explicit PanelView (PluginProcessor&);
     ~PanelView() override;
 
-    static constexpr int baseWidth = 1000;
-    static constexpr int baseHeight = 660;
+    static constexpr int baseWidth = windowSize::baseWidth;
+    static constexpr int baseHeight = windowSize::baseHeight;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -100,9 +101,14 @@ public:
 
 private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
+    /** The width the window opens at: the song's, or for a new instance the one last chosen, as large as fits the screen. */
+    int openingWidth() const;
 
     PluginProcessor& processor;
     PanelView panel;
+    windowSize::Remembered remembered;
+    /** From the end of the constructor on, a new size is the song's. */
+    bool opened = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginEditor)
 };

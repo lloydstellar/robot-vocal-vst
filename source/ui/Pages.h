@@ -2,6 +2,7 @@
 
 #include "../PluginProcessor.h"
 #include "Controls.h"
+#include "WindowSize.h"
 
 /** A page under the page keys; it shows the song state and the latest score. */
 class Page : public juce::Component
@@ -183,7 +184,9 @@ private:
     void startDrag (juce::Component& key);
 
     Selector firstKey;
-    Selector windowSize;
+    Selector size;
+    /* the size chosen on the list is the one new instances open at */
+    windowSize::Remembered rememberedSize;
     KeyButton dragNames { "DRAG KEY NAMES" };
     KeyButton dragAudio { "DRAG AUDIO" };
     bool dragStarted = false;

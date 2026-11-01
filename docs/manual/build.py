@@ -204,7 +204,7 @@ BODY = f"""
 <h2>5. The panel</h2>
 {shot("panel", "The panel, with the WORDS page open.", CALLOUTS)}
 {callout_list()}
-<p>To make the window bigger or smaller, drag its bottom right corner, or choose a size on the OUT page.</p>
+<p>To make the window bigger or smaller, drag its bottom right corner, or choose a size on the OUT page. A new Robot Vocal opens at the size you chose last, and smaller if that does not fit the screen. Your Live set keeps the size of each Robot Vocal in it.</p>
 </section>
 
 <section>
@@ -286,7 +286,7 @@ BODY = f"""
   <li><b>FIRST KEY</b> is the key that plays the first line. The keys above it play the lines after it.</li>
   <li><b>DRAG KEY NAMES</b> makes a MIDI Effect Rack for Live. Drag it onto the MIDI track, to the left of Robot Vocal. Live's piano roll then shows the words of each line on its key. Drag it again after you change the lyrics. Other DAWs cannot open the rack, so there the key is grey.</li>
   <li><b>DRAG AUDIO</b> gives you the song as a WAV file at the tempo of your set. It is the loop of the MIDI clip, starting on the bar line of the first line. Drag it onto an audio track.</li>
-  <li><b>SIZE</b> sets the size of the window.</li>
+  <li><b>SIZE</b> sets the size of the window. New windows open at the size you chose last.</li>
 </ul>
 </section>
 
@@ -300,7 +300,7 @@ BODY = f"""
 <h2>13. When something does not work</h2>
 {table(["Problem", "What to do"], cls="keep", rows=[
     ("Robot Vocal does not show up in Live", "Check that the plug-in is in the right folder (chapter 2). In Live's Settings, Plug-Ins, turn on the system folders and click Rescan. On a Mac, run the install script."),
-    ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole. Copy the whole Robot Vocal.vst3 or Robot Vocal.lv2 folder again."),
+    ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole, and the VOICE page says so. Copy the whole Robot Vocal.vst3 or Robot Vocal.lv2 folder again. On Windows, if Robot Vocal.vst3 in the VST3 folder is a single file, delete it first."),
     ("Robot Vocal does not load on Linux", "It needs a Linux from 2022 or later (glibc 2.35). Type ldd --version in a terminal: the first line ends with the version."),
     ("The lines do not fall on their bars", "The clip in Live is older than the lyrics. Drag the clip again when the lamp under DRAG MIDI CLIP is lit."),
     ("PREVIEW makes no sound", "Stop Live first. PREVIEW only plays while Live stands still."),
