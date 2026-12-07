@@ -361,6 +361,14 @@ TEST_CASE ("eSpeak NG renders a word the same whatever it spoke before", "[voice
         REQUIRE (first.has_value());
         REQUIRE (again.has_value());
         CHECK (first->samples == again->samples);
+        /* a word that ends in a voiced fricative left a trace in the next one */
+        native::espeakRender (voice, "[[D@]]", 190, 50, 0);
+        const auto afterThe = native::espeakRender (voice, "[[m@S'i:n]]", 190, 50, 0);
+        native::espeakRender (voice, "[[@v]]", 190, 50, 0);
+        const auto afterOf = native::espeakRender (voice, "[[m@S'i:n]]", 190, 50, 0);
+        REQUIRE (afterThe.has_value());
+        REQUIRE (afterOf.has_value());
+        CHECK (afterThe->samples == afterOf->samples);
     }
 }
 
