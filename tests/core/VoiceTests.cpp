@@ -7,6 +7,7 @@
 #include "voice/chip/Chip.h"
 #include "voice/formant/FormantEngine.h"
 #include "voice/native/NativeVoices.h"
+#include "score/Scale.h"
 #include "voice/retro/Retro.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -28,7 +29,7 @@ namespace
     constexpr int rate = analysis::rate;
 
     /** Sounds of 300 ms with 100 ms between them, each its own syllable. */
-    std::pair<Rendered, TimedPhones> sustained (const VoiceEngine& engine, const std::string& voice, std::vector<Ph> phs, double hz, std::set<int> lineStarts = { 0 })
+    std::pair<Rendered, TimedPhones> sustained (const VoiceEngine& engine, const std::string& voice, std::vector<Ph> phs, double hz, std::set<int> lineStarts = { 0 }, int key = 0)
     {
         std::int64_t t = 0;
         TimedPhones phones;
@@ -44,6 +45,7 @@ namespace
             p.word = i;
             p.lineStart = lineStarts.contains (i);
             p.vowel = isVowel (p.ph);
+            p.key = key;
             phones.push_back (p);
             t += rate * 4 / 10;
         }
@@ -179,6 +181,23 @@ TEST_CASE ("a singing voice puts its tune over the notes, from the start of ever
         const double hz = 110.0 * std::pow (2.0, semitones[i] / 12.0);
         CHECK_THAT (analysis::pitch (out.samples, middle (out, phones[i])), WithinAbs (hz, hz * 0.004));
     }
+}
+
+TEST_CASE ("in a key a singing voice moves its tune into the key, and keeps the song's own note", "[voices][key]")
+{
+    const RetroEngine engine;
+    /* ARPEGGIO sings 0, 4, 7, 12 over A: in A minor the major third C# goes down to C, the lower of C and D */
+    const auto [out, phones] = sustained (engine, "retro/arpeggio", { Ph::AA, Ph::AA, Ph::AA, Ph::AA }, 110.0, { 0 }, scale::minor (9));
+    const int semitones[] { 0, 3, 7, 12 };
+    for (std::size_t i = 0; i < phones.size(); ++i)
+    {
+        const double hz = 110.0 * std::pow (2.0, semitones[i] / 12.0);
+        CHECK_THAT (analysis::pitch (out.samples, middle (out, phones[i])), WithinAbs (hz, hz * 0.004));
+    }
+
+    /* over a note outside the key, where the tune rests on the song's note, that note stays */
+    const auto [off, offPhones] = sustained (engine, "retro/arpeggio", { Ph::AA, Ph::AA }, 116.54, { 0 }, scale::minor (9));
+    CHECK_THAT (analysis::pitch (off.samples, middle (off, offPhones[0])), WithinAbs (116.54, 116.54 * 0.004));
 }
 
 TEST_CASE ("home computer vowels have the first two formants of the table", "[voices]")

@@ -2,6 +2,7 @@
 
 #include "render/Clarity.h"
 #include "render/Renderer.h"
+#include "score/Scale.h"
 #include "text/TextUtil.h"
 
 #include <algorithm>
@@ -74,8 +75,9 @@ namespace rv
         {
             if (song.note)
                 return *song.note;
+            /* the voice's own note goes into the key; a note chosen for the song stays */
             if (const auto* info = voices.info (song.voice))
-                return info->note;
+                return scale::nearest (info->note, song.key);
             return 48;
         }
 
@@ -97,10 +99,12 @@ namespace rv
             const int note = pitchNote (song, voices);
             const std::map<int, int> notes = line.overrides != nullptr ? line.overrides->notes : std::map<int, int> {};
             const TimingPlanner planner (rate);
-            const auto phones = planner.plan (line.syllables, placement, 0, line.settings, 0, 0, noFrame, nextStarts, [&] (int syllable) {
+            auto phones = planner.plan (line.syllables, placement, 0, line.settings, 0, 0, noFrame, nextStarts, [&] (int syllable) {
                 const auto found = notes.find (syllable);
                 return renderer::hz (note + (found != notes.end() ? found->second : 0));
             });
+            for (auto& p : phones)
+                p.key = song.key;
             if (phones.empty())
             {
                 take.channels = { {} };

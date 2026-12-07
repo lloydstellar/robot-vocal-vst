@@ -124,6 +124,7 @@ namespace songState
         ensure (ids::motionDepth, 1.0);
         ensure (ids::spaceMix, 1.0);
         ensure (ids::spaceTime, 1.0);
+        ensure (ids::keyNotes, 0);
         ensure (ids::feel, 0.0);
         ensure (ids::gate, -1.0);
         ensure (ids::note, -1);
@@ -254,6 +255,7 @@ namespace songState
         song.motionDepth = static_cast<double> (state[ids::motionDepth]);
         song.spaceMix = static_cast<double> (state[ids::spaceMix]);
         song.spaceTime = static_cast<double> (state[ids::spaceTime]);
+        song.key = static_cast<int> (state[ids::keyNotes]);
         if (const double gate = state[ids::gate]; gate > 0.0)
             song.gate = gate;
         if (const int note = state[ids::note]; note >= 0)

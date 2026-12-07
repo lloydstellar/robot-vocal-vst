@@ -3,6 +3,7 @@
 #include "dsp/Effects.h"
 #include "export/WavWriter.h"
 #include "render/Renderer.h"
+#include "score/Scale.h"
 #include "voice/formant/FormantEngine.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -400,4 +401,74 @@ TEST_CASE ("SPACE TIME makes a delay and a plate ring longer or shorter", "[effe
         for (const auto& c : longest)
             CHECK (std::all_of (c.begin(), c.end(), [] (float v) { return std::isfinite (v) && std::abs (v) < 4.0f; }));
     }
+}
+
+TEST_CASE ("a key is twelve notes, and a note goes to the nearest of them", "[effects][key]")
+{
+    const int cMajor = scale::major (0);
+    CHECK (cMajor == 0b101010110101);
+    CHECK (scale::minor (9) == cMajor);
+    CHECK (scale::contains (cMajor, 60));
+    CHECK_FALSE (scale::contains (cMajor, 61));
+    CHECK (scale::contains (0, 61));
+    CHECK (scale::nearest (61, cMajor) == 60);
+    CHECK (scale::nearest (66, cMajor) == 65);
+    CHECK (scale::nearest (61, 0) == 61);
+    CHECK (scale::nearest (61, 1 << 7) == 55);
+    CHECK (std::abs (scale::nearestHz (277.18, cMajor) - 261.63) < 0.01);
+}
+
+namespace
+{
+    /** How strong [hz] is in [x] (Goertzel). */
+    double strength (const std::vector<float>& x, double hz)
+    {
+        const double w = 2 * std::numbers::pi * hz / rate;
+        double s1 = 0.0, s2 = 0.0;
+        for (auto v : x)
+        {
+            const double s = v + 2 * std::cos (w) * s1 - s2;
+            s2 = s1;
+            s1 = s;
+        }
+        return std::sqrt (s1 * s1 + s2 * s2 - 2 * std::cos (w) * s1 * s2) / static_cast<double> (x.size());
+    }
+}
+
+TEST_CASE ("in a key the chord of BRAZEN HEAD II takes its third from the key", "[effects][key]")
+{
+    const auto play = [] (int key) {
+        CarrierOsc osc (Carrier::chord, rate, 1);
+        osc.setKey (key);
+        std::vector<float> out (static_cast<std::size_t> (rate));
+        for (auto& v : out)
+            v = static_cast<float> (osc.next (261.63));
+        return out;
+    };
+    /* over C: a minor third (E flat) without a key, a major third (E) in C major */
+    const auto free = play (0);
+    const auto inKey = play (scale::major (0));
+    CHECK (strength (free, 311.13) > 5 * strength (free, 329.63));
+    CHECK (strength (inKey, 329.63) > 5 * strength (inKey, 311.13));
+    /* in C minor it stays minor */
+    const auto minor = play (scale::minor (0));
+    CHECK (strength (minor, 311.13) > 5 * strength (minor, 329.63));
+}
+
+TEST_CASE ("in a key the metal ring of TIN CAN sounds on a note of the key", "[effects][key]")
+{
+    /* the comb of TIN CAN rings at 400 Hz, between G and G sharp; in A major it goes to G sharp (415 Hz) */
+    std::vector<float> click (static_cast<std::size_t> (rate / 2), 0.0f);
+    click[100] = 1.0f;
+    auto ctx = context (120.0);
+    const fx::Comb comb (2.5, 0.7, 1.0);
+    const auto ring = [&] {
+        /* the first echo of the click comes one period of the ring later */
+        const auto out = comb.process (click, ctx);
+        const auto echo = std::find_if (out.begin() + 101, out.end(), [] (float v) { return std::abs (v) > 1e-6f; });
+        return rate / static_cast<double> (echo - out.begin() - 100);
+    };
+    CHECK (std::abs (ring() - 400.0) < 2.0);
+    ctx.key = scale::major (9);
+    CHECK (std::abs (ring() - 415.3) < 2.0);
 }

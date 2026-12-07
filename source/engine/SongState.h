@@ -28,6 +28,8 @@ namespace songState
         inline const juce::Identifier motionDepth { "motionDepth" };
         inline const juce::Identifier spaceMix { "spaceMix" };
         inline const juce::Identifier spaceTime { "spaceTime" };
+        /** The notes of the song's key, twelve bits with bit 0 for C (rv::scale); 0: no key. */
+        inline const juce::Identifier keyNotes { "keyNotes" };
         inline const juce::Identifier feel { "feel" };
         /** Negative: the flow's own gate. */
         inline const juce::Identifier gate { "gate" };

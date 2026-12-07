@@ -5,6 +5,7 @@
 #include "engine/LineEdit.h"
 #include "engine/NamesRack.h"
 #include "ui/FlowMenu.h"
+#include "score/Scale.h"
 #include "score/Ticks.h"
 #include "text/TextUtil.h"
 
@@ -371,8 +372,9 @@ int StepsPage::baseNote() const
     const auto& song = processor.song();
     if (const int note = song[ids::note]; note >= 0)
         return note;
+    /* the voice's own note, in the song's key as the renderer puts it there */
     if (const auto* info = rv::VoiceRegistry::standard()->info (song[ids::voice].toString().toStdString()))
-        return info->note;
+        return rv::scale::nearest (info->note, song[ids::keyNotes]);
     return 48;
 }
 
@@ -501,6 +503,7 @@ void StepsPage::refresh()
     const auto found = e.notes.find (s);
     const int offset = chosen && found != e.notes.end() ? found->second : 0;
     keyboard.setNotes (baseNote(), chosen ? baseNote() + offset : -1);
+    keyboard.setKey (processor.song()[ids::keyNotes]);
 
     syllableText = {};
     if (chosen)
@@ -647,7 +650,11 @@ VoicePage::VoicePage (PluginProcessor& p)
         const int value = id.getIntValue();
         processor.song().setProperty (ids::gate, value < 0 ? -1.0 : value / 100.0, nullptr);
     };
+    key.setTooltip ("KEY: light the notes of the song's key, and melodies the voice sings by itself, its own note, the chord of BRAZEN HEAD II "
+                    "and the ring of TIN CAN and TIGHT DELAY stay in it. Shift-click: the major scale from a note. Alt-click: the minor.");
+    key.onChange = [this] (int notes) { processor.song().setProperty (ids::keyNotes, notes, nullptr); };
     addAndMakeVisible (note);
+    addAndMakeVisible (key);
     addAndMakeVisible (feel);
     addAndMakeVisible (gate);
     refresh();
@@ -674,6 +681,7 @@ void VoicePage::refresh()
     feel.setSelected (juce::String (juce::roundToInt (static_cast<double> (song[ids::feel]) * 20.0) * 5));
     const double g = song[ids::gate];
     gate.setSelected (g < 0 ? juce::String ("-1") : juce::String (juce::roundToInt (g * 20.0) * 5));
+    key.setKey (song[ids::keyNotes]);
     repaint();
 }
 
@@ -718,12 +726,12 @@ void VoicePage::resized()
     }
     area.removeFromTop (32);
     auto controls = area.removeFromTop (58);
-    const int width = (controls.getWidth() - 2 * 24) / 3;
-    note.setBounds (controls.removeFromLeft (width));
-    controls.removeFromLeft (24);
-    feel.setBounds (controls.removeFromLeft (width));
-    controls.removeFromLeft (24);
-    gate.setBounds (controls.removeFromLeft (width));
+    const int width = (controls.getWidth() - 3 * 24) / 4;
+    for (auto* c : std::initializer_list<juce::Component*> { &note, &key, &feel, &gate })
+    {
+        c->setBounds (controls.removeFromLeft (width));
+        controls.removeFromLeft (24);
+    }
 }
 
 void VoicePage::paint (juce::Graphics& g)

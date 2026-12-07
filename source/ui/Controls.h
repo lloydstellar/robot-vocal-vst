@@ -202,6 +202,9 @@ public:
     /** The song's note, and the chosen note (-1: none). */
     void setNotes (int base, int chosen);
 
+    /** The song's key (rv::scale): the keys outside it are darker. 0: no key, all alike. */
+    void setKey (int key);
+
     std::function<void (int note)> onNote;
 
     void paint (juce::Graphics&) override;
@@ -209,14 +212,42 @@ public:
 
     static constexpr int octaves = 3;
 
+    /** Whether [note] is a black key. */
+    static bool isBlack (int note);
+
 private:
     /** The C the keyboard starts on: an octave or more below the song's note. */
     int lowest() const;
     juce::Rectangle<float> keyArea (int note) const;
-    static bool isBlack (int note);
 
     int base = 48;
     int chosen = -1;
+    int key = 0;
+};
+
+/**
+ * The song's key on one octave of keys, with a lamp on every note of it. A
+ * click lights or darkens a note; Shift-click lights the major scale from it,
+ * Alt-click the minor. With no lamp lit there is no key. The legend under it
+ * as under a selector.
+ */
+class KeyPicker : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    KeyPicker();
+
+    /** Twelve bits, bit 0 for C (rv::scale). */
+    void setKey (int key);
+    std::function<void (int key)> onChange;
+
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    /** Where the key of [pitch] (0 for C to 11 for B) is. */
+    juce::Rectangle<float> keyArea (int pitch) const;
+
+    int key = 0;
 };
 
 /** The data of one step key: the syllable that starts on it, and whether a syllable holds over it. */

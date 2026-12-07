@@ -62,6 +62,8 @@ namespace rv
         double motionDepth = 1.0;
         double spaceMix = 1.0;
         double spaceTime = 1.0;
+        /** The key the song stays in (rv::scale); 0: none. */
+        int key = 0;
     };
 
     /** Java's String.hashCode, which the app uses as the seed of every noise source. */

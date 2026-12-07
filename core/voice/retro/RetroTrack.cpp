@@ -1,6 +1,7 @@
 #include "voice/retro/Retro.h"
 
 #include "dsp/Lpc.h"
+#include "score/Scale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -227,7 +228,10 @@ namespace rv::retro
                     if (p.lineStart)
                         first = p.syllable;
                     const int step = ((p.syllable - first) % count + count) % count;
-                    out.push_back (p.pitchHz * std::pow (2.0, voice.melody[static_cast<std::size_t> (step)] / 12.0));
+                    const int interval = voice.melody[static_cast<std::size_t> (step)];
+                    const double hz = p.pitchHz * std::pow (2.0, interval / 12.0);
+                    /* in a key the melody moves into it; the song's own note, where the melody rests on it, stays */
+                    out.push_back (interval != 0 ? scale::nearestHz (hz, p.key) : hz);
                 }
                 return out;
             }

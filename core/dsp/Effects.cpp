@@ -1,6 +1,7 @@
 #include "dsp/Effects.h"
 
 #include "dsp/Biquad.h"
+#include "score/Scale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +31,9 @@ namespace rv::fx
 
     Buffer Comb::process (const Buffer& x, const FxContext& ctx) const
     {
-        const auto d = static_cast<std::size_t> (std::max (1, roundToInt (delayMs * ctx.rate / 1000)));
+        /* the comb rings at 1 / delay: in a key, on its nearest note */
+        const double ringMs = ctx.key == 0 ? delayMs : 1000.0 / scale::nearestHz (1000.0 / delayMs, ctx.key);
+        const auto d = static_cast<std::size_t> (std::max (1, roundToInt (ringMs * ctx.rate / 1000)));
         std::vector<double> y (x.size());
         for (std::size_t i = 0; i < x.size(); ++i)
             y[i] = x[i] + (i >= d ? feedback * y[i - d] : 0.0);

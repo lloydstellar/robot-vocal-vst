@@ -3,6 +3,7 @@
 
 #include "engine/MidiExport.h"
 #include "engine/LiveClip.h"
+#include "score/Scale.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -511,6 +512,48 @@ TEST_CASE ("the amounts on the EFFECT page are off without their effect, and set
     runMessageLoop (200);
     checkInside (*editor);
     writeSnapshot (*editor, "panel-effect-amounts");
+    plugin.editorBeingDeleted (editor.get());
+}
+
+TEST_CASE ("KEY on the VOICE page lights the notes of the song's key", "[plugin][editor][key]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    findKey (*editor, "VOICE")->triggerClick();
+    runMessageLoop (100);
+    auto* picker = findChild<KeyPicker> (*editor);
+    REQUIRE (picker != nullptr);
+    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == 0);
+
+    /* low on a white key, under the black ones: A is the sixth of seven */
+    const auto keys = picker->getLocalBounds().toFloat().withTrimmedBottom (21.0f);
+    const auto onA = juce::Point<float> (keys.getWidth() * 5.5f / 7.0f, keys.getHeight() * 0.85f);
+    const auto onGSharp = juce::Point<float> (keys.getWidth() * 5.0f / 7.0f, keys.getHeight() * 0.3f);
+    const auto click = [picker] (juce::Point<float> at, juce::ModifierKeys mods) {
+        picker->mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), at, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, picker, picker,
+                           juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false });
+    };
+    click (onA, juce::ModifierKeys::shiftModifier);
+    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == rv::scale::major (9));
+    click (onGSharp, {});
+    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == (rv::scale::major (9) & ~(1 << 8)));
+    click (onA, juce::ModifierKeys::altModifier);
+    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == rv::scale::minor (9));
+    runMessageLoop (200);
+    writeSnapshot (*editor, "panel-voice-key");
+
+    /* on STEPS, the keyboard of a chosen syllable shows the key: E major has black keys */
+    plugin.song().setProperty (songState::ids::keyNotes, rv::scale::major (4), nullptr);
+    auto* row = findChild<StepRow> (*editor);
+    REQUIRE (row != nullptr);
+    REQUIRE (waitForScore (plugin));
+    const auto& take = *plugin.score()->lines[0].withPickup;
+    row->onStep (take.syllables[1].slot, false);
+    runMessageLoop (200);
+    writeSnapshot (*editor, "panel-steps-key");
     plugin.editorBeingDeleted (editor.get());
 }
 

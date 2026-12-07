@@ -144,8 +144,8 @@ private:
 };
 
 /**
- * VOICE: the voice, the note it sings on, how far its vowels sit after the
- * step, and how long it holds them. The voices come in banks, one per engine,
+ * VOICE: the voice, the note it sings on, the song's key, how far its vowels
+ * sit after the step, and how long it holds them. The voices come in banks, one per engine,
  * the way a synth's patches do: a bank key shows its voices in the keys below.
  */
 class VoicePage : public Page
@@ -168,6 +168,7 @@ private:
     /* the bank of the ESPEAK NG voices when eSpeak NG cannot read its data, so they would be silent */
     juce::String silentBank;
     Selector note, feel, gate;
+    KeyPicker key;
     juce::String description;
 };
 

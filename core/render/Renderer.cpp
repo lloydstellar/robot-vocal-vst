@@ -2,6 +2,7 @@
 
 #include "render/Clarity.h"
 #include "render/Excitation.h"
+#include "score/Scale.h"
 
 #include <algorithm>
 #include <cmath>
@@ -190,8 +191,10 @@ namespace rv
             }
         }
 
-        Channels effects (Channels voice, const FxContext& ctx, const Song& song)
+        Channels effects (Channels voice, const FxContext& context, const Song& song)
         {
+            auto ctx = context;
+            ctx.key = song.key;
             const auto& robot = robotPresets::robot (song.effect);
             auto out = robot.apply (voice, ctx);
             if (song.robotMix < 1.0 && (robot.effect != nullptr || robot.stereo != nullptr))
@@ -208,6 +211,7 @@ namespace rv
 
             auto roomContext = ctx;
             roomContext.spaceTime = song.spaceTime;
+            roomContext.key = song.key;
             auto room = robotPresets::space (song.space).apply (moved, roomContext);
             if (std::abs (song.spaceMix - 1.0) > 1e-9)
                 /* a room returns the voice plus what it adds: scale what it adds */
@@ -240,7 +244,8 @@ namespace rv
                 for (const auto& v : engine.voices())
                     if (v.id == song.voice)
                     {
-                        note = v.note;
+                        /* the voice's own note goes into the key; a note chosen for the song stays */
+                        note = scale::nearest (v.note, song.key);
                         break;
                     }
 
@@ -302,7 +307,9 @@ namespace rv
                 take.channels = { take.dry };
                 return take;
             }
-            const auto timed = endBeforeTheLoopComesAround (phones, loopFrames, sampleRate);
+            auto timed = endBeforeTheLoopComesAround (phones, loopFrames, sampleRate);
+            for (auto& p : timed)
+                p.key = song.key;
             const int seed = javaHash (song.id);
             const auto rendered = engine.render (timed, song.voice, sampleRate, seed);
             /* room before the voice for reverse swells and after it for what rings on; both fold into the loop */

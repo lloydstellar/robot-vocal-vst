@@ -27,7 +27,7 @@ namespace rv::fx
         double hz, drive;
     };
 
-    /** A feedback comb: a very short echo that rings at 1 / delay, metallic, plus an optional slapback echo. */
+    /** A feedback comb: a very short echo that rings at 1 / delay, metallic (in a key, on its nearest note), plus an optional slapback echo. */
     class Comb : public Effect
     {
     public:

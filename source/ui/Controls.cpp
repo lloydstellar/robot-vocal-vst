@@ -1,5 +1,7 @@
 #include "Controls.h"
 
+#include "score/Scale.h"
+
 using namespace theme;
 
 namespace
@@ -491,6 +493,15 @@ void NoteKeyboard::setNotes (int b, int c)
     }
 }
 
+void NoteKeyboard::setKey (int k)
+{
+    if (key != k)
+    {
+        key = k;
+        repaint();
+    }
+}
+
 bool NoteKeyboard::isBlack (int note)
 {
     const int pitch = ((note % 12) + 12) % 12;
@@ -528,8 +539,11 @@ void NoteKeyboard::paint (juce::Graphics& g)
             if (isBlack (note) != black)
                 continue;
             const auto key = keyArea (note);
-            const auto cap = black ? colour::keyCap : colour::stepKeys[3];
-            const auto edge = black ? colour::keyEdge : colour::stepEdges[3];
+            /* in a key, its notes stand out: a white key outside it is darker, a black key in it lighter */
+            const bool inKey = rv::scale::contains (this->key, note);
+            const float shade = this->key == 0 ? 1.0f : black ? (inKey ? 1.9f : 1.0f) : (inKey ? 1.0f : 0.62f);
+            const auto cap = (black ? colour::keyCap : colour::stepKeys[3]).withMultipliedBrightness (shade);
+            const auto edge = (black ? colour::keyEdge : colour::stepEdges[3]).withMultipliedBrightness (shade);
             drawKeyCap (g, key, cap.withMultipliedAlpha (alpha), edge.withMultipliedAlpha (alpha), note == chosen);
             const auto bottom = key.getBottom() - (black ? 9.0f : 11.0f);
             if (note == chosen)
@@ -559,6 +573,72 @@ void NoteKeyboard::mouseUp (const juce::MouseEvent& e)
             if (isBlack (note) == black && keyArea (note).contains (e.position))
             {
                 onNote (note);
+                return;
+            }
+}
+
+KeyPicker::KeyPicker()
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+void KeyPicker::setKey (int k)
+{
+    if (key != k)
+    {
+        key = k;
+        repaint();
+    }
+}
+
+juce::Rectangle<float> KeyPicker::keyArea (int pitch) const
+{
+    const auto area = getLocalBounds().toFloat().withTrimmedBottom (18.0f).withTrimmedBottom (3.0f);
+    const float whiteWidth = area.getWidth() / 7.0f;
+    static constexpr int whitesBefore[] { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 };
+    const float x = area.getX() + static_cast<float> (whitesBefore[pitch]) * whiteWidth;
+    if (! NoteKeyboard::isBlack (pitch))
+        return { x + 1.0f, area.getY(), whiteWidth - 2.0f, area.getHeight() };
+    const float blackWidth = whiteWidth * 0.62f;
+    return { x - blackWidth / 2.0f, area.getY(), blackWidth, area.getHeight() * 0.6f };
+}
+
+void KeyPicker::paint (juce::Graphics& g)
+{
+    for (const bool black : { false, true })
+        for (int pitch = 0; pitch < 12; ++pitch)
+        {
+            if (NoteKeyboard::isBlack (pitch) != black)
+                continue;
+            const auto area = keyArea (pitch);
+            drawKeyCap (g, area, black ? colour::keyCap : colour::stepKeys[3], black ? colour::keyEdge : colour::stepEdges[3], false);
+            drawLamp (g, { area.getCentreX(), area.getBottom() - (black ? 8.0f : 9.0f) }, 6.0f, (key >> pitch & 1) != 0);
+        }
+    const auto row = getLocalBounds().removeFromBottom (16);
+    g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+    g.setColour (colour::legendDim);
+    g.drawText ("KEY", row, juce::Justification::bottomLeft, false);
+    if (key == 0)
+        g.drawText ("OFF", row, juce::Justification::bottomRight, false);
+}
+
+void KeyPicker::mouseUp (const juce::MouseEvent& e)
+{
+    if (! e.mouseWasClicked())
+        return;
+    /* black keys lie over the white ones */
+    for (const bool black : { true, false })
+        for (int pitch = 0; pitch < 12; ++pitch)
+            if (NoteKeyboard::isBlack (pitch) == black && keyArea (pitch).contains (e.position))
+            {
+                int next = key ^ (1 << pitch);
+                if (e.mods.isShiftDown())
+                    next = rv::scale::major (pitch);
+                else if (e.mods.isAltDown())
+                    next = rv::scale::minor (pitch);
+                setKey (next);
+                if (onChange)
+                    onChange (next);
                 return;
             }
 }

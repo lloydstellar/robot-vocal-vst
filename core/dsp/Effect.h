@@ -35,6 +35,8 @@ namespace rv
         std::function<double (std::int64_t)> pitch = [] (std::int64_t) { return 130.0; };
         /** How long a room rings against its preset: 2 doubles the decay of a reverb and the echoes of a delay. */
         double spaceTime = 1.0;
+        /** The song's key (rv::scale), 0 for none: a chord carrier and a tuned comb stay in it. */
+        int key = 0;
 
         double pitchAt (int sample) const { return pitch (origin + sample); }
         double noiseAt (int sample) const { return noise (origin + sample); }
