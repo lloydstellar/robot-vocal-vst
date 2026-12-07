@@ -119,6 +119,11 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     std::vector<StepRow*> rows;
     findAll<StepRow> (*editor, rows);
     parts->setProperty ("steps", area (*editor, *rows.front()));
+    std::vector<KeyButton*> keys;
+    findAll<KeyButton> (*editor, keys);
+    for (auto* k : keys)
+        if (k->getTooltip().startsWith ("The line before on the step row"))
+            parts->setProperty ("paging", area (*editor, *k));
     parts->setProperty ("pickup", area (*editor, *key (*editor, "PICKUP")));
     parts->setProperty ("follow", area (*editor, *key (*editor, "FOLLOW")));
     parts->setProperty ("pages", area (*editor, *key (*editor, "WORDS")));
@@ -161,10 +166,31 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
         }
         save (below (page == "STEPS" ? static_cast<juce::Component&> (*rows.front()) : wordsKey), "page-" + page.toLowerCase());
     }
+    /* a first line too long for its bar, its last words red */
+    key (*editor, "WORDS")->triggerClick();
+    plugin.song().setProperty (songState::ids::lyrics, "Hear the voice of the machine, every word right on the beat\nTurn the dial, push the key\nRobot vocal, talk to me", nullptr);
+    runMessageLoop (300);
+    std::vector<LyricsEditor*> lyrics;
+    findAll<LyricsEditor> (*editor, lyrics);
+    REQUIRE (lyrics.size() == 1);
+    REQUIRE (lyrics.front()->markedRanges().size() == 1);
+    const auto field = editor->getLocalArea (lyrics.front(), lyrics.front()->getLocalBounds().withHeight (110)).expanded (14, 0).withTrimmedTop (-34);
+    const auto hint = editor->getLocalArea (lyrics.front(), lyrics.front()->getLocalBounds()).getBottom();
+    auto picture = juce::Image (juce::Image::ARGB, field.getWidth(), field.getHeight() + 40, true);
+    {
+        juce::Graphics g (picture);
+        g.drawImageAt (snap().getClippedImage (field), 0, 0);
+        g.drawImageAt (snap().getClippedImage (field.withY (hint).withHeight (40)), 0, field.getHeight());
+    }
+    save (picture, "words-past-the-bar");
+    plugin.song().setProperty (songState::ids::lyrics, songState::defaultLyrics(), nullptr);
+    runMessageLoop (300);
+
     key (*editor, "VOICE")->triggerClick();
-    key (*editor, "ESPEAK NG")->triggerClick();
+    plugin.song().setProperty (songState::ids::voice, "espeak/klatt5", nullptr);
     runMessageLoop (200);
     save (below (wordsKey), "page-voice-espeak");
+    plugin.song().setProperty (songState::ids::voice, "formant/unit1", nullptr);
 
     /* the first line over two bars in COUNTDOWN: the step row with every bar of it small above the steps, its second bar shown */
     plugin.song().setProperty (songState::ids::flow, "countdown", nullptr);

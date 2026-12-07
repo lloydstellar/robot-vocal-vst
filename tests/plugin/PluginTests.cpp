@@ -1,6 +1,7 @@
 #include <PluginEditor.h>
 #include <PluginProcessor.h>
 
+#include "engine/LineFit.h"
 #include "engine/MidiExport.h"
 #include "engine/LiveClip.h"
 #include "score/Scale.h"
@@ -30,6 +31,14 @@ namespace
         auto folder = juce::File (RV_ASSETS_DIR).getParentDirectory().getChildFile ("audio");
         folder.createDirectory();
         return folder;
+    }
+
+    /** PICKUP on and the lyrics new songs had in 0.1, whose first line has a pickup ("I"). */
+    void startWithPickups (PluginProcessor& plugin)
+    {
+        plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+        plugin.song().setProperty (songState::ids::lyrics,
+            "I am the voice of the machine\nEvery word right on the beat\nTurn the dial, push the key\nRobot vocal, talk to me", nullptr);
     }
 }
 
@@ -171,7 +180,7 @@ TEST_CASE ("a note on C1 plays the first line through processBlock", "[plugin]")
 TEST_CASE ("the MIDI clip is a loop: a note per line to the next line's bar line, the first line's pickup at the end", "[plugin]")
 {
     PluginProcessor plugin;
-    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+    startWithPickups (plugin);
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
     const auto score = plugin.score();
@@ -200,6 +209,33 @@ TEST_CASE ("the MIDI clip is a loop: a note per line to the next line's bar line
     CHECK (notes[4].key == 36);
     CHECK (notes[4].start == length - 1.0);
     CHECK (notes[4].end == length);
+}
+
+namespace
+{
+    template <typename Type>
+    Type* findChild (juce::Component& root)
+    {
+        for (auto* child : root.getChildren())
+        {
+            if (auto* found = dynamic_cast<Type*> (child))
+                return found;
+            if (auto* found = findChild<Type> (*child))
+                return found;
+        }
+        return nullptr;
+    }
+
+    template <typename Type>
+    void findAll (juce::Component& root, std::vector<Type*>& out)
+    {
+        for (auto* child : root.getChildren())
+        {
+            if (auto* found = dynamic_cast<Type*> (child))
+                out.push_back (found);
+            findAll<Type> (*child, out);
+        }
+    }
 }
 
 namespace
@@ -265,46 +301,23 @@ TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][edit
         checkInside (*editor);
         writeSnapshot (*editor, "panel-" + page.toLowerCase());
     }
-    /* the largest bank of voices, shown on the VOICE page */
+    /* a voice chosen on the panel: the VOICE page shows it with its bank */
     findKey (*editor, "VOICE")->triggerClick();
-    auto* bank = findKey (*editor, "ESPEAK NG");
-    REQUIRE (bank != nullptr);
-    bank->triggerClick();
+    plugin.song().setProperty (songState::ids::voice, "espeak/klatt5", nullptr);
     runMessageLoop (100);
-    auto* voice = findKey (*editor, "KLATT 5");
-    REQUIRE (voice != nullptr);
-    for (juce::Component* c = voice; c != editor.get(); c = c->getParentComponent())
-        CHECK (c->isVisible());
+    std::vector<Selector*> selectors;
+    findAll<Selector> (*editor, selectors);
+    const auto shown = [&] (const juce::String& helpStart) {
+        for (auto* s : selectors)
+            if (s->getTooltip().startsWith (helpStart))
+                return s->selected();
+        return juce::String();
+    };
+    CHECK (shown ("The kind of voice machine") == "ESPEAK NG");
+    CHECK (shown ("The voice that raps the lyrics. The arrows") == "espeak/klatt5");
     checkInside (*editor);
     writeSnapshot (*editor, "panel-voice-espeak");
     plugin.editorBeingDeleted (editor.get());
-}
-
-namespace
-{
-    template <typename Type>
-    Type* findChild (juce::Component& root)
-    {
-        for (auto* child : root.getChildren())
-        {
-            if (auto* found = dynamic_cast<Type*> (child))
-                return found;
-            if (auto* found = findChild<Type> (*child))
-                return found;
-        }
-        return nullptr;
-    }
-
-    template <typename Type>
-    void findAll (juce::Component& root, std::vector<Type*>& out)
-    {
-        for (auto* child : root.getChildren())
-        {
-            if (auto* found = dynamic_cast<Type*> (child))
-                out.push_back (found);
-            findAll<Type> (*child, out);
-        }
-    }
 }
 
 TEST_CASE ("a new window opens at a size of the list that fits the screen, a saved one at its own size", "[plugin][editor]")
@@ -576,22 +589,62 @@ TEST_CASE ("a line of more bars shows them all small over the step row, and a cl
     auto* row = findChild<StepRow> (*editor);
     REQUIRE (row != nullptr);
     writeSnapshot (*editor, "panel-bar-map");
-
-    std::vector<Selector*> selectors;
-    findAll<Selector> (*editor, selectors);
-    Selector* barChoice = nullptr;
-    for (auto* s : selectors)
-        if (s->getTooltip().startsWith ("The bar of the line"))
-            barChoice = s;
-    REQUIRE (barChoice != nullptr);
-    CHECK (barChoice->selected() == "0");
+    CHECK (row->barLabelText() == "LINE 1 OF 1   BAR 1 OF 3");
 
     const auto at = row->barMapArea (2).getCentre();
     row->mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, row, row,
                     juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false });
     runMessageLoop (200);
-    CHECK (barChoice->selected() == "2");
+    CHECK (row->barLabelText() == "LINE 1 OF 1   BAR 3 OF 3");
     writeSnapshot (*editor, "panel-bar-map-3");
+    plugin.editorBeingDeleted (editor.get());
+}
+
+TEST_CASE ("the keys over the step row page through the lines, and through the bars of a longer line", "[plugin][editor][steps]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    plugin.song().setProperty (songState::ids::lyrics, "I am the voice of the machine, every word right on the beat\nTurn the dial", nullptr);
+    runMessageLoop (100);
+    auto edits = songState::lineEdits (plugin.song(), 0);
+    edits.bars = 2;
+    songState::setLineEdits (plugin.song(), 0, edits);
+    runMessageLoop (100);
+    REQUIRE (waitForScore (plugin));
+    REQUIRE (plugin.score()->lines[0].withPickup->bars == 2);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    runMessageLoop (200);
+    auto* row = findChild<StepRow> (*editor);
+    REQUIRE (row != nullptr);
+    std::vector<KeyButton*> keys;
+    findAll<KeyButton> (*editor, keys);
+    const auto key = [&keys] (const juce::String& help) -> KeyButton* {
+        for (auto* k : keys)
+            if (k->getTooltip().startsWith (help))
+                return k;
+        return nullptr;
+    };
+    auto* back = key ("The line before on the step row");
+    auto* next = key ("The next line on the step row");
+    REQUIRE (back != nullptr);
+    REQUIRE (next != nullptr);
+
+    CHECK (row->barLabelText() == "LINE 1 OF 2   BAR 1 OF 2");
+    CHECK_FALSE (back->isEnabled());
+    next->triggerClick();
+    runMessageLoop (100);
+    CHECK (row->barLabelText() == "LINE 1 OF 2   BAR 2 OF 2");
+    next->triggerClick();
+    runMessageLoop (100);
+    CHECK (row->barLabelText() == "LINE 2 OF 2");
+    CHECK_FALSE (next->isEnabled());
+    checkInside (*editor);
+    writeSnapshot (*editor, "panel-row-paged");
+    back->triggerClick();
+    runMessageLoop (100);
+    CHECK (row->barLabelText() == "LINE 1 OF 2   BAR 2 OF 2");
+    CHECK (back->isEnabled());
     plugin.editorBeingDeleted (editor.get());
 }
 
@@ -623,8 +676,8 @@ TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plug
 TEST_CASE ("the KEYS list shows the pickup of the score rendered after a change of flow", "[plugin][editor]")
 {
     PluginProcessor plugin;
-    /* with PICKUP on, as in a song from 0.1, so the first line has a pickup to lose */
-    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+    /* a song from 0.1, whose first line has a pickup to lose */
+    startWithPickups (plugin);
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
@@ -642,5 +695,112 @@ TEST_CASE ("the KEYS list shows the pickup of the score rendered after a change 
     REQUIRE (plugin.score()->lines[0].withPickup->pickupSlots == 0);
     runMessageLoop (100);
     CHECK (keys->shownRows()[0].info == "1 BAR");
+    plugin.editorBeingDeleted (editor.get());
+}
+
+TEST_CASE ("a line fits in one bar up to the word that the flow needs a second bar for", "[plugin][words]")
+{
+    PluginProcessor plugin;
+    const auto flow = plugin.song()[songState::ids::flow].toString().toStdString();
+    CHECK_FALSE (lineFit::overflow (plugin.lyrics(), { "Hear the voice of the machine" }, flow, 120.0));
+
+    rv::SongLine longer { "Hear the voice of the machine, every word right on the beat" };
+    const auto at = lineFit::overflow (plugin.lyrics(), longer, flow, 120.0);
+    REQUIRE (at.has_value());
+    CHECK (longer.text[*at - 1] == ' ');
+    /* the words before it fit in a bar, with it they do not */
+    CHECK_FALSE (lineFit::overflow (plugin.lyrics(), { longer.text.substr (0, *at) }, flow, 120.0));
+    const auto next = longer.text.find (' ', *at);
+    CHECK (lineFit::overflow (plugin.lyrics(), { longer.text.substr (0, next) }, flow, 120.0) == at);
+
+    /* a line given its bars keeps them */
+    longer.bars = 2;
+    CHECK_FALSE (lineFit::overflow (plugin.lyrics(), longer, flow, 120.0));
+}
+
+namespace
+{
+    /** Types [text] into the lyrics at the caret, a key at a time. */
+    void type (LyricsEditor& lyrics, const juce::String& text)
+    {
+        for (const auto c : text)
+        {
+            lyrics.insertTextAtCaret (juce::String::charToString (c));
+            runMessageLoop (5);
+        }
+        runMessageLoop (50);
+    }
+}
+
+TEST_CASE ("words typed past the bar of their line go on to a new line, and an undo takes that back", "[plugin][editor][words]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    plugin.song().setProperty (songState::ids::lyrics, "Hear the voice of the machine\nTurn the dial", nullptr);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    runMessageLoop (100);
+    auto* lyrics = findChild<LyricsEditor> (*editor);
+    REQUIRE (lyrics != nullptr);
+
+    lyrics->setCaretPosition (juce::String ("Hear the voice of the machine").length());
+    type (*lyrics, ", every");
+    /* a word the caret is still at waits for the space after it */
+    CHECK (lyrics->getText() == "Hear the voice of the machine, every\nTurn the dial");
+    CHECK (lyrics->markedRanges().size() == 1);
+    type (*lyrics, " ");
+    CHECK (lyrics->getText() == "Hear the voice of the machine,\nevery \nTurn the dial");
+    CHECK (lyrics->getCaretPosition() == lyrics->getText().indexOf ("every ") + 6);
+    CHECK (lyrics->markedRanges().empty());
+
+    SECTION ("typed on, every line gets its own bar")
+    {
+        type (*lyrics, "word right on the beat, turn the dial and push the key");
+        const auto text = lyrics->getText();
+        INFO (text);
+        const auto lines = juce::StringArray::fromLines (text);
+        CHECK (lines.size() >= 4);
+        CHECK (lines[lines.size() - 1] == "Turn the dial");
+        CHECK (text.replace ("\n", " ") == "Hear the voice of the machine, every word right on the beat, turn the dial and push the key Turn the dial");
+        CHECK (plugin.song()[songState::ids::lyrics].toString() == text);
+        /* nothing red, but the last word, which may still be typed on */
+        CHECK (lyrics->markedRanges().size() <= 1);
+        CHECK (lyrics->getCaretPosition() == text.indexOf ("the key") + 7);
+    }
+    SECTION ("an undo puts the word back, and it stays there")
+    {
+        lyrics->undo();
+        runMessageLoop (100);
+        CHECK (lyrics->getText() == "Hear the voice of the machine, every \nTurn the dial");
+        CHECK (lyrics->markedRanges().size() == 1);
+        runMessageLoop (100);
+        CHECK (lyrics->getText() == "Hear the voice of the machine, every \nTurn the dial");
+    }
+    plugin.editorBeingDeleted (editor.get());
+}
+
+TEST_CASE ("a song from 0.1 keeps its lines as typed and only marks the words past the bar", "[plugin][editor][words][compat]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    plugin.song().setProperty (songState::ids::version, 1, nullptr);
+    plugin.song().setProperty (songState::ids::lyrics, "Hear the voice of the machine\nTurn the dial", nullptr);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    runMessageLoop (100);
+    auto* lyrics = findChild<LyricsEditor> (*editor);
+    REQUIRE (lyrics != nullptr);
+
+    lyrics->setCaretPosition (juce::String ("Hear the voice of the machine").length());
+    type (*lyrics, ", every word right on the beat");
+    CHECK (lyrics->getText() == "Hear the voice of the machine, every word right on the beat\nTurn the dial");
+    REQUIRE (lyrics->markedRanges().size() == 1);
+    const auto marked = lyrics->markedRanges().front();
+    CHECK (marked.getEnd() == juce::String ("Hear the voice of the machine, every word right on the beat").length());
+    CHECK (lyrics->getText()[marked.getStart() - 1] == ' ');
+    findKey (*editor, "WORDS")->triggerClick();
+    runMessageLoop (100);
+    checkInside (*editor);
+    writeSnapshot (*editor, "panel-words-past-the-bar");
     plugin.editorBeingDeleted (editor.get());
 }

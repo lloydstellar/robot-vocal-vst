@@ -92,7 +92,7 @@ namespace songState
 
     juce::String defaultLyrics()
     {
-        return "I am the voice of the machine\n"
+        return "Hear the voice of the machine\n"
                "Every word right on the beat\n"
                "Turn the dial, push the key\n"
                "Robot vocal, talk to me";

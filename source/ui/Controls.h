@@ -60,6 +60,19 @@ private:
 };
 
 /**
+ * The tab of a page, on the top edge of the frame the pages share. The open
+ * page's tab has the frame's face and no line under it, so tab and page are one
+ * piece; the other tabs are outlines, behind it.
+ */
+class PageTab : public juce::Button
+{
+public:
+    explicit PageTab (const juce::String& label);
+
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+};
+
+/**
  * A two-position slide switch, as on the back panel of a drum machine: a cap
  * that slides in a dark slot, on to the right, with its legend and a lamp that
  * is lit while it is on.
@@ -298,8 +311,14 @@ public:
     /** The mouse wheel over a syllable: its note [semitones] up or down. */
     std::function<void (int key, int semitones)> onTurn;
 
-    /** Room left free at the right end of the bar's label row, for a switch over it. */
-    void setLabelRoom (int width);
+    /**
+     * Room left free in the label rows: at the right end of the pickup's, for
+     * its switch, and at the start and the right end of the bar's, for the
+     * keys that page through the lines and for a switch.
+     */
+    void setLabelRoom (int pickupWidth, int barIndent, int barWidth);
+    /** What the bar's label row says. */
+    const juce::String& barLabelText() const { return barLabel; }
 
     /**
      * A line of more than one bar, drawn small in the bar's label row: a strip
@@ -341,12 +360,12 @@ private:
     void paintKey (juce::Graphics&, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lamp, bool chosen) const;
 
     std::vector<StepCell> pickup, bar;
-    juce::String pickupLabel { "PICKUP" }, barLabel { "BAR 1" };
+    juce::String pickupLabel, barLabel { "BAR 1" };
     int lamp = -1;
     bool lampInPickup = false;
     int chosen = -1;
     bool chosenInPickup = false;
-    int labelRoom = 0;
+    int pickupLabelRoom = 0, labelIndent = 0, labelRoom = 0;
     bool pickupOff = false;
     std::vector<std::vector<StepCell>> barMap;
     int mapShown = 0;

@@ -86,12 +86,20 @@ namespace
         }
         return heard;
     }
+
+    /** PICKUP on and the lyrics new songs had in 0.1, whose first line has a pickup ("I"). */
+    void startWithPickups (PluginProcessor& plugin)
+    {
+        plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+        plugin.song().setProperty (songState::ids::lyrics,
+            "I am the voice of the machine\nEvery word right on the beat\nTurn the dial, push the key\nRobot vocal, talk to me", nullptr);
+    }
 }
 
 TEST_CASE ("the Live clip starts a bar early with the first pickup and loops the song from the first bar line", "[plugin][clip]")
 {
     PluginProcessor plugin;
-    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+    startWithPickups (plugin);
     plugin.prepareToPlay (48'000.0, 512);
     const auto score = renderedScore (plugin);
     REQUIRE (score != nullptr);
@@ -186,7 +194,7 @@ TEST_CASE ("without pickups every note starts on its bar line and the Live clip 
 TEST_CASE ("the Live clip is a track with the clip, its loop and notes, as Live's schema has it", "[plugin][clip]")
 {
     PluginProcessor plugin;
-    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+    startWithPickups (plugin);
     plugin.prepareToPlay (48'000.0, 512);
     const auto score = renderedScore (plugin);
     REQUIRE (score != nullptr);

@@ -45,8 +45,7 @@ PanelView::PanelView (PluginProcessor& p)
     setLookAndFeel (&lookAndFeel);
     setOpaque (true);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &barDisplay, &stepDisplay, &lineLegend,
-             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &preview, &flow, &voice, &steps, &pickup, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
+    for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &flow, &voice, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
     for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
@@ -95,8 +94,11 @@ PanelView::PanelView (PluginProcessor& p)
     steps.onBar = [this] (int bar) {
         stoppedBar = bar;
         shownLine = -2;
-        stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
     };
+    rowBack.setTooltip ("The line before on the step row, or the bar before in a line of more bars. While the song plays with FOLLOW on, a click switches FOLLOW off.");
+    rowNext.setTooltip ("The next line on the step row, or the next bar in a line of more bars. While the song plays with FOLLOW on, a click switches FOLLOW off.");
+    rowBack.onClick = [this] { pageRow (-1); };
+    rowNext.onClick = [this] { pageRow (1); };
     steps.moveRoom = [this] (int key) {
         editRowLine();
         const auto [lowest, highest] = stepsPage.roomOf (slotOfKey (key));
@@ -128,13 +130,12 @@ PanelView::PanelView (PluginProcessor& p)
     follow.setTooltip ("FOLLOW: while the song plays, the step row follows the line and bar that play. Off: it stays on the line you edit.");
     follow.setToggleState (processor.song()[ids::follow], juce::dontSendNotification);
     follow.onClick = [this] { processor.song().setProperty (ids::follow, follow.getToggleState(), nullptr); };
+    words.onMessage = [this] (const juce::String& message) {
+        help = message;
+        repaint (getLocalBounds().removeFromBottom (36));
+    };
     stepsPage.onChooseSlot = [this] (int slot) {
         chosenSlot = slot;
-        shownLine = -2;
-    };
-    stepsPage.onShowLine = [this] (int line) { selectLine (line); };
-    stepsPage.onShowBar = [this] (int bar) {
-        stoppedBar = bar;
         shownLine = -2;
     };
 
@@ -158,11 +159,11 @@ void PanelView::showPage (PageId id)
     voicePage.setVisible (id == PageId::voice);
     effectPage.setVisible (id == PageId::effect);
     outPage.setVisible (id == PageId::out);
-    wordsKey.setLampOn (id == PageId::words);
-    stepsKey.setLampOn (id == PageId::steps);
-    voiceKey.setLampOn (id == PageId::voice);
-    effectKey.setLampOn (id == PageId::effect);
-    outKey.setLampOn (id == PageId::out);
+    wordsKey.setToggleState (id == PageId::words, juce::dontSendNotification);
+    stepsKey.setToggleState (id == PageId::steps, juce::dontSendNotification);
+    voiceKey.setToggleState (id == PageId::voice, juce::dontSendNotification);
+    effectKey.setToggleState (id == PageId::effect, juce::dontSendNotification);
+    outKey.setToggleState (id == PageId::out, juce::dontSendNotification);
 }
 
 void PanelView::selectLine (int line)
@@ -175,7 +176,7 @@ void PanelView::selectLine (int line)
     }
     selectedLine = line;
     words.setSelected (line);
-    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+    stepsPage.setChoice (selectedLine, chosenSlot);
 }
 
 int PanelView::slotOfKey (int key) const { return rowBar * rowSlots + key - 4; }
@@ -186,7 +187,7 @@ void PanelView::editRowLine()
 {
     if (rowLine != selectedLine)
         selectLine (rowLine);
-    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+    stepsPage.setChoice (selectedLine, chosenSlot);
 }
 
 void PanelView::stepClicked (int step, bool inPickup)
@@ -216,7 +217,7 @@ void PanelView::refreshAll()
     showFlow (flow, song[ids::flow].toString());
     voice.setSelected (song[ids::voice].toString());
     words.refresh();
-    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+    stepsPage.setChoice (selectedLine, chosenSlot);
     voicePage.refresh();
     effectPage.refresh();
     outPage.refresh();
@@ -247,11 +248,57 @@ void PanelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifi
     refreshAll();
 }
 
+void PanelView::placeSwitches()
+{
+    /* at the right end of the label rows: PICKUP over the four pickup keys, FOLLOW over the bar */
+    const int followWidth = follow.idealWidth();
+    follow.setBounds (steps.getRight() - 3 - followWidth, steps.getY() - 1, followWidth, 18);
+    const int pickupRight = steps.getX() + juce::roundToInt (steps.keyArea (3).getRight());
+    const int pickupWidth = pickup.idealWidth();
+    pickup.setBounds (pickupRight - 3 - pickupWidth, steps.getY() - 1, pickupWidth, 18);
+    /* the paging keys at the start of the bar's label row, the line's name after them */
+    const int barLeft = steps.getX() + juce::roundToInt (steps.keyArea (4).getX());
+    rowBack.setBounds (barLeft, steps.getY() - 3, 30, 21);
+    rowNext.setBounds (rowBack.getRight() + 4, rowBack.getY(), 30, 21);
+    steps.setLabelRoom (pickupRight - pickup.getX() + 7, rowNext.getRight() + 10 - barLeft, steps.getRight() - follow.getX() + 7);
+}
+
+void PanelView::pageRow (int direction)
+{
+    const auto score = processor.score();
+    if (score == nullptr || score->lines.empty())
+        return;
+    const int lines = static_cast<int> (score->lines.size());
+    const auto barsOf = [&score] (int l) { return juce::jmax (1, score->lines[static_cast<std::size_t> (l)].withPickup->bars); };
+    int line = juce::jlimit (0, lines - 1, rowLine);
+    int bar = juce::jlimit (0, barsOf (line) - 1, rowBar) + direction;
+    if (bar < 0)
+    {
+        if (--line < 0)
+            return;
+        bar = barsOf (line) - 1;
+    }
+    else if (bar >= barsOf (line))
+    {
+        if (++line >= lines)
+            return;
+        bar = 0;
+    }
+    /* while the song plays the row follows it: paging takes the row over */
+    if (follow.getToggleState() && processor.now().line >= 0)
+        processor.song().setProperty (ids::follow, false, nullptr);
+    selectLine (line);
+    stoppedBar = bar;
+    shownLine = -2;
+}
+
 void PanelView::refreshSteps (int line, int bar, bool onBar)
 {
     std::vector<StepCell> pickupCells (4), cells;
-    juce::String label = "BAR " + juce::String (bar + 1);
-    const juce::String pickupLabel = bar == 0 ? juce::String ("PICKUP") : "BAR " + juce::String (bar);
+    const int lines = shownScore != nullptr ? static_cast<int> (shownScore->lines.size()) : 0;
+    juce::String label = "LINE " + juce::String (line + 1) + (lines > 0 ? " OF " + juce::String (lines) : juce::String());
+    /* over the pickup keys the PICKUP switch is their title; a later bar names the bar before it */
+    const juce::String pickupLabel = bar == 0 ? juce::String() : "BAR " + juce::String (bar);
     const rv::LineTake* take = nullptr;
     if (shownScore != nullptr)
         if (const auto* l = shownScore->line (line))
@@ -261,7 +308,8 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
     if (take != nullptr)
     {
         const auto notes = songState::lineEdits (processor.song(), line).notes;
-        label = "BAR " + juce::String (bar + 1) + " OF " + juce::String (take->bars);
+        if (take->bars > 1)
+            label += "   BAR " + juce::String (bar + 1) + " OF " + juce::String (take->bars);
         for (const auto& s : take->syllables)
         {
             const int b = rv::floorDiv (s.slot, slots);
@@ -315,6 +363,10 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
         }
     }
     steps.setSteps (std::move (pickupCells), std::move (cells), pickupLabel, label);
+    /* a flow of twelve steps a bar has wider keys */
+    placeSwitches();
+    rowBack.setEnabled (line > 0 || bar > 0);
+    rowNext.setEnabled (line + 1 < lines || (take != nullptr && bar + 1 < take->bars));
     steps.setBarMap (std::move (map), bar);
     steps.setPickupOff (bar == 0 && ! static_cast<bool> (processor.song()[ids::pickup]));
 
@@ -389,7 +441,7 @@ void PanelView::timerCallback()
         shownScore = score;
         shownOnBar = onBar;
         refreshSteps (line, bar, onBar);
-        stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+        stepsPage.setChoice (selectedLine, chosenSlot);
         juce::String text, legendText = "LINE";
         if (score != nullptr)
             if (const auto* l = score->line (line))
@@ -414,15 +466,9 @@ void PanelView::timerCallback()
             steps.setLamp (step, true);
         else
             steps.setLamp (-1, false);
-        barDisplay.setText (playBar < 0 ? juce::String() : juce::String (playBar + 1));
-        stepDisplay.setText (juce::String (step + 1));
     }
     else
-    {
         steps.setLamp (-1, false);
-        barDisplay.setText ({});
-        stepDisplay.setText ({});
-    }
     /* a line waits for its bar line the way a clip in Live waits for its start: its lamp blinks */
     words.setPlaying (now.line, now.waiting, (juce::Time::getMillisecondCounter() / 250) % 2 == 0);
 
@@ -536,6 +582,12 @@ void PanelView::paint (juce::Graphics& g)
         g.drawText ("LINES CHANGED: DRAG THE CLIP AGAIN", note.withTrimmedLeft (14.0f), juce::Justification::centredLeft, false);
     }
 
+    /* the pages' frame: its top line runs on from the open tab */
+    g.setColour (colour::panelHigh);
+    g.fillRoundedRectangle (pageFrame.toFloat(), 4.0f);
+    g.setColour (colour::rule);
+    g.drawRoundedRectangle (pageFrame.toFloat().reduced (0.5f), 4.0f, 1.0f);
+
     /* the help line, with the maker's address at its right */
     auto bottom = getLocalBounds().reduced (24, 0).removeFromBottom (36);
     g.setColour (colour::rule);
@@ -550,11 +602,8 @@ void PanelView::resized()
     auto area = getLocalBounds().reduced (24, 0);
     area.removeFromTop (50);
 
+    /* the line and the tempo; the step row's lamps show the step that plays */
     auto displays = area.removeFromTop (44);
-    stepDisplay.setBounds (displays.removeFromRight (64));
-    displays.removeFromRight (12);
-    barDisplay.setBounds (displays.removeFromRight (64));
-    displays.removeFromRight (12);
     bpmDisplay.setBounds (displays.removeFromRight (110));
     displays.removeFromRight (16);
     lineDisplay.setBounds (displays);
@@ -563,8 +612,6 @@ void PanelView::resized()
     auto legends = area.removeFromTop (20);
     lineLegend.setBounds (lineDisplay.getX(), legends.getY(), lineDisplay.getWidth(), 18);
     bpmLegend.setBounds (bpmDisplay.getX(), legends.getY(), bpmDisplay.getWidth(), 18);
-    barLegend.setBounds (barDisplay.getX(), legends.getY(), barDisplay.getWidth(), 18);
-    stepLegend.setBounds (stepDisplay.getX(), legends.getY(), stepDisplay.getWidth(), 18);
 
     area.removeFromTop (10);
     auto actions = area.removeFromTop (58);
@@ -580,29 +627,26 @@ void PanelView::resized()
 
     area.removeFromTop (14);
     steps.setBounds (area.removeFromTop (100));
-    /* the switches sit at the right end of the step row's label row */
-    const int followWidth = follow.idealWidth();
-    follow.setBounds (steps.getRight() - 3 - followWidth, steps.getY() - 1, followWidth, 18);
-    const int pickupWidth = pickup.idealWidth();
-    pickup.setBounds (follow.getX() - 24 - pickupWidth, steps.getY() - 1, pickupWidth, 18);
-    steps.setLabelRoom (steps.getRight() - pickup.getX() + 7);
+    placeSwitches();
 
-    area.removeFromTop (10);
-    auto keys = area.removeFromTop (52);
-    const int keyWidth = 130;
-    for (auto* key : { &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey })
+    /* the tabs on the top edge of the pages' frame */
+    area.removeFromTop (18);
+    auto tabs = area.removeFromTop (34);
+    const int tabWidth = 126;
+    for (auto* tab : { &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey })
     {
-        key->setBounds (keys.removeFromLeft (keyWidth));
-        keys.removeFromLeft (12);
+        tab->setBounds (tabs.removeFromLeft (tabWidth));
+        tabs.removeFromLeft (6);
     }
 
     /* in the help line, clear of the corner the window is sized by */
     site.setBounds (getLocalBounds().reduced (24, 0).removeFromBottom (36).withTrimmedTop (4).removeFromRight (site.idealWidth()).translated (-16, 0));
 
-    area.removeFromTop (16);
-    area.removeFromBottom (44);
+    area.removeFromBottom (46);
+    pageFrame = area;
+    const auto inside = area.reduced (16, 0).withTrimmedTop (12).withTrimmedBottom (10);
     for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
-        child->setBounds (area);
+        child->setBounds (inside);
 }
 
 /* ---------- PluginEditor ---------- */

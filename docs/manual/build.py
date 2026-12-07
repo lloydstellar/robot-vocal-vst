@@ -42,15 +42,16 @@ a share of its width and height, so it lands on an edge clear of its text), its
 name and what it does."""
 CALLOUTS = [
     ("line", (0.75, 0.0), "Line display", "The line that plays, or the line you edit, with its key and its pickup."),
-    ("tempo", (0.08, 0.0), "BPM, BAR and STEP", "Live's tempo, and the bar and step of the line that plays."),
+    ("tempo", (0.08, 0.0), "BPM", "Live's tempo, which the lines are rendered at."),
     ("drag", (0.0, 0.5), "DRAG MIDI CLIP", "Drag the song into Live as a clip with one note per line."),
     ("preview", (0.5, -0.2), "PREVIEW", "Hear the song on an example beat, without a clip."),
     ("flow", (0.5, -0.07), "FLOW", "How the syllables are placed in the bar. Under it: how many syllables the flow fits in a bar, and the tempos it suits."),
     ("voice", (0.5, -0.07), "VOICE", "The voice that raps."),
     ("steps", (0.0, 0.55), "Step row", "One bar of the line, with the pickup in front. Drag, stretch and tune syllables right here."),
+    ("paging", (0.5, -0.75), "LINE and its arrows", "Which line the step row shows. The arrows go to the line before or after, and through the bars of a longer line."),
     ("pickup", (0.84, -0.75), "PICKUP", "Off: every line starts on its bar line. On: a line may start a few steps early."),
     ("follow", (0.84, -0.75), "FOLLOW", "The step row follows what plays, or stays on the line you edit."),
-    ("pages", (0.0, 0.6), "Page keys", "WORDS, STEPS, VOICE, EFFECT and OUT open the pages below them."),
+    ("pages", (0.0, 0.6), "Page tabs", "WORDS, STEPS, VOICE, EFFECT and OUT: click a tab to open its page."),
     ("help", (0.0, 0.5), "Help line", "Point at a control and this line says what it does. Point at nothing and it gives the next step."),
     ("site", (-0.3, 0.5), "lloydstellar.nl", "The maker's website. Click it to open it in your browser."),
 ]
@@ -198,12 +199,12 @@ BODY = f"""
   <li><b>Hold on to go on.</b> If you hold a note past the end of its line, the next line follows, up to a blank line in the lyrics.</li>
 </ul>
 <h3>PICKUP</h3>
-<p>Rappers often start a line with a short word before the bar line, such as "I" in "I am the voice of the machine". This is the pickup. The <b>PICKUP</b> switch above the step row sets whether Robot Vocal does this too. New songs start with PICKUP off.</p>
+<p>Rappers often start a line with a short word before the bar line, such as "I" in "I am the voice of the machine". This is the pickup. The <b>PICKUP</b> switch above the four pickup keys sets whether Robot Vocal does this too. New songs start with PICKUP off.</p>
 <ul>
   <li><b>Off</b>: every line starts on its bar line, and the flow fits all its words in its bars. In the MIDI clip, each note runs from the bar line of its line to the bar line of the next one.</li>
   <li><b>On</b>: a line may start a few 16th notes before its bar line. Its note in the MIDI clip starts a beat early, to give the pickup room. A note that starts right on the bar line plays the line without its pickup.</li>
 </ul>
-<p>On the step row, the four keys under <b>PICKUP</b> on the left are the last four 16th notes of the bar before the line. With PICKUP off they are dark. The keys in the color groups are the 16 steps of the bar.</p>
+<p>On the step row, the four keys on the left, under the PICKUP switch, are the last four 16th notes of the bar before the line. With PICKUP off they are dark. The keys in the color groups are the 16 steps of the bar.</p>
 <p>When you switch PICKUP, the lines move, so drag the MIDI clip again (chapter 6).</p>
 <h3>Changes while the song plays</h3>
 <p>Robot Vocal renders the song again after every change. A click on the panel is heard as soon as the new version is ready, also in a line that is playing: it goes over to the new version where it is. Typing waits until you stop for a quarter of a second, so the song is not rendered again for every letter.</p>
@@ -245,6 +246,15 @@ BODY = f"""
 </ol>
 <p>The <b>KEYS</b> list on the right shows the key of every line, and how it is placed: its pickup, its bars, <b>MOVED</b> when you moved syllables by hand, the name of its own flow if it has one, and <b>END</b> at the end of a block. Click a line to see it on the step row. The lamp in front of a line is lit while the line plays, and blinks while it waits for its bar line.</p>
 <p>When you change the words of a line, what you did to it by hand stays. Syllables that are still in the line keep their step, note, length and stutter. A new syllable goes where the flow puts it, between the others.</p>
+<h3>Lines that do not fit in a bar</h3>
+{shot("words-past-the-bar", "The first line is too long for one bar: the words after \"machine,\" are red.")}
+<p>Each line has its own key, and the flow puts a line in one bar when its words fit. When they do not fit, the flow spreads the line over two bars or more, and a note that lasts one bar cuts it off. So the WORDS page shows you: the words that do not fit in the first bar of their line are red.</p>
+<p>When you type on past the bar, Robot Vocal puts the red words on a new line as soon as you type a space or Enter after them, the way a word processor moves a word to the next line. The new line gets the next key, and the lines after it each move one key up. The help line says which key the new line got. Press Ctrl+Z (Cmd+Z on a Mac) to undo it. A word you are still typing stays where it is until you type the space after it.</p>
+<ul>
+  <li>To keep a long line in one piece, give it its bars on the STEPS page. A line with 2 BARS or more is never split and never red.</li>
+  <li>A line can also turn red later, when you choose a flow that fits fewer syllables in a bar or when the tempo changes. Its text then stays as it is. Press Enter before the red words to give them a line of their own, or give the line its bars on the STEPS page.</li>
+  <li>When lines are added, drag the MIDI clip again (chapter 6).</li>
+</ul>
 </section>
 
 <section>
@@ -274,20 +284,20 @@ BODY = f"""
   <li><b>1 BAR</b> to <b>4 BARS</b> spread the line over that many bars. The lit key shows the bars the line has now.</li>
   <li><b>LINE FLOW</b> gives the line a flow of its own. <b>SONG FLOW</b> uses the flow on the panel.</li>
   <li><b>REFLOW</b> lets the flow place the line again. Its lamp is lit while syllables of the line are moved by hand.</li>
-  <li><b>LINE</b> and <b>BAR OF THE LINE</b> choose which line, and which bar of it, the step row shows.</li>
 </ul>
 <p class="note">Choosing another flow on the panel places every line again: the bars you gave a line and the syllables you moved go back to what the new flow does. Choose the flow first, then move syllables.</p>
 <h3>Lines of more than one bar</h3>
 {shot("steps-bars", "A line over two bars, with its second bar on the step row.")}
-<p>The step row shows one bar at a time. For a line of two bars or more, all its bars are drawn small above the steps, on the line next to <b>BAR 2 OF 2</b>. A mark is a syllable, taller when it is stressed, and a thin line is a held note. The bar on the step row is the brighter one. Click a bar to see it on the step row.</p>
-<p>The <b>FOLLOW</b> switch above the step row decides what the step row shows while Live plays. On, it follows the line and bar that play. Off, it stays on the line you are editing.</p>
+<p>The step row shows one bar of one line at a time. Above the steps it says which: <b>LINE 1 OF 4</b>, with <b>BAR 2 OF 2</b> after it for a line of more bars. The two arrow keys in front of it page through the song. In a line of more bars they go through its bars first, then on to the next line or back to the line before. You can also click a line in the KEYS list on the WORDS page.</p>
+<p>For a line of two bars or more, all its bars are drawn small above the steps, after BAR 2 OF 2. A mark is a syllable, taller when it is stressed, and a thin line is a held note. The bar on the step row is the brighter one. Click a bar to see it on the step row.</p>
+<p>The <b>FOLLOW</b> switch above the step row decides what the step row shows while Live plays. On, it follows the line and bar that play. Off, it stays on the line you are editing. A click on an arrow key while Live plays switches FOLLOW off, so the step row stays where you paged to.</p>
 </section>
 
 <section>
 <h2>9. The VOICE page</h2>
-{shot("page-voice", "The VOICE page with the FORMANT bank, in the key of E minor.")}
-<p>The voices come in six banks, one for each kind of voice machine. Click a bank, then click a voice. The line under the voices tells you what it sounds like.</p>
-{shot("page-voice-espeak", "The ESPEAK NG bank.")}
+{shot("page-voice", "The VOICE page with a voice of the FORMANT bank, in the key of E minor.")}
+<p>The voices come in six banks, one for each kind of voice machine. <b>VOICE</b> chooses the voice: its arrows go through every voice, bank after bank, and a click on its display lists the voices by bank. <b>BANK</b> jumps to the first voice of another bank. The line under VOICE tells you what the voice sounds like.</p>
+{shot("page-voice-espeak", "A voice of the ESPEAK NG bank.")}
 <ul>
   <li><b>NOTE</b> is the note the voice raps on, from C0 to C5. <b>VOICE</b> uses the note the voice was made for.</li>
   <li><b>KEY</b> is the key of the song (see below).</li>
@@ -376,6 +386,7 @@ BODY = f"""
 <section>
 <h2>14. Songs made with version 0.1</h2>
 <p>A Live set saved with Robot Vocal 0.1 sounds the same in this version. Its songs keep PICKUP on, so their lines start where they did and their MIDI clips still fit. The amounts on the EFFECT page start at 100, which is the effect as it was, and KEY starts with no notes lit.</p>
+<p>Robot Vocal does not split their lines by itself either: when a line runs past its bar, its words turn red, but the lyrics stay as they are, so every line keeps its key. Press Enter yourself where you want a new line.</p>
 <p>Everything else in this manual works in those songs too. To have their lines start on the bar lines, turn PICKUP off and drag the clip again.</p>
 </section>
 
@@ -386,12 +397,13 @@ BODY = f"""
     ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole, and the VOICE page says so. Copy the whole Robot Vocal.vst3 or Robot Vocal.lv2 folder again. On Windows, if Robot Vocal.vst3 in the VST3 folder is a single file, delete it first."),
     ("Robot Vocal does not load on Linux", "It needs a Linux from 2022 or later (glibc 2.35). Type ldd --version in a terminal: the first line ends with the version."),
     ("The lines do not fall on their bars", "The clip in Live is older than the lyrics. Drag the clip again when the lamp under DRAG MIDI CLIP is lit."),
-    ("Lines start before the bar line, or notes in the clip overlap", "PICKUP is on. Turn it off above the step row and drag the clip again."),
+    ("Lines start before the bar line, or notes in the clip overlap", "PICKUP is on. Turn it off above the four pickup keys and drag the clip again."),
     ("A line starts later than its note", "A line waits for the next bar line. Its lamp in the KEYS list blinks while it waits. Start the note before the bar line."),
     ("An automated change comes late", "Robot Vocal renders the song again after each change. Put the change a beat earlier, as a step, not a ramp (chapter 13)."),
     ("The syllables I moved went back", "Another flow was chosen, on the panel or by automation. It places every line again. Choose the flow first, then move syllables."),
     ("PREVIEW makes no sound", "Stop Live first. PREVIEW only plays while Live stands still."),
     ("A word sounds wrong", "Type it in brackets with its syllables and stress, such as [ro-BOT]."),
+    ("A line was split in two while I typed", "Its words ran past the bar of the line (chapter 7). Press Ctrl+Z (Cmd+Z on a Mac) to undo it, or give the line 2 BARS on the STEPS page."),
     ("A note sounds too long", "Choose the syllable on the STEPS page and press SHORTER, or drag its right edge on the step row."),
     ("A voice or an effect plays notes outside the key of the song", "Light the notes of the key with KEY on the VOICE page (chapter 9)."),
 ])}

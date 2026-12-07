@@ -8,10 +8,10 @@
 
 /**
  * The front panel, landscape: what sounds at the top (the line on a
- * fourteen-segment display, tempo, bar and step on seven-segment digits), the
- * main action and the flow and voice under it, the step row in the middle,
- * the page keys and their page below, and one line at the bottom that says
- * what the control under the mouse does.
+ * fourteen-segment display, the tempo on seven-segment digits), the main
+ * action and the flow and voice under it, the step row in the middle with
+ * keys that page through the lines, the page tabs and their page below, and
+ * one line at the bottom that says what the control under the mouse does.
  */
 class PanelView : public juce::Component, private juce::Timer, private juce::ValueTree::Listener
 {
@@ -37,6 +37,8 @@ private:
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
     void showPage (PageId page);
     void selectLine (int line);
+    /** The step row one bar on or back: through the bars of a longer line, then to the next or the line before. */
+    void pageRow (int direction);
     void stepClicked (int step, bool inPickup);
     /** The slot of a key of the step row, as it shows now (keys count from the first of the four before the bar). */
     int slotOfKey (int key) const;
@@ -45,6 +47,8 @@ private:
     /** Makes the line the step row shows the one that is edited, for an edit on the row itself. */
     void editRowLine();
     void refreshSteps (int line, int bar, bool onBar);
+    /** PICKUP, the paging keys and FOLLOW over the step row: where they go depends on how many steps the bar has. */
+    void placeSwitches();
     void refreshAll();
     void startMidiDrag();
     /** The help of the drag key, for the host and for a song with or without pickups. */
@@ -60,9 +64,7 @@ private:
 
     SegmentDisplay lineDisplay { SegmentDisplay::Kind::seg14, 28, 17.0f };
     SegmentDisplay bpmDisplay { SegmentDisplay::Kind::seg7, 4, 24.0f };
-    SegmentDisplay barDisplay { SegmentDisplay::Kind::seg7, 2, 24.0f };
-    SegmentDisplay stepDisplay { SegmentDisplay::Kind::seg7, 2, 24.0f };
-    Legend lineLegend { "LINE" }, bpmLegend { "BPM" }, barLegend { "BAR" }, stepLegend { "STEP" };
+    Legend lineLegend { "LINE" }, bpmLegend { "BPM" };
 
     KeyButton dragMidi { "DRAG MIDI CLIP", KeyButton::Style::amber };
     KeyButton preview { "PREVIEW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
@@ -70,14 +72,18 @@ private:
     Selector flow;
     Selector voice;
     StepRow steps;
+    KeyButton rowBack { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
+    KeyButton rowNext { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
     SlideSwitch pickup { "PICKUP" };
     SlideSwitch follow { "FOLLOW" };
 
-    KeyButton wordsKey { "WORDS", KeyButton::Style::dark, KeyButton::Lamp::above };
-    KeyButton stepsKey { "STEPS", KeyButton::Style::dark, KeyButton::Lamp::above };
-    KeyButton voiceKey { "VOICE", KeyButton::Style::dark, KeyButton::Lamp::above };
-    KeyButton effectKey { "EFFECT", KeyButton::Style::dark, KeyButton::Lamp::above };
-    KeyButton outKey { "OUT", KeyButton::Style::dark, KeyButton::Lamp::above };
+    PageTab wordsKey { "WORDS" };
+    PageTab stepsKey { "STEPS" };
+    PageTab voiceKey { "VOICE" };
+    PageTab effectKey { "EFFECT" };
+    PageTab outKey { "OUT" };
+    /** The frame the pages share, under their tabs. */
+    juce::Rectangle<int> pageFrame;
 
     WordsPage words;
     StepsPage stepsPage;

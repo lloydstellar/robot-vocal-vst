@@ -215,6 +215,36 @@ namespace
     juce::Font switchLegend() { return legend (11.0f, Weight::semiBold, 0.12f); }
 }
 
+PageTab::PageTab (const juce::String& label) : juce::Button (label) {}
+
+void PageTab::paintButton (juce::Graphics& g, bool highlighted, bool)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool open = getToggleState();
+    constexpr float radius = 4.0f;
+    /* the outline runs up the sides and over the top; its bottom is the frame's top line, open under the open tab */
+    juce::Path outline;
+    outline.addRoundedRectangle (area.getX() + 0.5f, area.getY() + 0.5f, area.getWidth() - 1.0f, area.getHeight() + radius, radius, radius, true, true, false, false);
+    g.saveState();
+    g.reduceClipRegion (getLocalBounds().withTrimmedBottom (open ? 0 : 1));
+    if (open)
+    {
+        g.setColour (colour::panelHigh);
+        g.fillPath (outline);
+    }
+    g.setColour (colour::rule);
+    g.strokePath (outline, juce::PathStrokeType (1.0f));
+    g.restoreState();
+    if (open)
+    {
+        g.setColour (colour::panelHigh);
+        g.fillRect (area.getX() + 1.0f, area.getBottom() - 1.0f, area.getWidth() - 2.0f, 1.0f);
+    }
+    g.setFont (legend (13.5f, Weight::semiBold, 0.08f));
+    g.setColour (open || highlighted ? colour::legend : colour::legendDim);
+    g.drawText (getButtonText(), area.translated (0.0f, 1.0f), juce::Justification::centred, false);
+}
+
 int SlideSwitch::idealWidth() const
 {
     /* the measured width leaves out the tracking of the last letters: a little extra */
@@ -657,9 +687,11 @@ void StepRow::setSteps (std::vector<StepCell> p, std::vector<StepCell> b, const 
     repaint();
 }
 
-void StepRow::setLabelRoom (int width)
+void StepRow::setLabelRoom (int pickupWidth, int barIndent, int barWidth)
 {
-    labelRoom = width;
+    pickupLabelRoom = pickupWidth;
+    labelIndent = barIndent;
+    labelRoom = barWidth;
     repaint();
 }
 
@@ -707,7 +739,7 @@ juce::Rectangle<float> StepRow::barLabelArea() const
 {
     const int slots = juce::jmax (1, static_cast<int> (bar.size()));
     const auto labels = getLocalBounds().toFloat().removeFromTop (16.0f);
-    return labels.withX (keyArea (4).getX()).withRight (keyArea (3 + slots).getRight() - static_cast<float> (labelRoom));
+    return labels.withX (keyArea (4).getX() + static_cast<float> (labelIndent)).withRight (keyArea (3 + slots).getRight() - static_cast<float> (labelRoom));
 }
 
 juce::Rectangle<float> StepRow::barMapArea (int index) const
@@ -899,7 +931,7 @@ void StepRow::paint (juce::Graphics& g)
     const auto lastPickup = keyArea (3);
 
     const auto labels = getLocalBounds().toFloat().removeFromTop (16.0f);
-    drawGroupRule (g, labels.withX (firstPickup.getX()).withRight (lastPickup.getRight()), pickupLabel);
+    drawGroupRule (g, labels.withX (firstPickup.getX()).withRight (lastPickup.getRight() - static_cast<float> (pickupLabelRoom)), pickupLabel);
     if (barMap.size() < 2)
         drawGroupRule (g, barLabelArea(), barLabel);
     else
