@@ -45,12 +45,13 @@ CALLOUTS = [
     ("tempo", (0.08, 0.0), "BPM, BAR and STEP", "Live's tempo, and the bar and step of the line that plays."),
     ("drag", (0.0, 0.5), "DRAG MIDI CLIP", "Drag the song into Live as a clip with one note per line."),
     ("preview", (0.5, -0.2), "PREVIEW", "Hear the song on an example beat, without a clip."),
-    ("flow", (0.5, -0.07), "FLOW", "How the syllables are placed in the bar."),
+    ("flow", (0.5, -0.07), "FLOW", "How the syllables are placed in the bar. Under it: how many syllables the flow fits in a bar, and the tempos it suits."),
     ("voice", (0.5, -0.07), "VOICE", "The voice that raps."),
-    ("steps", (0.0, 0.55), "Step row", "The syllables of one bar of the line, with the pickup in front."),
+    ("steps", (0.0, 0.55), "Step row", "One bar of the line, with the pickup in front. Drag, stretch and tune syllables right here."),
+    ("pickup", (0.84, -0.75), "PICKUP", "Off: every line starts on its bar line. On: a line may start a few steps early."),
     ("follow", (0.84, -0.75), "FOLLOW", "The step row follows what plays, or stays on the line you edit."),
     ("pages", (0.0, 0.6), "Page keys", "WORDS, STEPS, VOICE, EFFECT and OUT open the pages below them."),
-    ("help", (0.0, 0.5), "Help line", "Point at a control and this line says what it does."),
+    ("help", (0.0, 0.5), "Help line", "Point at a control and this line says what it does. Point at nothing and it gives the next step."),
     ("site", (-0.3, 0.5), "lloydstellar.nl", "The maker's website. Click it to open it in your browser."),
 ]
 
@@ -131,7 +132,7 @@ BODY = f"""
 <h2>1. What Robot Vocal does</h2>
 <p>Robot Vocal is an instrument plug-in. You type lyrics, and it raps them with a robot voice, every syllable on the beat of your song.</p>
 <p>Each line of the lyrics has its own key. A MIDI note on that key plays the line at the tempo of your Live set. Robot Vocal can make the MIDI clip for you: one note for every line, ready to drag into Live.</p>
-<p>It comes with {len(DATA["voices"])} voices, {len(DATA["flows"])} flows (ways to place the syllables in the bar) and effects such as vocoders, talkboxes and delays.</p>
+<p>It comes with {len(DATA["voices"])} voices, {len(DATA["flows"])} flows (ways to place the syllables in the bar) and effects such as vocoders, talkboxes and delays. Your DAW can automate the voice, the flow, the effects and more.</p>
 </section>
 
 <section>
@@ -185,18 +186,27 @@ BODY = f"""
   <li>Drag the amber <b>DRAG MIDI CLIP</b> key into the arrangement, onto the Robot Vocal track.</li>
   <li>Press play in Live.</li>
 </ol>
+<p class="note">Not sure what a control does? Point at it, and the help line at the bottom of the panel tells you. When you point at nothing for a moment, the help line says what to do next.</p>
 </section>
 
 <section>
 <h2>4. How the lines play</h2>
 <p>Every line of the lyrics is a key. The first line is C1, the second C#1, the third D1, and so on up the keyboard. You can move the first key on the OUT page.</p>
 <ul>
-  <li><b>A line starts on a bar line.</b> A note plays its line from the first bar line after the note starts.</li>
-  <li><b>Start the note a beat early for the pickup.</b> Many lines start with a short word before the bar line, such as "I" in "I am the voice of the machine". This is the pickup. If the note starts a beat before the bar line, the pickup sounds there. If the note starts right on the bar line, the line plays without a pickup: the flow fits all its words in the bar.</li>
+  <li><b>A line starts on a bar line.</b> A note plays its line from the first bar line after the note starts. Until that bar line comes, the lamp of the line in the KEYS list on the WORDS page blinks: the line is waiting, nothing is wrong.</li>
   <li><b>Let go to stop.</b> When the note stops, the line finishes the syllable it is in.</li>
   <li><b>Hold on to go on.</b> If you hold a note past the end of its line, the next line follows, up to a blank line in the lyrics.</li>
 </ul>
-<p>On the step row, the four keys under <b>PICKUP</b> are the last four 16th notes of the bar before the line. The keys in the color groups are the 16 steps of the bar.</p>
+<h3>PICKUP</h3>
+<p>Rappers often start a line with a short word before the bar line, such as "I" in "I am the voice of the machine". This is the pickup. The <b>PICKUP</b> switch above the step row sets whether Robot Vocal does this too. New songs start with PICKUP off.</p>
+<ul>
+  <li><b>Off</b>: every line starts on its bar line, and the flow fits all its words in its bars. In the MIDI clip, each note runs from the bar line of its line to the bar line of the next one.</li>
+  <li><b>On</b>: a line may start a few 16th notes before its bar line. Its note in the MIDI clip starts a beat early, to give the pickup room. A note that starts right on the bar line plays the line without its pickup.</li>
+</ul>
+<p>On the step row, the four keys under <b>PICKUP</b> on the left are the last four 16th notes of the bar before the line. With PICKUP off they are dark. The keys in the color groups are the 16 steps of the bar.</p>
+<p>When you switch PICKUP, the lines move, so drag the MIDI clip again (chapter 6).</p>
+<h3>Changes while the song plays</h3>
+<p>Robot Vocal renders the song again after every change. A click on the panel is heard as soon as the new version is ready, also in a line that is playing: it goes over to the new version where it is. Typing waits until you stop for a quarter of a second, so the song is not rendered again for every letter.</p>
 <p class="note">Robot Vocal reports a latency of 150 ms to Live. This lets the consonants before a beat sound before it. Live compensates for it automatically.</p>
 </section>
 
@@ -211,11 +221,15 @@ BODY = f"""
 <h2>6. The MIDI clip and PREVIEW</h2>
 {shot("actions", "DRAG MIDI CLIP and PREVIEW. The lamp under the drag key says the clip in Live no longer matches the lyrics.")}
 <h3>DRAG MIDI CLIP</h3>
-<p>Drag this key into the arrangement or into a clip slot. You get a clip with one note for every line. The clip starts with one bar of silence, in which the pickup of the first line comes in. After that, the clip loops the song from the bar line of the first line. The pickup of the first line is also in the last beat of the loop, so the loop runs on without a gap.</p>
+<p>Drag this key into the arrangement or into a clip slot. You get a clip with one note for every line. How the notes lie depends on the PICKUP switch (chapter 4).</p>
+<ul>
+  <li><b>PICKUP off</b>: each note runs from the bar line of its line to the bar line of the next line. The clip is the song, and it loops as a whole.</li>
+  <li><b>PICKUP on</b>: the note of a line with a pickup starts a beat before its bar line. The clip starts with one bar of silence, in which the pickup of the first line comes in. After that, the clip loops the song from the bar line of the first line. The pickup of the first line is also in the last beat of the loop, so the loop runs on without a gap.</li>
+</ul>
 <p>To make the song repeat in the arrangement, drag the right edge of the clip further to the right.</p>
-<p>When you change the lyrics, the flow or the bars of a line, the lines may move. Then a lamp lights under the key with <b>LINES CHANGED: DRAG THE CLIP AGAIN</b>. Drag the clip again and delete the old one.</p>
+<p>When you change the lyrics, the flow, the bars of a line or PICKUP, the lines may move. Then a lamp lights under the key with <b>LINES CHANGED: DRAG THE CLIP AGAIN</b>, and the help line says the same. Drag the clip again and delete the old one.</p>
 <h3>In other DAWs</h3>
-<p>Outside Live, such as in Bitwig Studio, Reaper or any DAW on Linux, DRAG MIDI CLIP gives you a MIDI file with the same notes. Drag it onto the Robot Vocal track. It starts with the bar of silence and the first pickup, then plays the song once. A MIDI file cannot say where a loop starts, so to repeat the song, loop the clip from its second bar. The lamp under the key works the same.</p>
+<p>Outside Live, such as in Bitwig Studio, Reaper or any DAW on Linux, DRAG MIDI CLIP gives you a MIDI file with the same notes. Drag it onto the Robot Vocal track. The file plays the song once. A MIDI file cannot say where a loop starts. With PICKUP off that does not matter: loop the whole clip. With PICKUP on, the file starts with the bar of silence and the first pickup, so loop the clip from its second bar. The lamp under the key works the same.</p>
 <h3>PREVIEW</h3>
 <p>Press <b>PREVIEW</b> to hear the song without dragging a clip. Robot Vocal plays the lines as the clip would, at Live's tempo, round and round, on an example beat that suits the flow. Change the flow or the voice and you hear the result as soon as it is ready.</p>
 <p>PREVIEW only works while Live stands still. It stops when you press play in Live. The example beat is never part of an export.</p>
@@ -229,7 +243,8 @@ BODY = f"""
   <li>Leave a blank line between verses. A blank line ends a block: a held note does not go on past it.</li>
   <li>If a word is split into syllables the wrong way, type it in brackets with a hyphen between the syllables and the stressed syllable in capitals, for example <code>[ro-BOT]</code>.</li>
 </ol>
-<p>The <b>KEYS</b> list on the right shows the key of every line, and how it is placed: its pickup, its bars, <b>MOVED</b> when you moved syllables by hand, the name of its own flow if it has one, and <b>END</b> at the end of a block. Click a line to see it on the step row.</p>
+<p>The <b>KEYS</b> list on the right shows the key of every line, and how it is placed: its pickup, its bars, <b>MOVED</b> when you moved syllables by hand, the name of its own flow if it has one, and <b>END</b> at the end of a block. Click a line to see it on the step row. The lamp in front of a line is lit while the line plays, and blinks while it waits for its bar line.</p>
+<p>When you change the words of a line, what you did to it by hand stays. Syllables that are still in the line keep their step, note, length and stutter. A new syllable goes where the flow puts it, between the others.</p>
 </section>
 
 <section>
@@ -244,7 +259,16 @@ BODY = f"""
   <li><b>STUTTER</b> repeats the start of the syllable 2, 4 or 8 times: ro-ro-ro-robot.</li>
   <li>Click a key on the keyboard to give the syllable its own note. The dot marks the song's note. <b>BASE NOTE</b> puts the syllable back on it.</li>
 </ol>
-<p class="note">On its own, a flow lets a syllable sound 2 steps at most, and 3 at the end of a phrase. Only LONGER makes it longer.</p>
+<p class="note">On its own, a flow lets a syllable sound 2 steps at most, and 3 at the end of a phrase. Only LONGER makes it longer. With PICKUP off, a syllable cannot move before the bar line of its line.</p>
+<h3>On the step row itself</h3>
+<p>You can also change a syllable right on the step row, without the keys of this page:</p>
+<ul>
+  <li>Drag a syllable to another step to move it.</li>
+  <li>Drag the right edge of a syllable to set how long it sounds.</li>
+  <li>Turn the mouse wheel over a syllable to move its note up or down, a semitone for each notch. A syllable with a note of its own shows that note on its key.</li>
+</ul>
+<p>Each of these opens the STEPS page with the syllable chosen, so you can go on with the keys there.</p>
+<p>When the song has a key (chapter 9), the keyboard on this page shows it: white keys outside the key are darker, black keys in the key are lighter.</p>
 <h3>A line</h3>
 <ul>
   <li><b>1 BAR</b> to <b>4 BARS</b> spread the line over that many bars. The lit key shows the bars the line has now.</li>
@@ -252,31 +276,55 @@ BODY = f"""
   <li><b>REFLOW</b> lets the flow place the line again. Its lamp is lit while syllables of the line are moved by hand.</li>
   <li><b>LINE</b> and <b>BAR OF THE LINE</b> choose which line, and which bar of it, the step row shows.</li>
 </ul>
+<p class="note">Choosing another flow on the panel places every line again: the bars you gave a line and the syllables you moved go back to what the new flow does. Choose the flow first, then move syllables.</p>
+<h3>Lines of more than one bar</h3>
+{shot("steps-bars", "A line over two bars, with its second bar on the step row.")}
+<p>The step row shows one bar at a time. For a line of two bars or more, all its bars are drawn small above the steps, on the line next to <b>BAR 2 OF 2</b>. A mark is a syllable, taller when it is stressed, and a thin line is a held note. The bar on the step row is the brighter one. Click a bar to see it on the step row.</p>
 <p>The <b>FOLLOW</b> switch above the step row decides what the step row shows while Live plays. On, it follows the line and bar that play. Off, it stays on the line you are editing.</p>
 </section>
 
 <section>
 <h2>9. The VOICE page</h2>
-{shot("page-voice", "The VOICE page with the FORMANT bank.")}
+{shot("page-voice", "The VOICE page with the FORMANT bank, in the key of E minor.")}
 <p>The voices come in six banks, one for each kind of voice machine. Click a bank, then click a voice. The line under the voices tells you what it sounds like.</p>
 {shot("page-voice-espeak", "The ESPEAK NG bank.")}
 <ul>
-  <li><b>NOTE</b> is the note the voice raps on. <b>VOICE</b> uses the note the voice was made for.</li>
+  <li><b>NOTE</b> is the note the voice raps on, from C0 to C5. <b>VOICE</b> uses the note the voice was made for.</li>
+  <li><b>KEY</b> is the key of the song (see below).</li>
   <li><b>FEEL</b> moves each vowel a little after its step, as a share of the consonants before it. At 0 % the vowel is exactly on the step, where robot voices sound best.</li>
   <li><b>GATE</b> sets how long syllables sound within their steps. <b>FLOW</b> uses what the flow does.</li>
 </ul>
 <p>The VOICE display on the panel also chooses the voice: use the arrows, or click the display for a list by bank.</p>
+<h3>KEY</h3>
+<p>Some voices and effects add notes of their own: a singing voice sings a little tune, a vocoder plays a chord, a comb filter rings. These notes can clash with the key of your song. KEY keeps them in it.</p>
+<p>KEY is one octave of keys, with a lamp on each note of the key. Click a key to light or darken its note. Shift-click a key for the major scale from that note, Alt-click (Option-click on a Mac) for the minor scale. With no lamp lit, as in a new song, nothing is held to a key.</p>
+<p>In a key:</p>
+<ul>
+  <li>the tunes the singing voices sing by themselves move to the nearest note of the key;</li>
+  <li>with NOTE set to VOICE, the note of the voice moves into the key;</li>
+  <li>BRAZEN HEAD II takes the third and the fifth of its chords from the key;</li>
+  <li>TIN CAN and TIGHT DELAY ring on a note of the key.</li>
+</ul>
+<p>Notes you choose yourself stay as they are: NOTE, when it is set to a note, and the notes you give syllables on the STEPS page.</p>
 </section>
 
 <section>
 <h2>10. The EFFECT page</h2>
-{shot("page-effect", "The EFFECT page.")}
+{shot("page-effect", "The EFFECT page with an effect of each kind, and how much of each.")}
 <ul>
   <li><b>ROBOT</b> is the effect on the voice itself: vocoders, talkboxes, a speech chip and more. The vocoders and talkboxes play on the note set on the VOICE page.</li>
   <li><b>MOTION</b> comes after the robot: ensembles, filter sweeps, beat repeats, panning.</li>
   <li><b>SPACE</b> is the room around the voice: delays on the beat and plate reverbs.</li>
 </ul>
-<p>The tables at the end of this manual describe every effect.</p>
+<p>The tables at the end of this manual describe every effect. New songs start without effects: the voices sound robotic on their own.</p>
+<h3>How much of each</h3>
+<p>Under each effect you set how much of it you hear, in percent. At 100 an effect sounds as it is made, which is where every amount starts. Without an effect, its amounts are dark.</p>
+<ul>
+  <li><b>ROBOT MIX</b>, 0 to 100: how much of the robot you hear. At 0 you hear the bare voice, at the level of the robot.</li>
+  <li><b>MOTION DEPTH</b>, 0 to 100: how much of the movement you hear. At 0 there is no movement.</li>
+  <li><b>SPACE MIX</b>, 0 to 200: how loud the delay or reverb is. At 200 it is twice as loud as made.</li>
+  <li><b>SPACE TIME</b>, 25 to 400: how long the delay or reverb rings. A delay gives more or fewer echoes, still on the beat. A plate gets a longer or shorter tail.</li>
+</ul>
 </section>
 
 <section>
@@ -288,36 +336,76 @@ BODY = f"""
   <li><b>DRAG AUDIO</b> gives you the song as a WAV file at the tempo of your set. It is the loop of the MIDI clip, starting on the bar line of the first line. Drag it onto an audio track.</li>
   <li><b>SIZE</b> sets the size of the window. New windows open at the size you chose last.</li>
 </ul>
+<p>The text under the keys sums up how notes start and stop the lines, for the PICKUP setting of the song.</p>
 </section>
 
 <section>
-<h2>12. Choosing from a list</h2>
-<p>Click a display, such as the FLOW display, to open its list. The flows come in four groups by tempo. Point at a group to see its flows, then click one. The lit lamp marks the current choice.</p>
+<h2>12. Displays and lists</h2>
+<p>Every display with arrows next to it, such as FLOW, NOTE or SPACE MIX, can be set in three ways:</p>
+<ul>
+  <li>Click the arrows for the choice before or after.</li>
+  <li>Turn the mouse wheel over the display, or drag on it: up or to the right for the next choice, down or to the left for the one before. It stops at the first and the last choice.</li>
+  <li>Click the display to open its list.</li>
+</ul>
+<p>The flows come in four groups by tempo. Point at a group to see its flows, then click one. The lit lamp marks the current choice.</p>
 <div class="pair">{shot("menu-flow", "The FLOW list, by tempo.")}{shot("menu-flow-group", "The flows from 120 to 145 BPM.")}</div>
 </section>
 
 <section>
-<h2>13. When something does not work</h2>
+<h2>13. Automation</h2>
+<p>Your DAW can automate the settings of the song, show them in its own view of the plug-in and, in DAWs that have it, randomize them. You find them where your DAW lists the parameters of a plug-in, such as the automation lanes of the track in Live.</p>
+{table(["Parameter", "Values", "On the panel"], cls="keep", rows=[
+    ("Level", "-60 to +6 dB", "Not on the panel: the volume of Robot Vocal"),
+    ("Voice", f"The {len(DATA['voices'])} voices", "VOICE"),
+    ("Flow", f"The {len(DATA['flows'])} flows", "FLOW"),
+    ("Robot", f"The {len(DATA['robots'])} robots, DRY first", "ROBOT on the EFFECT page"),
+    ("Motion", f"The {len(DATA['motions'])} motions, NONE first", "MOTION on the EFFECT page"),
+    ("Space", f"The {len(DATA['spaces'])} spaces, NONE first", "SPACE on the EFFECT page"),
+    ("Note", "Voice, C0 to C5", "NOTE on the VOICE page"),
+    ("Feel", "0 to 40 %", "FEEL on the VOICE page"),
+    ("Gate", "Flow, 50 to 100 %", "GATE on the VOICE page"),
+    ("Robot Mix", "0 to 100 %", "ROBOT MIX on the EFFECT page"),
+    ("Motion Depth", "0 to 100 %", "MOTION DEPTH on the EFFECT page"),
+    ("Space Mix", "0 to 200 %", "SPACE MIX on the EFFECT page"),
+    ("Space Time", "25 to 400 %", "SPACE TIME on the EFFECT page"),
+])}
+<p>A parameter and its display on the panel are one setting: change one and the other follows. A flow chosen by automation places every line again, as one chosen on the panel does.</p>
+<p>Every change makes Robot Vocal render the song again. It waits until the parameter has stood still for a quarter of a second, so a ramp is rendered once, at its last value. Rendering then takes a moment. Automation works best as a step at the start of a part of the song, such as another voice in the chorus or more delay on the last line. Put the step a beat before you want to hear it.</p>
+</section>
+
+<section>
+<h2>14. Songs made with version 0.1</h2>
+<p>A Live set saved with Robot Vocal 0.1 sounds the same in this version. Its songs keep PICKUP on, so their lines start where they did and their MIDI clips still fit. The amounts on the EFFECT page start at 100, which is the effect as it was, and KEY starts with no notes lit.</p>
+<p>Everything else in this manual works in those songs too. To have their lines start on the bar lines, turn PICKUP off and drag the clip again.</p>
+</section>
+
+<section>
+<h2>15. When something does not work</h2>
 {table(["Problem", "What to do"], cls="keep", rows=[
     ("Robot Vocal does not show up in Live", "Check that the plug-in is in the right folder (chapter 2). In Live's Settings, Plug-Ins, turn on the system folders and click Rescan. On a Mac, run the install script."),
     ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole, and the VOICE page says so. Copy the whole Robot Vocal.vst3 or Robot Vocal.lv2 folder again. On Windows, if Robot Vocal.vst3 in the VST3 folder is a single file, delete it first."),
     ("Robot Vocal does not load on Linux", "It needs a Linux from 2022 or later (glibc 2.35). Type ldd --version in a terminal: the first line ends with the version."),
     ("The lines do not fall on their bars", "The clip in Live is older than the lyrics. Drag the clip again when the lamp under DRAG MIDI CLIP is lit."),
+    ("Lines start before the bar line, or notes in the clip overlap", "PICKUP is on. Turn it off above the step row and drag the clip again."),
+    ("A line starts later than its note", "A line waits for the next bar line. Its lamp in the KEYS list blinks while it waits. Start the note before the bar line."),
+    ("An automated change comes late", "Robot Vocal renders the song again after each change. Put the change a beat earlier, as a step, not a ramp (chapter 13)."),
+    ("The syllables I moved went back", "Another flow was chosen, on the panel or by automation. It places every line again. Choose the flow first, then move syllables."),
     ("PREVIEW makes no sound", "Stop Live first. PREVIEW only plays while Live stands still."),
     ("A word sounds wrong", "Type it in brackets with its syllables and stress, such as [ro-BOT]."),
-    ("A note sounds too long", "Choose the syllable on the STEPS page and press SHORTER."),
+    ("A note sounds too long", "Choose the syllable on the STEPS page and press SHORTER, or drag its right edge on the step row."),
+    ("A voice or an effect plays notes outside the key of the song", "Light the notes of the key with KEY on the VOICE page (chapter 9)."),
 ])}
 </section>
 
 <section class="tables">
-<h2>14. Flows</h2>
+<h2>16. Flows</h2>
 <p>The BPM column is the tempo range a flow suits best, though every flow works at any tempo. Syllables is how many syllables the flow puts in a bar.</p>
 {flows_table()}
 
-<h2>15. Voices</h2>
+<h2>17. Voices</h2>
 {voices_table()}
 
-<h2>16. Effects</h2>
+<h2>18. Effects</h2>
 <h3>Robot</h3>
 {effects_table("robots", "Robot")}
 <h3>Motion</h3>

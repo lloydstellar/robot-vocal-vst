@@ -3,6 +3,7 @@
 
 #include "dsp/Effect.h"
 #include "score/FlowPreset.h"
+#include "score/Scale.h"
 #include "ui/FlowMenu.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -118,9 +119,8 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     std::vector<StepRow*> rows;
     findAll<StepRow> (*editor, rows);
     parts->setProperty ("steps", area (*editor, *rows.front()));
-    std::vector<SlideSwitch*> switches;
-    findAll<SlideSwitch> (*editor, switches);
-    parts->setProperty ("follow", area (*editor, *switches.front()));
+    parts->setProperty ("pickup", area (*editor, *key (*editor, "PICKUP")));
+    parts->setProperty ("follow", area (*editor, *key (*editor, "FOLLOW")));
     parts->setProperty ("pages", area (*editor, *key (*editor, "WORDS")));
     std::vector<SiteLink*> links;
     findAll<SiteLink> (*editor, links);
@@ -143,6 +143,12 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     auto& wordsKey = *key (*editor, "WORDS");
     for (const juce::String page : { "WORDS", "STEPS", "VOICE", "EFFECT", "OUT" })
     {
+        /* VOICE in E minor and EFFECT with an effect of each kind, so that KEY and the amounts are lit */
+        auto& song = plugin.song();
+        song.setProperty (songState::ids::keyNotes, page == "VOICE" ? rv::scale::minor (4) : 0, nullptr);
+        song.setProperty (songState::ids::effect, page == "EFFECT" ? "brazen1" : "dry", nullptr);
+        song.setProperty (songState::ids::motion, page == "EFFECT" ? "ensemble" : "none", nullptr);
+        song.setProperty (songState::ids::space, page == "EFFECT" ? "delay316" : "none", nullptr);
         key (*editor, page)->triggerClick();
         runMessageLoop (200);
         if (page == "STEPS")
@@ -160,28 +166,16 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     runMessageLoop (200);
     save (below (wordsKey), "page-voice-espeak");
 
-    /* the flow list, a group of it, and the voice list */
-    auto* flow = selector (*editor, "The flow");
-    std::vector<SegmentDisplay*> flowDisplay;
-    findAll<SegmentDisplay> (*flow, flowDisplay);
-    const auto flows = FlowMenu::make (false);
-    juce::PopupMenu groups;
-    juce::PopupMenu electro;
-    juce::String shown;
-    for (std::size_t i = 0; i < flows.choices.size(); ++i)
-    {
-        if (flows.groups[i] != shown)
-        {
-            shown = flows.groups[i];
-            juce::PopupMenu sub;
-            sub.addItem (1000, shown);
-            groups.addSubMenu (shown, sub, true, nullptr, shown == "120-145 BPM");
-        }
-        if (flows.groups[i] == "120-145 BPM")
-            electro.addItem (static_cast<int> (i) + 1, flows.choices[i].second, true, flows.choices[i].first == "robot8");
-    }
-    snapMenu (groups, *flowDisplay.front(), "menu-flow");
-    snapMenu (electro, *flowDisplay.front(), "menu-flow-group");
+    /* the first line over two bars in COUNTDOWN: the step row with every bar of it small above the steps, its second bar shown */
+    plugin.song().setProperty (songState::ids::flow, "countdown", nullptr);
+    key (*editor, "STEPS")->triggerClick();
+    key (*editor, "2 BARS")->triggerClick();
+    for (int waited = 0; waited < 10'000 && (plugin.rendering() || plugin.score()->lines[0].withPickup->bars != 2); waited += 50)
+        runMessageLoop (50);
+    rows.front()->onBar (1);
+    runMessageLoop (300);
+    const auto row = editor->getLocalArea (rows.front(), rows.front()->getLocalBounds()).expanded (14, 10);
+    save (snap().getClippedImage (row), "steps-bars");
 
     /* the tables at the end */
     juce::Array<juce::var> flowRows;
@@ -226,6 +220,29 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     data->setProperty ("spaces", presets (rv::robotPresets::spaces()));
     const auto json = manualFolder().getChildFile ("data.json");
     json.replaceWithText (juce::JSON::toString (juce::var (data.get())));
+
+    /* the flow list and a group of it, last as popups fail on a bare X server */
+    auto* flow = selector (*editor, "The flow");
+    std::vector<SegmentDisplay*> flowDisplay;
+    findAll<SegmentDisplay> (*flow, flowDisplay);
+    const auto flows = FlowMenu::make (false);
+    juce::PopupMenu groups;
+    juce::PopupMenu electro;
+    juce::String shown;
+    for (std::size_t i = 0; i < flows.choices.size(); ++i)
+    {
+        if (flows.groups[i] != shown)
+        {
+            shown = flows.groups[i];
+            juce::PopupMenu sub;
+            sub.addItem (1000, shown);
+            groups.addSubMenu (shown, sub, true, nullptr, shown == "120-145 BPM");
+        }
+        if (flows.groups[i] == "120-145 BPM")
+            electro.addItem (static_cast<int> (i) + 1, flows.choices[i].second, true, flows.choices[i].first == "robot8");
+    }
+    snapMenu (groups, *flowDisplay.front(), "menu-flow");
+    snapMenu (electro, *flowDisplay.front(), "menu-flow-group");
 
     plugin.editorBeingDeleted (editor.get());
 }
