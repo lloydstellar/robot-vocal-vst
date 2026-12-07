@@ -62,7 +62,7 @@ namespace hostParameters
         const std::vector<Definition>& definitions()
         {
             static const std::vector<Definition> all = [] {
-                std::vector<std::pair<juce::var, juce::String>> voices, flows, notes { { -1, "Voice" } }, gates { { -1.0, "Flow" } };
+                std::vector<std::pair<juce::var, juce::String>> voices, flows, notes { { -1, "Its Own" } }, gates { { -1.0, "From Flow" } };
                 for (const auto& v : rv::VoiceRegistry::standard()->all())
                     voices.emplace_back (juce::String (v.id), juce::String (v.name));
                 for (const auto& f : rv::FlowPreset::all())
@@ -77,9 +77,9 @@ namespace hostParameters
                     list ("robot", "Robot", ids::effect, presets (rv::robotPresets::robots()), "dry"),
                     list ("motion", "Motion", ids::motion, presets (rv::robotPresets::motions()), "none"),
                     list ("space", "Space", ids::space, presets (rv::robotPresets::spaces()), "none"),
-                    list ("note", "Note", ids::note, notes, -1),
-                    percent ("feel", "Feel", ids::feel, 0.0f, 40.0f, 5.0f, 0.0),
-                    list ("gate", "Gate", ids::gate, gates, -1.0),
+                    list ("note", "Note It Raps On", ids::note, notes, -1),
+                    percent ("feel", "Laid Back", ids::feel, 0.0f, 40.0f, 5.0f, 0.0),
+                    list ("gate", "Syllable Length", ids::gate, gates, -1.0),
                     percent ("robotMix", "Robot Mix", ids::robotMix, 0.0f, 100.0f, 10.0f, 1.0),
                     percent ("motionDepth", "Motion Depth", ids::motionDepth, 0.0f, 100.0f, 10.0f, 1.0),
                     percent ("spaceMix", "Space Mix", ids::spaceMix, 0.0f, 200.0f, 10.0f, 1.0),

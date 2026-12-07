@@ -121,8 +121,8 @@ private:
 };
 
 /**
- * STEPS: the syllable chosen on the step row (when it starts, how long it
- * sounds, its note, a stutter) and its line (its own flow, back to the flow).
+ * STEPS: the syllable chosen on the step row: when it starts, how long it
+ * sounds, a stutter and its note.
  */
 class StepsPage : public Page
 {
@@ -177,31 +177,41 @@ private:
     KeyButton shorter { "SHORTER" };
     KeyButton longer { "LONGER" };
     KeyButton stutter { "STUTTER", KeyButton::Style::dark, KeyButton::Lamp::onCap };
-    KeyButton base { "BASE NOTE" };
-    KeyButton reflow { "REFLOW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
     NoteKeyboard keyboard;
-    Selector lineFlow;
-    juce::String syllableText, lineText;
+    juce::String syllableText;
 };
 
-/** FLOW: how the syllables of every line go on the steps, from the flows in four groups by tempo. */
+/**
+ * FLOW: how the syllables of every line go on the steps, from the flows in
+ * four folders by tempo; for all lines how far vowels lie after the beat and
+ * how long syllables sound; for the line being edited a flow of its own and
+ * the way back to what the flow does.
+ */
 class FlowPage : public Page
 {
 public:
     explicit FlowPage (PluginProcessor&);
+
+    /** The line being edited, which FLOW OF THIS LINE and REFLOW work on. */
+    void setLine (int line);
 
     void refresh() override;
     void resized() override;
     void paint (juce::Graphics&) override;
 
 private:
+    rv::SongLine edits() const;
+    void edit (const rv::SongLine& next);
+
     Browser flows;
+    Selector feel, gate, lineFlow;
+    KeyButton reflow { "REFLOW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
+    int line = 0;
 };
 
 /**
  * VOICE: the voice, in banks of one engine each as a synth keeps its patches,
- * the note it raps on, the song's key, how far its vowels sit after the step,
- * and how long it holds them.
+ * the note it raps on and the song's key.
  */
 class VoicePage : public Page
 {
@@ -216,8 +226,7 @@ private:
     Browser voices;
     /* the bank of the ESPEAK NG voices when eSpeak NG cannot read its data, so they would be silent */
     juce::String silentBank;
-    Selector note, feel, gate;
-    KeyPicker key;
+    Selector note, key;
 };
 
 /** EFFECT: the robot effect, the movement after it and the room around it, each a folder of presets, and how much of each. */

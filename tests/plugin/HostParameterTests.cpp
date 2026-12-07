@@ -46,12 +46,12 @@ TEST_CASE ("the host lists LEVEL and the song's settings, at the song's values",
     juce::StringArray names;
     for (auto* p : plugin.getParameters())
         names.add (p->getName (100));
-    CHECK (names.joinIntoString (", ") == "Level, Voice, Flow, Robot, Motion, Space, Note, Feel, Gate, Robot Mix, Motion Depth, Space Mix, Space Time");
+    CHECK (names.joinIntoString (", ") == "Level, Voice, Flow, Robot, Motion, Space, Note It Raps On, Laid Back, Syllable Length, Robot Mix, Motion Depth, Space Mix, Space Time");
     CHECK (shown (parameter (plugin, "voice")) == "UNIT ONE");
     CHECK (shown (parameter (plugin, "flow")) == "ROBOT 8THS");
     CHECK (shown (parameter (plugin, "robot")) == "DRY");
-    CHECK (shown (parameter (plugin, "note")) == "Voice");
-    CHECK (shown (parameter (plugin, "gate")) == "Flow");
+    CHECK (shown (parameter (plugin, "note")) == "Its Own");
+    CHECK (shown (parameter (plugin, "gate")) == "From Flow");
     CHECK (shown (parameter (plugin, "feel")) == "0");
     CHECK (parameter (plugin, "feel").getLabel() == "%");
     CHECK (shown (parameter (plugin, "robotMix")) == "100");
@@ -87,7 +87,7 @@ TEST_CASE ("what the host sets goes into the song, and what the panel sets reach
     song.setProperty (ids::gate, -1.0, nullptr);
     CHECK (shown (parameter (plugin, "voice")) == juce::String (voice.name));
     CHECK (shown (parameter (plugin, "feel")) == "15");
-    CHECK (shown (parameter (plugin, "gate")) == "Flow");
+    CHECK (shown (parameter (plugin, "gate")) == "From Flow");
     runMessageLoop (200);
     CHECK (song[ids::voice].toString() == juce::String (voice.id));
     CHECK (static_cast<double> (song[ids::gate]) < 0.0);

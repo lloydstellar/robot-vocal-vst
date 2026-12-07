@@ -534,7 +534,7 @@ TEST_CASE ("the amounts on the EFFECT page are off without their effect, and set
     plugin.editorBeingDeleted (editor.get());
 }
 
-TEST_CASE ("KEY on the VOICE page lights the notes of the song's key", "[plugin][editor][key]")
+TEST_CASE ("KEY OF THE SONG on the VOICE page names each key, a major key together with its minor", "[plugin][editor][key]")
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
@@ -543,24 +543,34 @@ TEST_CASE ("KEY on the VOICE page lights the notes of the song's key", "[plugin]
     REQUIRE (editor != nullptr);
     findKey (*editor, "VOICE")->triggerClick();
     runMessageLoop (100);
-    auto* picker = findChild<KeyPicker> (*editor);
-    REQUIRE (picker != nullptr);
+    std::vector<Selector*> selectors;
+    findAll<Selector> (*editor, selectors);
+    Selector* key = nullptr;
+    for (auto* s : selectors)
+        if (s->getTooltip().startsWith ("KEY OF THE SONG"))
+            key = s;
+    REQUIRE (key != nullptr);
+    CHECK (key->selected() == "0");
     CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == 0);
 
-    /* low on a white key, under the black ones: A is the sixth of seven */
-    const auto keys = picker->getLocalBounds().toFloat().withTrimmedBottom (21.0f);
-    const auto onA = juce::Point<float> (keys.getWidth() * 5.5f / 7.0f, keys.getHeight() * 0.85f);
-    const auto onGSharp = juce::Point<float> (keys.getWidth() * 5.0f / 7.0f, keys.getHeight() * 0.3f);
-    const auto click = [picker] (juce::Point<float> at, juce::ModifierKeys mods) {
-        picker->mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), at, mods, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, picker, picker,
-                           juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false });
-    };
-    click (onA, juce::ModifierKeys::shiftModifier);
-    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == rv::scale::major (9));
-    click (onGSharp, {});
-    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == (rv::scale::major (9) & ~(1 << 8)));
-    click (onA, juce::ModifierKeys::altModifier);
-    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == rv::scale::minor (9));
+    /* the first key after NONE: C major, which has the notes of A minor */
+    std::vector<KeyButton*> arrows;
+    findAll<KeyButton> (*key, arrows);
+    REQUIRE (arrows.size() == 2);
+    arrows[1]->triggerClick();
+    runMessageLoop (100);
+    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == rv::scale::major (0));
+    CHECK (rv::scale::major (0) == rv::scale::minor (9));
+
+    /* E minor shows as G major, notes lit one by one in a 0.2 build as a choice of their own */
+    plugin.song().setProperty (songState::ids::keyNotes, rv::scale::minor (4), nullptr);
+    runMessageLoop (100);
+    CHECK (key->selected() == juce::String (rv::scale::major (7)));
+    const int own = rv::scale::major (9) & ~(1 << 8);
+    plugin.song().setProperty (songState::ids::keyNotes, own, nullptr);
+    runMessageLoop (100);
+    CHECK (key->selected() == juce::String (own));
+    plugin.song().setProperty (songState::ids::keyNotes, rv::scale::minor (4), nullptr);
     runMessageLoop (200);
     writeSnapshot (*editor, "panel-voice-key");
 

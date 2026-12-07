@@ -257,14 +257,13 @@ BODY = f"""
 <section>
 <h2>8. The STEPS page</h2>
 {shot("page-steps", "The STEPS page with the syllable \"voice\" chosen on the step row.")}
-<p>On this page you change one syllable, or one line.</p>
-<h3>A syllable</h3>
+<p>On this page you change one syllable: when it starts, how long it sounds, a stutter and its note.</p>
 <ol class="steps">
   <li>Click a syllable on the step row. A ring shows it is chosen, and its name, step and note appear at the top of the page.</li>
   <li><b>EARLIER</b> and <b>LATER</b> move it one step. The other syllables of the line stay where they are. You can also click an empty step: the chosen syllable moves there, as long as it fits between the syllables before and after it.</li>
   <li><b>SHORTER</b> and <b>LONGER</b> set how many steps it sounds. The bar under the steps after a syllable shows how long it sounds. A syllable can sound up to the next syllable. For a longer note, move the next syllable later.</li>
   <li><b>STUTTER</b> repeats the start of the syllable 2, 4 or 8 times: ro-ro-ro-robot. The repeats always end before the next syllable starts. When there is little room they get shorter, and with no room at all the syllable sounds without them.</li>
-  <li>Click a key on the keyboard to give the syllable its own note. The dot marks the song's note. <b>BASE NOTE</b> puts the syllable back on it.</li>
+  <li>Click a key on the keyboard under <b>NOTE</b> to give the syllable a note of its own, for a melody. The key with the dot is the note the voice raps on, set with NOTE IT RAPS ON on the VOICE page. Click that key to put the syllable back on it.</li>
 </ol>
 <p class="note">On its own, a flow lets a syllable sound 2 steps at most, and 3 at the end of a phrase. Only LONGER makes it longer. With PICKUP off, a syllable cannot move before the bar line of its line.</p>
 <h3>On the step row itself</h3>
@@ -276,12 +275,7 @@ BODY = f"""
 </ul>
 <p>Each of these opens the STEPS page with the syllable chosen, so you can go on with the keys there.</p>
 <p>When the song has a key (chapter 10), the keyboard on this page shows it: white keys outside the key are darker, black keys in the key are lighter.</p>
-<h3>A line</h3>
-<ul>
-  <li><b>LINE FLOW</b> gives the line a flow of its own. <b>SONG FLOW</b> uses the flow of the FLOW page.</li>
-  <li><b>REFLOW</b> lets the flow place the line again. Its lamp is lit while syllables of the line are moved by hand.</li>
-</ul>
-<p class="note">Choosing another flow on the FLOW page places every line again: the syllables you moved go back to what the new flow does. Choose the flow first, then move syllables.</p>
+<p class="note">Choosing another flow on the FLOW page places every line again: the syllables you moved go back to what the new flow does. Choose the flow first, then move syllables. REFLOW on the FLOW page puts the syllables of one line back.</p>
 <h3>Paging through the lines</h3>
 <p>The step row shows one line at a time. Above the steps it says which: <b>LINE 1 OF 4</b>. The two arrow keys in front of it go to the line before and the next line. You can also click a line in the list on the WORDS page.</p>
 <p>The <b>FOLLOW</b> switch above the step row decides what the step row shows while Live plays. On, it follows the line and bar that play. Off, it stays on the line you are editing. A click on an arrow key while Live plays switches FOLLOW off, so the step row stays where you paged to.</p>
@@ -291,7 +285,18 @@ BODY = f"""
 <h2>9. The FLOW page</h2>
 {shot("page-flow", "The FLOW page with ROBOT 8THS, in the folder of 120 to 145 BPM.")}
 <p>The flow decides where the syllables of each line fall in its bar. The flows are in four folders, by the tempo they suit best. Click a folder on the left to see its flows on the right, then click a flow. The lit flow is the one the song uses, and its name also stands next to its folder. Under the list, the page says how many syllables the flow fits in a bar and which tempos it suits. Point at a flow and the help line tells you the same before you choose it.</p>
-<p>Choosing another flow places every line again, also the syllables you moved by hand. So choose the flow first, then move syllables. To give one line a flow of its own, use LINE FLOW on the STEPS page. Chapter 17 lists every flow.</p>
+<p>Choosing another flow places every line again, also the syllables you moved by hand. So choose the flow first, then move syllables. Chapter 17 lists every flow.</p>
+<h3>All lines</h3>
+<ul>
+  <li><b>LAID BACK</b> lets each vowel land a little after its step, by a share of the consonants before it, for a looser feel. <b>ON THE BEAT</b> puts every vowel right on its step, where robot voices sound tightest. New songs start there.</li>
+  <li><b>SYLLABLE LENGTH</b> sets how long each syllable sounds within its steps: at 50 % short and choppy, at 100 % held up to the next step. <b>FROM FLOW</b> does what the flow does.</li>
+</ul>
+<h3>One line</h3>
+<p>On the right, under the name of the line you are editing:</p>
+<ul>
+  <li><b>FLOW OF THIS LINE</b> gives the line a flow of its own. <b>SAME AS SONG</b> uses the flow chosen in the list.</li>
+  <li><b>REFLOW</b> lets the flow place the line again, so syllables you moved by hand go back. Its lamp is lit while syllables of the line are moved by hand.</li>
+</ul>
 </section>
 
 <section>
@@ -300,22 +305,20 @@ BODY = f"""
 <p>The voices come in six banks, one for each kind of voice machine. The banks are the folders on the left: click one to see its voices on the right, then click a voice. The lit voice is the one the song uses, and its name also stands next to its bank. The line under the list tells you what the voice sounds like.</p>
 {shot("page-voice-espeak", "A voice of the ESPEAK NG bank.")}
 <ul>
-  <li><b>NOTE</b> is the note the voice raps on, from C0 to C5. <b>VOICE</b> uses the note the voice was made for.</li>
-  <li><b>KEY</b> is the key of the song (see below).</li>
-  <li><b>FEEL</b> moves each vowel a little after its step, as a share of the consonants before it. At 0 % the vowel is exactly on the step, where robot voices sound best.</li>
-  <li><b>GATE</b> sets how long syllables sound within their steps. <b>FLOW</b> uses what the flow does.</li>
+  <li><b>NOTE IT RAPS ON</b> is the note the voice raps on, from C0 to C5. <b>ITS OWN</b> uses the note the voice was made for. On the STEPS page this note is the key with the dot.</li>
+  <li><b>KEY OF THE SONG</b> is the key of your song (see below).</li>
 </ul>
-<h3>KEY</h3>
-<p>Some voices and effects add notes of their own: a singing voice sings a little tune, a vocoder plays a chord, a comb filter rings. These notes can clash with the key of your song. KEY keeps them in it.</p>
-<p>KEY is one octave of keys, with a lamp on each note of the key. Click a key to light or darken its note. Shift-click a key for the major scale from that note, Alt-click (Option-click on a Mac) for the minor scale. With no lamp lit, as in a new song, nothing is held to a key.</p>
+<h3>KEY OF THE SONG</h3>
+<p>Some voices and effects add notes of their own: a singing voice sings a little tune, a vocoder plays a chord, a comb filter rings. These notes can clash with the key of your song. KEY OF THE SONG keeps them in it.</p>
+<p>Choose the key of your song from the list. A major key and its minor key have the same notes, so they share a choice: for a song in E minor, choose <b>G MAJOR / E MINOR</b>. With <b>NONE</b>, as in a new song, nothing is held to a key.</p>
 <p>In a key:</p>
 <ul>
   <li>the tunes the singing voices sing by themselves move to the nearest note of the key;</li>
-  <li>with NOTE set to VOICE, the note of the voice moves into the key;</li>
+  <li>with NOTE IT RAPS ON set to ITS OWN, the note of the voice moves into the key;</li>
   <li>BRAZEN HEAD II takes the third and the fifth of its chords from the key;</li>
   <li>TIN CAN and TIGHT DELAY ring on a note of the key.</li>
 </ul>
-<p>Notes you choose yourself stay as they are: NOTE, when it is set to a note, and the notes you give syllables on the STEPS page.</p>
+<p>Notes you choose yourself stay as they are: NOTE IT RAPS ON, when it is set to a note, and the notes you give syllables on the STEPS page.</p>
 </section>
 
 <section>
@@ -352,7 +355,7 @@ BODY = f"""
 
 <section>
 <h2>13. Displays and lists</h2>
-<p>Every display with arrows next to it, such as NOTE or SPACE MIX, can be set in three ways:</p>
+<p>Every display with arrows next to it, such as NOTE IT RAPS ON or SPACE MIX, can be set in three ways:</p>
 <ul>
   <li>Click the arrows for the choice before or after.</li>
   <li>Turn the mouse wheel over the display, or drag on it: up or to the right for the next choice, down or to the left for the one before. It stops at the first and the last choice.</li>
@@ -371,9 +374,9 @@ BODY = f"""
     ("Robot", f"The {len(DATA['robots'])} robots, DRY first", "ROBOT on the EFFECT page"),
     ("Motion", f"The {len(DATA['motions'])} motions, NONE first", "MOTION on the EFFECT page"),
     ("Space", f"The {len(DATA['spaces'])} spaces, NONE first", "SPACE on the EFFECT page"),
-    ("Note", "Voice, C0 to C5", "NOTE on the VOICE page"),
-    ("Feel", "0 to 40 %", "FEEL on the VOICE page"),
-    ("Gate", "Flow, 50 to 100 %", "GATE on the VOICE page"),
+    ("Note It Raps On", "Its Own, C0 to C5", "NOTE IT RAPS ON on the VOICE page"),
+    ("Laid Back", "0 to 40 %", "LAID BACK on the FLOW page"),
+    ("Syllable Length", "From Flow, 50 to 100 %", "SYLLABLE LENGTH on the FLOW page"),
     ("Robot Mix", "0 to 100 %", "ROBOT MIX on the EFFECT page"),
     ("Motion Depth", "0 to 100 %", "MOTION DEPTH on the EFFECT page"),
     ("Space Mix", "0 to 200 %", "SPACE MIX on the EFFECT page"),
@@ -385,7 +388,7 @@ BODY = f"""
 
 <section>
 <h2>15. Songs made with version 0.1</h2>
-<p>A Live set saved with Robot Vocal 0.1 sounds the same in this version. Its songs keep PICKUP on, so their lines start where they did and their MIDI clips still fit. The amounts on the EFFECT page start at 100, which is the effect as it was, and KEY starts with no notes lit.</p>
+<p>A Live set saved with Robot Vocal 0.1 sounds the same in this version. Its songs keep PICKUP on, so their lines start where they did and their MIDI clips still fit. The amounts on the EFFECT page start at 100, which is the effect as it was, and KEY OF THE SONG starts at NONE.</p>
 <p>Robot Vocal does not split their lines by itself either: when a line runs past its bar, its words turn red, but the lyrics stay as they are, so every line keeps its key. Press Enter yourself where you want a new line.</p>
 <p>Their lines also keep the bars they had. A line of two bars or more shows all its bars small above the step row, with <b>BAR 2 OF 2</b> after LINE 1 OF 4. A mark is a syllable, taller when it is stressed, and a thin line is a held note. Click a bar there to see it on the step row. The arrow keys go through the bars of such a line before they go on to the next line. In new songs every line is one bar.</p>
 <p>STUTTER plays as it did in 0.1 too: its repeats have a fixed length and can run into the next syllable. In new songs they end before it.</p>
@@ -408,7 +411,7 @@ BODY = f"""
     ("A line was split in two while I typed", "Its words ran past the bar of the line (chapter 7). Press Ctrl+Z (Cmd+Z on a Mac) to undo it, or make the line shorter."),
     ("A stutter cuts off the next syllable", "The song was made with 0.1, which keeps its old stutters (chapter 15). Move the next syllable a step later, or turn STUTTER off."),
     ("A note sounds too long", "Choose the syllable on the STEPS page and press SHORTER, or drag its right edge on the step row."),
-    ("A voice or an effect plays notes outside the key of the song", "Light the notes of the key with KEY on the VOICE page (chapter 10)."),
+    ("A voice or an effect plays notes outside the key of the song", "Choose the key with KEY OF THE SONG on the VOICE page (chapter 10)."),
 ])}
 </section>
 

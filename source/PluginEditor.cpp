@@ -38,9 +38,9 @@ PanelView::PanelView (PluginProcessor& p)
     };
 
     wordsKey.setTooltip ("The lyrics and the MIDI key of every line.");
-    stepsKey.setTooltip ("The syllable chosen on the step row and its line: move it, change its note, stutter it.");
-    flowKey.setTooltip ("The flow: how the syllables of every line fall on the steps, in groups by tempo.");
-    voiceKey.setTooltip ("The voice that raps, the note it raps on, the song's key, feel and gate.");
+    stepsKey.setTooltip ("The syllable chosen on the step row: move it, make it longer or shorter, stutter it, give it a note.");
+    flowKey.setTooltip ("The flow: where the syllables of every line fall on the steps, how laid back and how long they are, and a flow for one line.");
+    voiceKey.setTooltip ("The voice that raps, the note it raps on and the key of the song.");
     effectKey.setTooltip ("The robot effect, movement and room.");
     outKey.setTooltip ("The first key, its names in Live's piano roll, the song as audio, and how notes start and stop lines.");
     wordsKey.onClick = [this] { showPage (PageId::words); };
@@ -141,6 +141,7 @@ void PanelView::selectLine (int line)
     selectedLine = line;
     words.setSelected (line);
     stepsPage.setChoice (selectedLine, chosenSlot);
+    flowPage.setLine (selectedLine);
 }
 
 int PanelView::slotOfKey (int key) const { return rowBar * rowSlots + key - 4; }
