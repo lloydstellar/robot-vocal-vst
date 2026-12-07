@@ -53,6 +53,8 @@ namespace
         LinePlayer player;
         int block = 512;
         bool playing = true;
+        /* a loop the host reports without playing it: the song plays outside it */
+        std::optional<std::pair<double, double>> loop;
 
         Host() { player.prepare (rate, latency); }
 
@@ -79,6 +81,11 @@ namespace
                 t.ppq = ppq;
                 t.bpm = bpm;
                 t.barStartPpq = std::floor (ppq / 4.0) * 4.0;
+                if (loop)
+                {
+                    t.loopStart = loop->first;
+                    t.loopEnd = loop->second;
+                }
                 std::fill (left.begin(), left.end(), 0.0f);
                 std::fill (right.begin(), right.end(), 0.0f);
                 float* out[] = { left.data(), right.data() };
@@ -93,6 +100,142 @@ namespace
             return heard;
         }
     };
+
+    /** A note of a clip, from its start to its end in quarter notes. */
+    struct Span
+    {
+        int key;
+        double start, end;
+    };
+
+    /**
+     * A host that plays a clip of [Span]s and loops from [loopStart] to
+     * [loopEnd]. At the loop point it lets go of the notes that sound. One that
+     * chases notes (Live) then strikes again the notes that started before the
+     * loop and still sound in it; one that does not (Bitwig, as it comes) leaves
+     * them out. Live and Bitwig split a block at the loop point; a host that
+     * does not sends a block that runs over it, with the notes after the loop
+     * point at their offsets in it.
+     */
+    struct LoopingHost
+    {
+        LinePlayer player;
+        int block = 487;
+        bool splitsAtLoop = true;
+        bool chases = false;
+        /* whether it strikes the notes that sound where play starts */
+        bool chasesOnStart = false;
+        double loopStart = 4.0, loopEnd = 12.0;
+
+        LoopingHost() { player.prepare (rate, latency); }
+
+        /** Plays from [fromPpq] for [beats] beats of time; returns what is heard, indexed by sample from the start. */
+        std::vector<float> run (const LineScore& s, double fromPpq, double beats, const std::vector<Span>& clip)
+        {
+            const auto total = static_cast<int> (std::llround (beats * samplesPerBeat));
+            std::vector<float> heard (static_cast<std::size_t> (total), 0.0f);
+            std::vector<float> left (static_cast<std::size_t> (block)), right (static_cast<std::size_t> (block));
+            std::vector<bool> sounding (clip.size(), false);
+            constexpr double tiny = 1e-9;
+            double ppq = fromPpq;
+            bool wrapped = false;
+            std::vector<MidiNote> atStart;
+            if (chasesOnStart)
+                for (std::size_t i = 0; i < clip.size(); ++i)
+                    if (clip[i].start < fromPpq - tiny && clip[i].end > fromPpq + tiny)
+                    {
+                        atStart.push_back ({ 0, clip[i].key, true });
+                        sounding[i] = true;
+                    }
+            for (int at = 0; at < total + latency;)
+            {
+                const auto untilLoopEnd = [&] { return ppq < loopEnd - tiny ? static_cast<int> (std::llround ((loopEnd - ppq) * samplesPerBeat)) : block; };
+                const int frames = splitsAtLoop ? std::min (block, untilLoopEnd()) : block;
+                const double blockPpq = ppq;
+                std::vector<MidiNote> events;
+                events.swap (atStart);
+                for (int offset = 0; offset < frames;)
+                {
+                    if (wrapped)
+                    {
+                        for (std::size_t i = 0; i < clip.size(); ++i)
+                            if (sounding[i])
+                            {
+                                events.push_back ({ offset, clip[i].key, false });
+                                sounding[i] = false;
+                            }
+                        if (chases)
+                            for (std::size_t i = 0; i < clip.size(); ++i)
+                                if (clip[i].start < loopStart - tiny && clip[i].end > loopStart + tiny)
+                                {
+                                    events.push_back ({ offset, clip[i].key, true });
+                                    sounding[i] = true;
+                                }
+                        wrapped = false;
+                    }
+                    const int n = std::min (frames - offset, untilLoopEnd());
+                    const double end = ppq + n / samplesPerBeat;
+                    std::vector<MidiNote> segment;
+                    for (std::size_t i = 0; i < clip.size(); ++i)
+                    {
+                        const auto& c = clip[i];
+                        if (sounding[i] && c.end >= ppq - tiny && c.end < end - tiny)
+                        {
+                            segment.push_back ({ offset + static_cast<int> (std::llround ((c.end - ppq) * samplesPerBeat)), c.key, false });
+                            sounding[i] = false;
+                        }
+                        if (c.start >= ppq - tiny && c.start < end - tiny)
+                        {
+                            segment.push_back ({ offset + static_cast<int> (std::llround ((c.start - ppq) * samplesPerBeat)), c.key, true });
+                            sounding[i] = true;
+                        }
+                    }
+                    std::stable_sort (segment.begin(), segment.end(), [] (const MidiNote& a, const MidiNote& b) { return a.offset < b.offset || (a.offset == b.offset && ! a.on && b.on); });
+                    events.insert (events.end(), segment.begin(), segment.end());
+                    offset += n;
+                    const bool reachesLoopEnd = ppq < loopEnd - tiny && end > loopEnd - 0.5 / samplesPerBeat;
+                    ppq = reachesLoopEnd ? loopStart : end;
+                    wrapped = reachesLoopEnd;
+                }
+                HostTransport t;
+                t.playing = true;
+                t.ppq = blockPpq;
+                t.bpm = bpm;
+                t.barStartPpq = std::floor (blockPpq / 4.0) * 4.0;
+                t.loopStart = loopStart;
+                t.loopEnd = loopEnd;
+                std::fill (left.begin(), left.end(), 0.0f);
+                std::fill (right.begin(), right.end(), 0.0f);
+                float* out[] = { left.data(), right.data() };
+                player.process (&s, t, events.data(), static_cast<int> (events.size()), out, 2, frames);
+                for (int i = 0; i < frames; ++i)
+                {
+                    const int heardAt = at + i - latency;
+                    if (heardAt >= 0 && heardAt < total)
+                        heard[static_cast<std::size_t> (heardAt)] = left[static_cast<std::size_t> (i)];
+                }
+                at += frames;
+            }
+            return heard;
+        }
+    };
+
+    /** The largest difference between [a] and [b] over [length] samples from [fromA] and [fromB]. */
+    float largestDifference (const std::vector<float>& a, int fromA, const std::vector<float>& b, int fromB, int length)
+    {
+        float most = 0.0f;
+        for (int i = 0; i < length; ++i)
+            most = std::max (most, std::abs (a[static_cast<std::size_t> (fromA + i)] - b[static_cast<std::size_t> (fromB + i)]));
+        return most;
+    }
+
+    float loudest (const std::vector<float>& x, int from, int length)
+    {
+        float most = 0.0f;
+        for (int i = from; i < from + length; ++i)
+            most = std::max (most, std::abs (x[static_cast<std::size_t> (i)]));
+        return most;
+    }
 
     /** The sample of [take] at timeline sample [t], for a line on the bar at [barPpq] (the host started at [fromPpq]). */
     float expected (const LineScore& s, const LineTake& take, double fromPpq, double barPpq, int t)
@@ -288,6 +431,104 @@ TEST_CASE ("keys outside the lyrics play nothing", "[play]")
     CHECK (firstSoundAt (heard) == -1);
 }
 
+
+TEST_CASE ("the line on the loop's first bar plays every time round, whatever the host does at the loop point", "[play][loop]")
+{
+    const auto s = score ("I am the voice of the machine\nEvery word right on the beat");
+    REQUIRE (s->lines[0].withPickup->bars == 1);
+    REQUIRE (s->lines[1].withPickup->bars == 1);
+    LoopingHost host;
+    SECTION ("a host that does not chase notes, as Bitwig") { host.chases = false; }
+    SECTION ("a host that chases notes, as Live") { host.chases = true; }
+    SECTION ("a block that runs over the loop's end") { host.splitsAtLoop = false; }
+    SECTION ("a block that runs over the loop's end, the notes chased") { host.splitsAtLoop = false; host.chases = true; }
+    /* the clip as it is dragged: each note from a beat before its bar line, the loop over the two bars of the lines */
+    const auto heard = host.run (*s, 0.0, 4.0 + 3 * 8.0, { { 36, 3.0, 8.0 }, { 37, 7.0, 12.0 } });
+    const int loop = toSample (8.0);
+    const auto round = [] (int k) { return toSample (4.0 + 8.0 * k); };
+    for (int k = 0; k < 3; ++k)
+    {
+        INFO ("time round " << k);
+        CHECK (loudest (heard, round (k), toSample (3.0)) > 0.01f);
+    }
+    /* every time round as the first time, but for what the first time had no time before it for */
+    CHECK (largestDifference (heard, round (1), heard, round (0), loop - latency) < 1e-6f);
+    CHECK (largestDifference (heard, round (2), heard, round (1), loop) < 1e-6f);
+}
+
+TEST_CASE ("a note a few samples after the bar line plays on that bar line", "[play][loop]")
+{
+    const auto s = score ("I am the voice of the machine");
+    const auto& take = *s->lines[0].onBar;
+    Host host;
+    const auto heard = host.run (*s, 0.0, 12.0, { { 4.0 + 5.0 / samplesPerBeat, 36, true }, { 8.0, 36, false } });
+    float most = 0.0f;
+    for (int t = toSample (4.0); t < toSample (8.0); ++t)
+        most = std::max (most, std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, take, 0.0, 4.0, t)));
+    CHECK (most < 1e-4f);
+}
+
+TEST_CASE ("with the loop on, a song that plays after the loop's end plays its lines", "[play][loop]")
+{
+    const auto s = score ("I am the voice of the machine");
+    const auto& take = *s->lines[0].withPickup;
+    Host host;
+    host.loop = std::pair { 0.0, 4.0 };
+    const auto heard = host.run (*s, 8.0, 12.0, { { 11.0, 36, true }, { 16.0, 36, false } });
+    int differences = 0;
+    for (int t = 0; t < static_cast<int> (heard.size()); ++t)
+        if (std::abs (heard[static_cast<std::size_t> (t)] - expected (*s, take, 8.0, 12.0, t)) > 1e-6f)
+            ++differences;
+    CHECK (differences == 0);
+}
+
+TEST_CASE ("play started inside a note the host does not chase plays on from where the note was seen", "[play][loop]")
+{
+    const auto s = score ("Turn the dial, push the key, robot vocal talk to me");
+    REQUIRE (s->lines[0].withPickup->bars == 2);
+    Host host;
+    /* the song plays once from the start: a note that stops in the middle of the line's second bar */
+    const auto once = host.run (*s, 0.0, 16.0, { { 3.0, 36, true }, { 10.0, 36, false } });
+    /* play from bar 3: no note on there, but the plugin remembers the note, and where it stopped */
+    const auto heard = host.run (*s, 8.0, 8.0, {});
+    CHECK (loudest (heard, 0, toSample (2.0)) > 0.01f);
+    CHECK (largestDifference (heard, 0, once, toSample (8.0), toSample (8.0)) < 1e-6f);
+}
+
+TEST_CASE ("a remembered note the song no longer has is forgotten once play goes past it", "[play][loop]")
+{
+    const auto s = score ("Turn the dial, push the key, robot vocal talk to me");
+    Host host;
+    host.run (*s, 0.0, 16.0, { { 3.0, 36, true }, { 12.0, 36, false } });
+    /* the note is deleted from the clip and the song plays past where it started */
+    host.run (*s, 0.0, 8.0, {});
+    const auto heard = host.run (*s, 8.0, 4.0, {});
+    CHECK (firstSoundAt (heard) == -1);
+}
+
+TEST_CASE ("a host that chases notes when play starts, but not when the loop goes round, still plays the loop's first line", "[play][loop]")
+{
+    const auto s = score ("I am the voice of the machine\nEvery word right on the beat");
+    LoopingHost host;
+    const std::vector<Span> clip { { 36, 3.0, 8.0 }, { 37, 7.0, 12.0 } };
+    host.run (*s, 0.0, 4.0 + 8.0, clip);
+    /* play from inside the first note: the host chases it, as Bitwig does with Note Chase on, but not at the loop point */
+    host.chasesOnStart = true;
+    const auto heard = host.run (*s, 5.0, 7.0 + 8.0, clip);
+    CHECK (loudest (heard, toSample (7.0), toSample (3.0)) > 0.01f);
+}
+
+TEST_CASE ("once the host is seen chasing notes itself, a note it leaves out stays out, as in a muted clip", "[play][loop]")
+{
+    const auto s = score ("Turn the dial, push the key, robot vocal talk to me");
+    Host host;
+    host.run (*s, 0.0, 16.0, { { 3.0, 36, true }, { 10.0, 36, false } });
+    /* play from bar 3: the host chases the note */
+    host.run (*s, 8.0, 2.0, { { 8.0, 36, true }, { 10.0, 36, false } });
+    /* the clip is muted: play from bar 3 again, and the host sends nothing */
+    const auto heard = host.run (*s, 8.0, 4.0, {});
+    CHECK (firstSoundAt (heard) == -1);
+}
 
 TEST_CASE ("how long a verse takes to render", "[.bench]")
 {

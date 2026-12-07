@@ -28,7 +28,7 @@ namespace rv
         }
     }
 
-    void NoteMemory::noteOn (int key, double ppq)
+    void NoteMemory::noteOn (int key, double ppq, std::uint32_t block)
     {
         for (int i = 0; i < count; ++i)
         {
@@ -38,10 +38,11 @@ namespace rv
                 if (e.end >= 0.0)
                     ++version;
                 e.end = -1.0;
+                e.seen = block;
                 return;
             }
         }
-        add ({ key, ppq, -1.0 });
+        add ({ key, ppq, -1.0, block });
     }
 
     void NoteMemory::noteOff (int key, double ppq)
@@ -60,19 +61,44 @@ namespace rv
         }
     }
 
-    std::optional<double> NoteMemory::startBefore (int key, double ppq) const
+    const NoteMemory::Entry* NoteMemory::soundingAt (int key, double ppq) const
     {
-        std::optional<double> best;
+        const Entry* best = nullptr;
         for (int i = 0; i < count; ++i)
         {
             const auto& e = entries[static_cast<std::size_t> (i)];
             if (e.key != key || e.start >= ppq - sameTime)
                 continue;
             const bool sounding = e.end < 0.0 ? ppq - e.start < longestRememberedNote : e.end > ppq + sameTime;
-            if (sounding && (! best || e.start > *best))
-                best = e.start;
+            if (sounding && (best == nullptr || e.start > best->start))
+                best = &e;
         }
         return best;
+    }
+
+    std::optional<double> NoteMemory::startBefore (int key, double ppq) const
+    {
+        if (const auto* e = soundingAt (key, ppq))
+            return e->start;
+        return std::nullopt;
+    }
+
+    void NoteMemory::forgetUnseen (double from, double to, std::uint32_t block)
+    {
+        for (int i = 0; i < count;)
+        {
+            const auto& e = entries[static_cast<std::size_t> (i)];
+            if (e.start >= from && e.start < to && e.seen != block)
+            {
+                /* the last entry takes its place; once full, the oldest is overwritten next as before */
+                entries[static_cast<std::size_t> (i)] = entries[static_cast<std::size_t> (count - 1)];
+                --count;
+                nextSlot = 0;
+                ++version;
+            }
+            else
+                ++i;
+        }
     }
 
     void LinePlayer::prepare (double sampleRate, int latencySamples)
@@ -88,6 +114,8 @@ namespace rv
         for (auto& v : voices)
             v = Voice {};
         held.fill (false);
+        chasedEnd.fill (-1.0);
+        chasedCount = 0;
         firstBlock = true;
         wasPlaying = false;
         nowLine = -1;
@@ -136,6 +164,8 @@ namespace rv
             v.note = -1;
         }
         held.fill (false);
+        chasedEnd.fill (-1.0);
+        chasedCount = 0;
     }
 
     void LinePlayer::startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, bool ownNote, double nowTimeline)
@@ -349,9 +379,90 @@ namespace rv
 
     void LinePlayer::process (const LineScore* score, const HostTransport& transport, const MidiNote* notes, int noteCount, float* const* out, int channels, int frames)
     {
+        /*
+         * A block that runs over the loop's end (not every host splits it there)
+         * plays as two: up to the loop's end, and on from its start.
+         */
+        if (transport.playing && transport.loopStart && transport.loopEnd && *transport.loopEnd > *transport.loopStart && transport.ppq < *transport.loopEnd - sameTime)
+        {
+            const double bpm = transport.bpm > 1.0 ? transport.bpm : 120.0;
+            const double framesPerBeat = 60.0 * rate / bpm;
+            const auto wrap = static_cast<int> (std::ceil ((*transport.loopEnd - transport.ppq) * framesPerBeat - 1e-6));
+            if (wrap > 0 && wrap < frames)
+            {
+                processPart (score, transport, notes, noteCount, 0, out, channels, wrap);
+                auto after = transport;
+                after.ppq = *transport.loopStart + (transport.ppq + wrap / framesPerBeat - *transport.loopEnd);
+                std::array<float*, 16> shifted {};
+                const int count = std::min (channels, static_cast<int> (shifted.size()));
+                for (int c = 0; c < count; ++c)
+                    shifted[static_cast<std::size_t> (c)] = out[c] + wrap;
+                processPart (score, after, notes, noteCount, wrap, shifted.data(), count, frames - wrap);
+                return;
+            }
+        }
+        processPart (score, transport, notes, noteCount, 0, out, channels, frames);
+    }
+
+    void LinePlayer::playNote (const LineScore& score, int key, double anchor, double nowTimeline)
+    {
+        const auto* line = score.line (key - baseKey);
+        if (line == nullptr)
+            return;
+        /* a note a little after a bar line plays on it */
+        const double bar = barAtOrAfter (anchor - lateOnBar);
+        const double room = (bar - anchor) * samplesPerBeat + latency;
+        const auto* take = -static_cast<double> (line->withPickup->firstSound) <= room ? line->withPickup.get() : line->onBar.get();
+        startLine (score, key - baseKey, *take, bar, key, true, nowTimeline);
+    }
+
+    void LinePlayer::chaseRemembered (const LineScore& score, double ppq, double nowTimeline)
+    {
+        if (loopCameRound ? chasesOnLoop : chasesOnStart)
+            return;
+        for (int key = 0; key < 128; ++key)
+        {
+            const auto k = static_cast<std::size_t> (key);
+            if (held[k] || score.line (key - baseKey) == nullptr)
+                continue;
+            /* only a note seen ending: one held past what was seen of it might never be let go */
+            const auto* e = memory.soundingAt (key, ppq);
+            if (e == nullptr || e->end < 0.0)
+                continue;
+            held[k] = true;
+            chasedEnd[k] = e->end;
+            ++chasedCount;
+            playNote (score, key, e->start, nowTimeline);
+        }
+    }
+
+    void LinePlayer::releaseChased (double ppq)
+    {
+        if (chasedCount == 0)
+            return;
+        for (int key = 0; key < 128; ++key)
+        {
+            const auto k = static_cast<std::size_t> (key);
+            if (chasedEnd[k] < 0.0 || chasedEnd[k] > ppq + sameTime)
+                continue;
+            const double end = chasedEnd[k];
+            chasedEnd[k] = -1.0;
+            --chasedCount;
+            if (held[k])
+            {
+                held[k] = false;
+                releaseNote (key, end);
+            }
+        }
+    }
+
+    void LinePlayer::processPart (const LineScore* score, const HostTransport& transport, const MidiNote* notes, int noteCount, int offsetBase,
+        float* const* out, int channels, int frames)
+    {
         host = transport;
         const double bpm = transport.bpm > 1.0 ? transport.bpm : 120.0;
         samplesPerBeat = 60.0 * rate / bpm;
+        ++blockCount;
 
         double ppq0;
         if (transport.playing)
@@ -362,12 +473,14 @@ namespace rv
                 /* the clock changes from our own to the host's: what played on ours fades out */
                 detachAll (freeClock - latency);
                 firstBlock = true;
+                loopCameRound = false;
             }
             else if (std::abs (ppq0 - expectedPpq) > 1e-3)
             {
                 /* a jump or the loop going round: what plays fades out, the host sends the notes again */
                 detachAll (timeline (expectedPpq) - latency);
                 firstBlock = true;
+                loopCameRound = transport.loopStart && transport.loopEnd && std::abs (ppq0 - *transport.loopStart) < 1e-3 && std::abs (expectedPpq - *transport.loopEnd) < 1e-3;
             }
         }
         else
@@ -377,25 +490,34 @@ namespace rv
             ppq0 = freeClock / samplesPerBeat;
         }
         const double blockStart = timeline (ppq0);
+        /* after a jump, the notes the host strikes at once come first; then those it may not have chased */
+        bool chaseDue = transport.playing && firstBlock && score != nullptr;
 
         for (int n = 0; n < noteCount; ++n)
         {
             const auto& note = notes[n];
-            if (note.key < 0 || note.key > 127)
+            const int offset = note.offset - offsetBase;
+            if (offset < 0 || offset >= frames || note.key < 0 || note.key > 127)
                 continue;
-            double ppq = ppq0 + note.offset / samplesPerBeat;
-            bool atLoopStart = false;
-            if (transport.playing && transport.loopStart && transport.loopEnd && *transport.loopEnd > *transport.loopStart && ppq >= *transport.loopEnd - sameTime)
+            const double ppq = ppq0 + offset / samplesPerBeat;
+            if (chaseDue && offset > 0)
             {
-                ppq = *transport.loopStart + (ppq - *transport.loopEnd);
-                atLoopStart = std::abs (ppq - *transport.loopStart) < sameTime;
+                chaseRemembered (*score, ppq0, blockStart);
+                chaseDue = false;
             }
+            if (transport.playing)
+                releaseChased (ppq);
             const auto key = static_cast<std::size_t> (note.key);
             if (! note.on)
             {
                 if (! held[key])
                     continue;
                 held[key] = false;
+                if (chasedEnd[key] >= 0.0)
+                {
+                    chasedEnd[key] = -1.0;
+                    --chasedCount;
+                }
                 if (transport.playing)
                     memory.noteOff (note.key, ppq);
                 releaseNote (note.key, ppq);
@@ -404,28 +526,29 @@ namespace rv
             if (held[key])
                 releaseNote (note.key, ppq);
             held[key] = true;
+            if (chasedEnd[key] >= 0.0)
+            {
+                /* the host strikes it itself */
+                chasedEnd[key] = -1.0;
+                --chasedCount;
+            }
+            /* a note the host chases when play starts inside it, or when the loop goes round: it goes on where it was */
+            std::optional<double> chasedFrom;
+            if (transport.playing)
+            {
+                if (firstBlock && offset == 0)
+                    chasedFrom = memory.startBefore (note.key, ppq);
+                if (chasedFrom)
+                    (loopCameRound ? chasesOnLoop : chasesOnStart) = true;
+                else
+                    memory.noteOn (note.key, ppq, blockCount);
+            }
             const auto* line = score != nullptr ? score->line (note.key - baseKey) : nullptr;
             if (line == nullptr)
                 continue;
-            const double nowTimeline = blockStart + note.offset;
+            const double nowTimeline = blockStart + offset;
             if (transport.playing)
-            {
-                /* a note the host chases when play starts inside it: go on where it was */
-                double anchor = ppq;
-                bool chased = false;
-                if ((firstBlock && note.offset == 0) || atLoopStart)
-                    if (const auto start = memory.startBefore (note.key, ppq))
-                    {
-                        anchor = *start;
-                        chased = true;
-                    }
-                if (! chased)
-                    memory.noteOn (note.key, ppq);
-                const double bar = barAtOrAfter (anchor);
-                const double room = (bar - anchor) * samplesPerBeat + latency;
-                const auto* take = -static_cast<double> (line->withPickup->firstSound) <= room ? line->withPickup.get() : line->onBar.get();
-                startLine (*score, note.key - baseKey, *take, bar, note.key, true, nowTimeline);
-            }
+                playNote (*score, note.key, chasedFrom.value_or (ppq), nowTimeline);
             else
             {
                 /* the host stands still (a key pressed in the piano roll): the line starts at once, with its pickup */
@@ -433,6 +556,16 @@ namespace rv
                 const double barTimeline = nowTimeline - latency - static_cast<double> (take.firstSound);
                 startLine (*score, note.key - baseKey, take, barTimeline / samplesPerBeat, note.key, true, nowTimeline);
             }
+        }
+        if (chaseDue)
+            chaseRemembered (*score, ppq0, blockStart);
+
+        if (transport.playing)
+        {
+            const double ppqEnd = ppq0 + frames / samplesPerBeat;
+            releaseChased (ppqEnd);
+            /* a remembered note whose start went by without the host sending it is no longer in the song */
+            memory.forgetUnseen (ppq0 + sameTime, ppqEnd - sameTime, blockCount);
         }
 
         scheduleSuccessors (blockStart + frames);

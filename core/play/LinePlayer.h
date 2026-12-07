@@ -45,15 +45,23 @@ namespace rv
             int key = -1;
             double start = 0.0;
             double end = -1.0; // -1: not seen ending yet
+            /** The block the note was last seen starting in, so one that no longer comes can be forgotten. */
+            std::uint32_t seen = 0;
         };
 
         static constexpr int capacity = 512;
 
-        void noteOn (int key, double ppq);
+        void noteOn (int key, double ppq, std::uint32_t block = 0);
         void noteOff (int key, double ppq);
 
         /** The start of a remembered note on [key] that was sounding at [ppq] and started before it. */
         std::optional<double> startBefore (int key, double ppq) const;
+
+        /** The remembered note on [key] that was sounding at [ppq] and started before it: the one that started last. */
+        const Entry* soundingAt (int key, double ppq) const;
+
+        /** Forgets the notes that start in [from, to) and were not seen starting in [block]: the host played past them. */
+        void forgetUnseen (double from, double to, std::uint32_t block);
 
         void clear()
         {
@@ -94,6 +102,8 @@ namespace rv
     public:
         static constexpr int maxVoices = 8;
 
+        LinePlayer() { reset(); }
+
         void prepare (double sampleRate, int latencySamples);
 
         /** Silence at once and forget the held notes. */
@@ -106,6 +116,13 @@ namespace rv
          * notes of this block. [score] may be null: then nothing new starts.
          */
         void process (const LineScore* score, const HostTransport& transport, const MidiNote* notes, int noteCount, float* const* out, int channels, int frames);
+
+        /**
+         * How long after a bar line a note may start and still play its line on
+         * that bar line, in quarter notes: hosts are a few samples out at times,
+         * on a loop point above all.
+         */
+        double lateOnBar = 1.0 / 32.0;
 
         /** The lowest generation of score a voice still plays: older scores can be freed. */
         std::uint64_t oldestGenerationInUse() const { return oldestInUse.load(); }
@@ -150,6 +167,24 @@ namespace rv
             int fadeLeft = 0;
         };
 
+        /**
+         * One stretch of the host's timeline: a block, or the part of one before
+         * or after the loop point. The notes are those of the whole block; the
+         * part plays those whose offsets, less [offsetBase], fall in it.
+         */
+        void processPart (const LineScore* score, const HostTransport& transport, const MidiNote* notes, int noteCount, int offsetBase,
+            float* const* out, int channels, int frames);
+        /** Starts the line of a note on [key] that started at [anchor] (on the host's timeline), for a note that arrives at [nowTimeline]. */
+        void playNote (const LineScore& score, int key, double anchor, double nowTimeline);
+        /**
+         * After a jump or the loop going round: the remembered notes that sound
+         * here, that the host did not strike again (not every host chases notes),
+         * play on, and stop where they were seen ending. Not once the host is
+         * seen chasing notes itself.
+         */
+        void chaseRemembered (const LineScore& score, double ppq, double nowTimeline);
+        /** Lets go of the notes struck by chaseRemembered that end before [ppq]. */
+        void releaseChased (double ppq);
         /** [ownNote]: started by a note of its own key, rather than by a held note going on into it. */
         void startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, bool ownNote, double nowTimeline);
         void releaseNote (int key, double ppq);
@@ -167,6 +202,18 @@ namespace rv
 
         std::array<Voice, maxVoices> voices {};
         std::array<bool, 128> held {};
+        /** Where the notes struck by chaseRemembered end; -1: none. */
+        std::array<double, 128> chasedEnd {};
+        int chasedCount = 0;
+        /**
+         * The host was seen chasing a note itself, when play starts or when the
+         * loop goes round: what it leaves out there is muted, not forgotten by it.
+         * Some hosts chase notes only when play starts.
+         */
+        bool chasesOnStart = false, chasesOnLoop = false;
+        /** The block follows the loop going round, rather than play starting or a jump. */
+        bool loopCameRound = false;
+        std::uint32_t blockCount = 0;
         double rate = 48'000.0;
         int latency = 0;
         int fade = 384;
