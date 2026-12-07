@@ -294,8 +294,8 @@ Selector::Selector (const juce::String& l, std::vector<std::pair<juce::String, j
     addAndMakeVisible (previous);
     addAndMakeVisible (next);
     addAndMakeVisible (display);
-    previous.onClick = [this] { step (-1); };
-    next.onClick = [this] { step (1); };
+    previous.onClick = [this] { step (-1, true); };
+    next.onClick = [this] { step (1, true); };
     display.setText (choices.empty() ? juce::String() : choices.front().second);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
@@ -341,12 +341,12 @@ juce::String Selector::selected() const
     return choices.empty() ? juce::String() : choices[static_cast<std::size_t> (index)].first;
 }
 
-void Selector::step (int delta)
+void Selector::step (int delta, bool mayWrap)
 {
     if (choices.empty())
         return;
     const auto count = static_cast<int> (choices.size());
-    const int chosen = wraps ? (index + delta + count) % count : juce::jlimit (0, count - 1, index + delta);
+    const int chosen = wraps && mayWrap ? (index + delta % count + count) % count : juce::jlimit (0, count - 1, index + delta);
     if (chosen == index)
         return;
     index = chosen;
@@ -374,9 +374,51 @@ void Selector::paint (juce::Graphics& g)
     g.drawText (label, getLocalBounds().removeFromBottom (16), juce::Justification::bottomLeft, false);
 }
 
+void Selector::mouseDown (const juce::MouseEvent& e)
+{
+    dragFrom = display.getBounds().contains (e.getPosition()) ? index : -1;
+}
+
+void Selector::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragFrom < 0 || ! e.mouseWasDraggedSinceMouseDown())
+        return;
+    /* on the screen, so a window that changes size under the drag (SIZE) does not move it */
+    const auto moved = e.getScreenPosition() - e.getMouseDownScreenPosition();
+    const auto distance = moved.x - moved.y;
+    const int choicesOn = distance >= 0 ? distance / pixelsPerChoice : -(-distance / pixelsPerChoice);
+    step (dragFrom + choicesOn - index, false);
+}
+
+void Selector::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& details)
+{
+    if (details.isInertial)
+        return;
+    const auto turned = (std::abs (details.deltaX) > std::abs (details.deltaY) ? -details.deltaX : details.deltaY) * (details.isReversed ? -1.0f : 1.0f);
+    if (turned == 0.0f)
+        return;
+    /* a wheel with notches: one choice a notch; a trackpad: one choice for about 25 points of a swipe */
+    if (! details.isSmooth)
+    {
+        wheel = 0.0f;
+        step (turned > 0.0f ? 1 : -1, false);
+        return;
+    }
+    if ((wheel > 0.0f) != (turned > 0.0f))
+        wheel = 0.0f;
+    wheel += turned;
+    constexpr float perChoice = 0.05f;
+    while (std::abs (wheel) >= perChoice)
+    {
+        step (wheel > 0.0f ? 1 : -1, false);
+        wheel -= wheel > 0.0f ? perChoice : -perChoice;
+    }
+}
+
 void Selector::mouseUp (const juce::MouseEvent& e)
 {
-    if (! display.getBounds().contains (e.getPosition()))
+    const bool dragged = std::exchange (dragFrom, -1) >= 0 && e.mouseWasDraggedSinceMouseDown();
+    if (dragged || ! display.getBounds().contains (e.getPosition()))
         return;
     /* the list in the panel's own lettering and colours */
     juce::PopupMenu menu;
@@ -411,7 +453,7 @@ void Selector::mouseUp (const juce::MouseEvent& e)
     }
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&display), [this] (int result) {
         if (result > 0)
-            step (result - 1 - index);
+            step (result - 1 - index, false);
     });
 }
 

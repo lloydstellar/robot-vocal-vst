@@ -120,7 +120,9 @@ private:
 
 /**
  * A choice from a list, the way hardware steps through presets: two arrow keys
- * around a fourteen-segment display. A click on the display opens the list.
+ * around a fourteen-segment display. A click on the display opens the list;
+ * the mouse wheel over the selector, or a drag on its display (up or to the
+ * right: on), steps through it as the arrow keys do.
  */
 class Selector : public juce::Component, public juce::SettableTooltipClient
 {
@@ -146,16 +148,26 @@ public:
 
     void resized() override;
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    /** How far a drag goes for one choice. */
+    static constexpr int pixelsPerChoice = 8;
 
 private:
-    void step (int delta);
+    /** Moves [delta] choices on. Only the arrow keys go round, when the selector wraps: a wheel or a drag stops at the ends. */
+    void step (int delta, bool mayWrap);
 
     juce::String label;
     std::vector<std::pair<juce::String, juce::String>> choices; // id, name
     std::vector<juce::String> groups;
     int index = 0;
     bool wraps = true;
+    /* the choice a drag on the display started from (-1: no drag), and the wheel turned since the last step */
+    int dragFrom = -1;
+    float wheel = 0.0f;
     KeyButton previous { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton next { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
     SegmentDisplay display { SegmentDisplay::Kind::seg14, 12, 15.0f };
