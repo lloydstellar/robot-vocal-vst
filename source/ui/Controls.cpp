@@ -307,6 +307,15 @@ void Selector::setHelp (const juce::String& text)
     setTooltip (text);
 }
 
+void Selector::setCaption (const juce::String& text)
+{
+    if (caption != text)
+    {
+        caption = text;
+        repaint();
+    }
+}
+
 void Selector::setSelected (const juce::String& id)
 {
     for (int i = 0; i < static_cast<int> (choices.size()); ++i)
@@ -371,7 +380,9 @@ void Selector::paint (juce::Graphics& g)
 {
     g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
     g.setColour (colour::legendDim);
-    g.drawText (label, getLocalBounds().removeFromBottom (16), juce::Justification::bottomLeft, false);
+    const auto row = getLocalBounds().removeFromBottom (16);
+    g.drawText (label, row, juce::Justification::bottomLeft, false);
+    g.drawText (caption, row, juce::Justification::bottomRight, true);
 }
 
 void Selector::mouseDown (const juce::MouseEvent& e)

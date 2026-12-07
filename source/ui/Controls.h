@@ -148,6 +148,9 @@ public:
 
     void setHelp (const juce::String& text);
 
+    /** A short note on the choice, at the right end of the label row. */
+    void setCaption (const juce::String& text);
+
     /** The group of every choice, in order: the list then opens with one submenu per group (an empty group: no submenu). */
     void setGroups (std::vector<juce::String> groupOfChoice);
 
@@ -171,7 +174,7 @@ private:
     /** Moves [delta] choices on. Only the arrow keys go round, when the selector wraps: a wheel or a drag stops at the ends. */
     void step (int delta, bool mayWrap);
 
-    juce::String label;
+    juce::String label, caption;
     std::vector<std::pair<juce::String, juce::String>> choices; // id, name
     std::vector<juce::String> groups;
     int index = 0;

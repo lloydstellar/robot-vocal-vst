@@ -2,6 +2,7 @@
 #include <PluginProcessor.h>
 
 #include "engine/MidiExport.h"
+#include "engine/LiveClip.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -433,6 +434,31 @@ TEST_CASE ("a syllable on the step row moves by a drag, turns by the wheel and s
     CHECK (edits.holds.at (syllable) == last - to + 1);
     CHECK (edits.locks.at (syllable) == to - 4);
     writeSnapshot (*editor, "panel-steps-gestures");
+    plugin.editorBeingDeleted (editor.get());
+}
+
+TEST_CASE ("the help line gives the next step while the mouse points at nothing", "[plugin][editor]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    auto* panel = findChild<PanelView> (*editor);
+    REQUIRE (panel != nullptr);
+    runMessageLoop (200);
+    CHECK (panel->helpLine().startsWith ("To start: drag DRAG MIDI CLIP"));
+    writeSnapshot (*editor, "panel-next-step");
+
+    /* the clip in the host plays these lines */
+    plugin.song().setProperty (songState::ids::draggedClip, liveClip::signature (*plugin.score(), plugin.song()[songState::ids::baseKey]), nullptr);
+    runMessageLoop (200);
+    CHECK (panel->helpLine().startsWith ("Point at any key"));
+
+    /* a clip dragged for other lines */
+    plugin.song().setProperty (songState::ids::draggedClip, "4-20 36:3-4", nullptr);
+    runMessageLoop (200);
+    CHECK (panel->helpLine().startsWith ("The lines changed"));
     plugin.editorBeingDeleted (editor.get());
 }
 

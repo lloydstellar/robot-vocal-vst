@@ -27,6 +27,9 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
 
+    /** What the help line at the bottom says now. */
+    const juce::String& helpLine() const { return help; }
+
 private:
     enum class PageId { words, steps, voice, effect, out };
 
@@ -47,6 +50,8 @@ private:
     /** The help of the drag key, for the host and for a song with or without pickups. */
     juce::String dragHelp() const;
     juce::String helpUnderMouse() const;
+    /** What the help line says once the mouse has pointed at nothing for a while: the next step to take. */
+    juce::String nextStep() const;
     /** Where the notice under the drag key goes. */
     juce::Rectangle<int> clipNoticeArea() const;
 
@@ -92,6 +97,10 @@ private:
     std::shared_ptr<const rv::LineScore> shownScore;
     bool busy = false;
     juce::String help;
+    /** The help of what the mouse pointed at last, and when it last pointed at something with help (0: never). */
+    juce::String pointedAt;
+    juce::uint32 pointedLast = 0;
+    static constexpr juce::uint32 nextStepDelayMs = 1500;
     bool dragStarted = false;
     /** Live takes the clip as a Live clip with its loop; any other host as a MIDI file. */
     const bool inLive = juce::PluginHostType().isAbletonLive();

@@ -17,11 +17,16 @@ namespace
         return out;
     }
 
-    juce::String flowHelp (const juce::String& id)
+    /** The flow's help, and its caption under the display: how full it makes a bar and the tempos it suits. */
+    void showFlow (Selector& selector, const juce::String& id)
     {
         const auto& f = rv::FlowPreset::byId (id.toStdString());
-        return "The flow: how the syllables go in the bar. " + juce::String (f.name) + " suits " + juce::String (f.bpmMin) + " to "
-             + juce::String (f.bpmMax) + " BPM, in the style of " + juce::String (f.echoes) + ".";
+        const auto syllables = juce::String (f.syllablesMin) + " to " + juce::String (f.syllablesMax);
+        const auto tempos = juce::String (f.bpmMin) + " to " + juce::String (f.bpmMax) + " BPM";
+        selector.setHelp ("The flow puts the syllables of every line on the steps of its bars. " + juce::String (f.name) + " fits " + syllables
+                          + " syllables in a bar and suits " + tempos + ", in the style of " + juce::String (f.echoes)
+                          + ". A click on the display lists the flows by tempo.");
+        selector.setCaption ((syllables + " syllables a bar, " + tempos).toUpperCase());
     }
 }
 
@@ -53,16 +58,18 @@ PanelView::PanelView (PluginProcessor& p)
     preview.onClick = [this] { processor.setPreview (! processor.previewing()); };
     dragMidi.onClick = [this] {
         if (! dragStarted)
+        {
             help = "Drag the key itself into the arrangement or a clip slot of a MIDI track.";
+            repaint (getLocalBounds().removeFromBottom (36));
+        }
     };
 
-    flow.setHelp ("The flow: how the syllables go in the bar. A click on the display lists them by tempo.");
     flow.setGroups (FlowMenu::make (false).groups);
     flow.onChange = [this] (const juce::String& id) {
         /* the slots of the new flow mean something else: every line is placed again */
         songState::clearPlacements (processor.song());
         processor.song().setProperty (ids::flow, id, nullptr);
-        flow.setHelp (flowHelp (id));
+        showFlow (flow, id);
     };
     voice.setHelp ("The voice that raps the lyrics. A click on the display lists them by bank.");
     {
@@ -203,7 +210,7 @@ void PanelView::refreshAll()
     pickup.setToggleState (song[ids::pickup], juce::dontSendNotification);
     dragMidi.setTooltip (dragHelp());
     flow.setSelected (song[ids::flow].toString());
-    flow.setHelp (flowHelp (song[ids::flow].toString()));
+    showFlow (flow, song[ids::flow].toString());
     voice.setSelected (song[ids::voice].toString());
     words.refresh();
     stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
@@ -391,12 +398,35 @@ void PanelView::timerCallback()
     words.setPlaying (now.line, now.waiting, (juce::Time::getMillisecondCounter() / 250) % 2 == 0);
 
     words.tick();
+    /* the help of what the mouse points at; a message stays until the mouse moves on, and after a while on nothing, the next step */
     const auto underMouse = helpUnderMouse();
-    if (underMouse != help && underMouse.isNotEmpty())
+    const auto ms = juce::Time::getMillisecondCounter();
+    auto shown = help;
+    if (underMouse != pointedAt)
     {
-        help = underMouse;
+        pointedAt = underMouse;
+        if (underMouse.isNotEmpty())
+            shown = underMouse;
+    }
+    if (underMouse.isNotEmpty())
+        pointedLast = ms;
+    else if (ms - pointedLast >= nextStepDelayMs)
+        shown = nextStep();
+    if (shown != help)
+    {
+        help = shown;
         repaint (getLocalBounds().removeFromBottom (36));
     }
+}
+
+juce::String PanelView::nextStep() const
+{
+    if (processor.song()[ids::draggedClip].toString().isEmpty())
+        return inLive ? "To start: drag DRAG MIDI CLIP onto this track and press play. Type your own lines on the WORDS page."
+                      : "To start: drag DRAG MIDI CLIP onto this track in the arrangement and press play. Type your own lines on the WORDS page.";
+    if (clipOutdated)
+        return "The lines changed after the clip was dragged: drag DRAG MIDI CLIP onto the track again, in place of the old clip.";
+    return "Point at any key and this line says what it does. Click a syllable on the step row to change it.";
 }
 
 juce::Rectangle<int> PanelView::clipNoticeArea() const
