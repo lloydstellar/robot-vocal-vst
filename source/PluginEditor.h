@@ -35,6 +35,12 @@ private:
     void showPage (PageId page);
     void selectLine (int line);
     void stepClicked (int step, bool inPickup);
+    /** The slot of a key of the step row, as it shows now (keys count from the first of the four before the bar). */
+    int slotOfKey (int key) const;
+    /** The key of the step row that shows [slot], or the nearest end of the row. */
+    int keyOfSlot (int slot) const;
+    /** Makes the line the step row shows the one that is edited, for an edit on the row itself. */
+    void editRowLine();
     void refreshSteps (int line, int bar, bool onBar);
     void refreshAll();
     void startMidiDrag();

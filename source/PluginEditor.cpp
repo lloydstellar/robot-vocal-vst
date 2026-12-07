@@ -84,8 +84,33 @@ PanelView::PanelView (PluginProcessor& p)
     effectKey.onClick = [this] { showPage (PageId::effect); };
     outKey.onClick = [this] { showPage (PageId::out); };
 
-    steps.setTooltip ("Click a syllable to choose it and change it on the STEPS page. With a syllable chosen, a click on an empty step moves it there.");
+    steps.setTooltip ("Click a syllable to change it on the STEPS page. Drag it to another step, drag its right edge to make it sound longer, "
+                      "or turn the mouse wheel over it to change its note.");
     steps.onStep = [this] (int step, bool inPickup) { stepClicked (step, inPickup); };
+    steps.moveRoom = [this] (int key) {
+        editRowLine();
+        const auto [lowest, highest] = stepsPage.roomOf (slotOfKey (key));
+        return std::pair { keyOfSlot (lowest), keyOfSlot (highest) };
+    };
+    steps.reach = [this] (int key) {
+        editRowLine();
+        return keyOfSlot (stepsPage.reachOf (slotOfKey (key)));
+    };
+    steps.onMove = [this] (int from, int to) {
+        editRowLine();
+        stepsPage.moveSyllable (slotOfKey (from), slotOfKey (to));
+        showPage (PageId::steps);
+    };
+    steps.onStretch = [this] (int key, int lastKey) {
+        editRowLine();
+        stepsPage.holdTo (slotOfKey (key), slotOfKey (lastKey));
+        showPage (PageId::steps);
+    };
+    steps.onTurn = [this] (int key, int semitones) {
+        editRowLine();
+        stepsPage.turnNote (slotOfKey (key), semitones);
+        showPage (PageId::steps);
+    };
     pickup.setTooltip ("PICKUP: a line may start a few steps before its bar line, as a rapper does, and its note in the MIDI clip a beat early. "
                        "Off: every line and every note starts on its bar line.");
     pickup.setToggleState (processor.song()[ids::pickup], juce::dontSendNotification);
@@ -143,13 +168,22 @@ void PanelView::selectLine (int line)
     stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
 }
 
+int PanelView::slotOfKey (int key) const { return rowBar * rowSlots + key - 4; }
+
+int PanelView::keyOfSlot (int slot) const { return juce::jlimit (0, 3 + rowSlots, slot - rowBar * rowSlots + 4); }
+
+void PanelView::editRowLine()
+{
+    if (rowLine != selectedLine)
+        selectLine (rowLine);
+    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+}
+
 void PanelView::stepClicked (int step, bool inPickup)
 {
     /* while the song plays the row shows the line that plays */
-    if (rowLine != selectedLine)
-        selectLine (rowLine);
+    editRowLine();
     const int slot = (inPickup ? rowBar - 1 : rowBar) * rowSlots + step;
-    stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
     stepsPage.stepClicked (slot);
     showPage (PageId::steps);
 }
@@ -216,6 +250,7 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
     cells.resize (static_cast<std::size_t> (slots));
     if (take != nullptr)
     {
+        const auto notes = songState::lineEdits (processor.song(), line).notes;
         label = "BAR " + juce::String (bar + 1) + " OF " + juce::String (take->bars);
         for (const auto& s : take->syllables)
         {
@@ -230,6 +265,8 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
             {
                 cell->syllable = juce::String (s.text);
                 cell->stressed = s.stressed;
+                if (const auto note = notes.find (s.syllable); note != notes.end() && note->second != 0)
+                    cell->note = songState::keyName (stepsPage.baseNote() + note->second);
             }
         }
         /* a step shows a hold bar when the syllable before it still sounds for most of the step, as rendered */

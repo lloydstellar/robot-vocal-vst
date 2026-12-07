@@ -390,29 +390,35 @@ void Selector::mouseDrag (const juce::MouseEvent& e)
     step (dragFrom + choicesOn - index, false);
 }
 
-void Selector::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& details)
+int WheelSteps::add (const juce::MouseWheelDetails& details)
 {
     if (details.isInertial)
-        return;
-    const auto turned = (std::abs (details.deltaX) > std::abs (details.deltaY) ? -details.deltaX : details.deltaY) * (details.isReversed ? -1.0f : 1.0f);
-    if (turned == 0.0f)
-        return;
-    /* a wheel with notches: one choice a notch; a trackpad: one choice for about 25 points of a swipe */
+        return 0;
+    const auto amount = (std::abs (details.deltaX) > std::abs (details.deltaY) ? -details.deltaX : details.deltaY) * (details.isReversed ? -1.0f : 1.0f);
+    if (juce::exactlyEqual (amount, 0.0f))
+        return 0;
     if (! details.isSmooth)
     {
-        wheel = 0.0f;
-        step (turned > 0.0f ? 1 : -1, false);
-        return;
+        turned = 0.0f;
+        return amount > 0.0f ? 1 : -1;
     }
-    if ((wheel > 0.0f) != (turned > 0.0f))
-        wheel = 0.0f;
-    wheel += turned;
-    constexpr float perChoice = 0.05f;
-    while (std::abs (wheel) >= perChoice)
+    if ((turned > 0.0f) != (amount > 0.0f))
+        turned = 0.0f;
+    turned += amount;
+    constexpr float perStep = 0.05f;
+    int steps = 0;
+    while (std::abs (turned) >= perStep)
     {
-        step (wheel > 0.0f ? 1 : -1, false);
-        wheel -= wheel > 0.0f ? perChoice : -perChoice;
+        steps += turned > 0.0f ? 1 : -1;
+        turned -= turned > 0.0f ? perStep : -perStep;
     }
+    return steps;
+}
+
+void Selector::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& details)
+{
+    for (int steps = wheel.add (details); steps != 0; steps -= steps > 0 ? 1 : -1)
+        step (steps > 0 ? 1 : -1, false);
 }
 
 void Selector::mouseUp (const juce::MouseEvent& e)
@@ -597,23 +603,115 @@ juce::Rectangle<float> StepRow::keyArea (int index) const
     return { x, area.getY(), keyWidth, area.getHeight() };
 }
 
-void StepRow::mouseUp (const juce::MouseEvent& e)
+int StepRow::keyAt (juce::Point<float> position) const
 {
-    if (! onStep || ! e.mouseWasClicked())
-        return;
     const int keys = 4 + static_cast<int> (bar.size());
     for (int i = 0; i < keys; ++i)
-        if (keyArea (i).contains (e.position))
+        if (keyArea (i).contains (position))
+            return i;
+    return -1;
+}
+
+const StepCell* StepRow::cellOf (int key) const
+{
+    if (key >= 0 && key < 4)
+        return key < static_cast<int> (pickup.size()) ? &pickup[static_cast<std::size_t> (key)] : nullptr;
+    const int step = key - 4;
+    return step >= 0 && step < static_cast<int> (bar.size()) ? &bar[static_cast<std::size_t> (step)] : nullptr;
+}
+
+bool StepRow::holdsSyllable (int key) const
+{
+    const auto* cell = cellOf (key);
+    return cell != nullptr && cell->syllable.isNotEmpty() && ! (key < 4 && pickupOff);
+}
+
+bool StepRow::onRightEdge (int key, juce::Point<float> position) const
+{
+    return holdsSyllable (key) && position.x >= keyArea (key).getRight() - edgeWidth;
+}
+
+void StepRow::mouseMove (const juce::MouseEvent& e)
+{
+    const int key = keyAt (e.position);
+    if (onRightEdge (key, e.position))
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else if (holdsSyllable (key))
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    else
+        setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+void StepRow::mouseDown (const juce::MouseEvent& e)
+{
+    drag = Drag::none;
+    dragKey = keyAt (e.position);
+    dragTo = dragKey;
+    if (onRightEdge (dragKey, e.position) && reach)
+    {
+        drag = Drag::stretch;
+        dragRange = { dragKey, reach (dragKey) };
+    }
+    else if (holdsSyllable (dragKey) && moveRoom)
+    {
+        drag = Drag::move;
+        dragRange = moveRoom (dragKey);
+    }
+}
+
+void StepRow::mouseDrag (const juce::MouseEvent& e)
+{
+    if (drag == Drag::none || ! e.mouseWasDraggedSinceMouseDown())
+        return;
+    /* the key under the mouse, or the nearest one it may go to */
+    int to = dragKey;
+    float nearest = std::numeric_limits<float>::max();
+    for (int i = dragRange.first; i <= dragRange.second; ++i)
+        if (const auto d = std::abs (keyArea (i).getCentreX() - e.position.x); d < nearest)
         {
-            const int slots = static_cast<int> (bar.size());
-            if (i < 4 && pickupOff)
-                return;
-            if (i < 4)
-                onStep (slots - 4 + i, true);
-            else
-                onStep (i - 4, false);
-            return;
+            nearest = d;
+            to = i;
         }
+    if (to != dragTo)
+    {
+        dragTo = to;
+        repaint();
+    }
+}
+
+void StepRow::mouseUp (const juce::MouseEvent& e)
+{
+    const auto was = std::exchange (drag, Drag::none);
+    const int from = dragKey, to = dragTo;
+    dragKey = dragTo = -1;
+    if (was != Drag::none && e.mouseWasDraggedSinceMouseDown())
+    {
+        repaint();
+        if (was == Drag::move && to != from && onMove)
+            onMove (from, to);
+        if (was == Drag::stretch && onStretch)
+            onStretch (from, to);
+        return;
+    }
+    if (! onStep || ! e.mouseWasClicked())
+        return;
+    const int key = keyAt (e.position);
+    if (key < 0 || (key < 4 && pickupOff))
+        return;
+    const int slots = static_cast<int> (bar.size());
+    if (key < 4)
+        onStep (slots - 4 + key, true);
+    else
+        onStep (key - 4, false);
+}
+
+void StepRow::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+{
+    const int key = keyAt (e.position);
+    if (! holdsSyllable (key) || ! onTurn)
+        return;
+    if (const int steps = wheel.add (details); steps != 0)
+        onTurn (key, steps);
 }
 
 void StepRow::setLamp (int step, bool inPickup)
@@ -644,6 +742,12 @@ void StepRow::paintKey (juce::Graphics& g, juce::Rectangle<float> area, int numb
         g.setColour (colour::ink.withAlpha (0.75f));
         g.fillRect (key.getX(), key.getBottom() - 10.0f, key.getWidth(), 3.0f);
     }
+    if (cell.note.isNotEmpty())
+    {
+        g.setFont (legend (9.5f, Weight::semiBold, 0.04f));
+        g.setColour (colour::ink.withAlpha (0.8f));
+        g.drawText (cell.note, key.withTrimmedBottom (4.0f).withTrimmedTop (key.getHeight() - 16.0f), juce::Justification::centred, false);
+    }
     if (cell.syllable.isNotEmpty())
     {
         const auto text = cell.syllable.toUpperCase();
@@ -673,6 +777,14 @@ void StepRow::paint (juce::Graphics& g)
     drawGroupRule (g, labels.withX (firstPickup.getX()).withRight (lastPickup.getRight()), pickupLabel);
     drawGroupRule (g, labels.withX (firstStep.getX()).withRight (keyArea (3 + slots).getRight() - static_cast<float> (labelRoom)), barLabel);
 
+    /* while a syllable is dragged: the key it goes to ringed, or the steps it will sound on barred */
+    const auto ringed = [this] (int key) { return drag == Drag::move && dragTo != dragKey && key == dragTo; };
+    const auto shown = [this] (int key) {
+        auto cell = cellOf (key) != nullptr ? *cellOf (key) : StepCell {};
+        if (drag == Drag::stretch && key > dragKey && key <= dragRange.second)
+            cell.hold = key <= dragTo;
+        return cell;
+    };
     for (int i = 0; i < 4; ++i)
     {
         const int step = slots - 4 + i;
@@ -681,12 +793,8 @@ void StepRow::paint (juce::Graphics& g)
             paintKey (g, keyArea (i), step + 1, -1, {}, false, false);
             continue;
         }
-        const auto cell = i < static_cast<int> (pickup.size()) ? pickup[static_cast<std::size_t> (i)] : StepCell {};
-        paintKey (g, keyArea (i), step + 1, (step / perBeat) % 4, cell, lampInPickup && lamp == step, chosenInPickup && chosen == step);
+        paintKey (g, keyArea (i), step + 1, (step / perBeat) % 4, shown (i), lampInPickup && lamp == step, (chosenInPickup && chosen == step) || ringed (i));
     }
     for (int i = 0; i < slots; ++i)
-    {
-        const auto cell = i < static_cast<int> (bar.size()) ? bar[static_cast<std::size_t> (i)] : StepCell {};
-        paintKey (g, keyArea (4 + i), i + 1, (i / perBeat) % 4, cell, ! lampInPickup && lamp == i, ! chosenInPickup && chosen == i);
-    }
+        paintKey (g, keyArea (4 + i), i + 1, (i / perBeat) % 4, shown (4 + i), ! lampInPickup && lamp == i, (! chosenInPickup && chosen == i) || ringed (4 + i));
 }

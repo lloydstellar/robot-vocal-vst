@@ -118,6 +118,17 @@ private:
     juce::Colour colour = theme::colour::legendDim;
 };
 
+/** Turns of a mouse wheel, or swipes of a trackpad, counted in whole steps. */
+class WheelSteps
+{
+public:
+    /** The steps this turn completes: up or to the right counts up. A wheel with notches steps once a notch; a trackpad once for about 25 points of a swipe, not for the glide after it. */
+    int add (const juce::MouseWheelDetails& details);
+
+private:
+    float turned = 0.0f;
+};
+
 /**
  * A choice from a list, the way hardware steps through presets: two arrow keys
  * around a fourteen-segment display. A click on the display opens the list;
@@ -165,9 +176,9 @@ private:
     std::vector<juce::String> groups;
     int index = 0;
     bool wraps = true;
-    /* the choice a drag on the display started from (-1: no drag), and the wheel turned since the last step */
+    /* the choice a drag on the display started from (-1: no drag) */
     int dragFrom = -1;
-    float wheel = 0.0f;
+    WheelSteps wheel;
     KeyButton previous { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton next { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
     SegmentDisplay display { SegmentDisplay::Kind::seg14, 12, 15.0f };
@@ -209,6 +220,8 @@ struct StepCell
     juce::String syllable;
     bool hold = false;
     bool stressed = false;
+    /** The syllable's own note when it is not on the song's note, as Live names it: "D#2". */
+    juce::String note;
 };
 
 /**
@@ -236,6 +249,19 @@ public:
     /** A click on a step of the bar, or of the pickup when [inPickup]. */
     std::function<void (int step, bool inPickup)> onStep;
 
+    /*
+     * A syllable worked on the keys themselves. Keys count from 0, the first of
+     * the four before the bar, to 3 + the steps of the bar.
+     */
+    /** A syllable dragged from [fromKey] to [toKey]. [moveRoom]: the first and last key it may go to. */
+    std::function<void (int fromKey, int toKey)> onMove;
+    std::function<std::pair<int, int> (int key)> moveRoom;
+    /** The right edge of a syllable dragged to [lastKey]: it sounds up to that key. [reach]: the last key it may sound on. */
+    std::function<void (int key, int lastKey)> onStretch;
+    std::function<int (int key)> reach;
+    /** The mouse wheel over a syllable: its note [semitones] up or down. */
+    std::function<void (int key, int semitones)> onTurn;
+
     /** Room left free at the right end of the bar's label row, for a switch over it. */
     void setLabelRoom (int width);
 
@@ -243,11 +269,25 @@ public:
     void setPickupOff (bool off);
 
     void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
-private:
+    /** How wide the right edge of a syllable's key is that stretches it. */
+    static constexpr float edgeWidth = 9.0f;
+
     /** Where key [index] is: 0 to 3 the pickup, then the steps of the bar. */
     juce::Rectangle<float> keyArea (int index) const;
+
+private:
+    /** The key at [position], or -1. */
+    int keyAt (juce::Point<float> position) const;
+    const StepCell* cellOf (int key) const;
+    /** A key with a syllable that can be worked on: not one of a pickup that is off. */
+    bool holdsSyllable (int key) const;
+    bool onRightEdge (int key, juce::Point<float> position) const;
     /** [group]: the colour group of the key, -1 for a dark key that plays nothing. */
     void paintKey (juce::Graphics&, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lamp, bool chosen) const;
 
@@ -259,4 +299,10 @@ private:
     bool chosenInPickup = false;
     int labelRoom = 0;
     bool pickupOff = false;
+    /* a syllable being dragged: moved, or stretched by its right edge, from [dragKey] to [dragTo] within [dragRange] */
+    enum class Drag { none, move, stretch };
+    Drag drag = Drag::none;
+    int dragKey = -1, dragTo = -1;
+    std::pair<int, int> dragRange { 0, 0 };
+    WheelSteps wheel;
 };

@@ -416,6 +416,63 @@ void StepsPage::stepClicked (int clicked)
     }
 }
 
+void StepsPage::choose (int newSlot)
+{
+    slot = newSlot;
+    if (onChooseSlot)
+        onChooseSlot (slot);
+}
+
+std::pair<int, int> StepsPage::roomOf (int from) const
+{
+    const auto* t = take();
+    return t != nullptr ? lineEdit::room (edits(), *t, from, score->pickups) : std::pair { from, from };
+}
+
+int StepsPage::reachOf (int from) const
+{
+    const auto* t = take();
+    const int s = t != nullptr ? lineEdit::syllableOn (edits(), *t, from) : -1;
+    return s >= 0 ? from + lineEdit::stepsFree (edits(), *t, s) - 1 : from;
+}
+
+void StepsPage::moveSyllable (int from, int to)
+{
+    const auto* t = take();
+    if (t == nullptr)
+        return;
+    if (const auto next = lineEdit::move (edits(), *t, from, to, score->pickups))
+    {
+        choose (to);
+        edit (*next);
+    }
+}
+
+void StepsPage::holdTo (int from, int lastSlot)
+{
+    const auto* t = take();
+    const int s = t != nullptr ? lineEdit::syllableOn (edits(), *t, from) : -1;
+    if (s < 0)
+        return;
+    choose (from);
+    const auto e = edits();
+    const auto next = lineEdit::setHold (e, *t, s, lastSlot - from + 1);
+    if (next.holds != e.holds)
+        edit (next);
+    else
+        refresh();
+}
+
+void StepsPage::turnNote (int from, int semitones)
+{
+    const auto* t = take();
+    const int s = t != nullptr ? lineEdit::syllableOn (edits(), *t, from) : -1;
+    if (s < 0)
+        return;
+    choose (from);
+    edit (lineEdit::shiftNote (edits(), s, semitones));
+}
+
 void StepsPage::refresh()
 {
     score = processor.score();

@@ -366,6 +366,76 @@ TEST_CASE ("a click on a step chooses its syllable, and LATER moves it a step", 
     plugin.editorBeingDeleted (editor.get());
 }
 
+TEST_CASE ("a syllable on the step row moves by a drag, turns by the wheel and stretches by its right edge", "[plugin][editor][steps]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    runMessageLoop (200);
+    auto* row = findChild<StepRow> (*editor);
+    REQUIRE (row != nullptr);
+
+    const auto event = [row] (juce::Point<float> at, juce::Point<float> downAt, bool dragged) {
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, row, row,
+                                 juce::Time::getCurrentTime(), downAt, juce::Time::getCurrentTime(), 1, dragged);
+    };
+    const auto dragFrom = [&] (juce::Point<float> down, juce::Point<float> to) {
+        row->mouseDown (event (down, down, false));
+        row->mouseDrag (event (to, down, true));
+        row->mouseUp (event (to, down, true));
+    };
+    const auto settle = [&] {
+        runMessageLoop (150);
+        REQUIRE (waitForScore (plugin));
+        runMessageLoop (150);
+    };
+
+    /* "the" of line 1, in the first bar: dragged a step earlier, it is locked there with a free step after it */
+    const auto& take = *plugin.score()->lines[0].withPickup;
+    const auto the = std::find_if (take.syllables.begin(), take.syllables.end(), [] (const rv::TakeSyllable& s) { return s.text == "the"; });
+    REQUIRE (the != take.syllables.end());
+    REQUIRE (the->slot >= 0);
+    const int syllable = the->syllable;
+    const int from = 4 + the->slot;
+    REQUIRE (row->moveRoom != nullptr);
+    const auto [lowest, highest] = row->moveRoom (from);
+    const int to = from - 1;
+    REQUIRE (to >= lowest);
+    REQUIRE (highest >= from);
+    dragFrom (row->keyArea (from).getCentre(), row->keyArea (to).getCentre());
+    settle();
+    auto edits = songState::lineEdits (plugin.song(), 0);
+    REQUIRE (edits.locks.contains (syllable));
+    CHECK (edits.locks.at (syllable) == to - 4);
+
+    /* two clicks of the wheel up: two semitones */
+    juce::MouseWheelDetails wheel {};
+    wheel.deltaY = 1.0f;
+    const auto over = row->keyArea (to).getCentre();
+    row->mouseWheelMove (event (over, over, false), wheel);
+    row->mouseWheelMove (event (over, over, false), wheel);
+    settle();
+    edits = songState::lineEdits (plugin.song(), 0);
+    REQUIRE (edits.notes.contains (syllable));
+    CHECK (edits.notes.at (syllable) == 2);
+
+    /* its right edge dragged to the last step it may reach: it holds up to there */
+    REQUIRE (row->reach != nullptr);
+    const int last = row->reach (to);
+    REQUIRE (last > to);
+    const auto edge = row->keyArea (to).getTopRight().translated (-StepRow::edgeWidth / 2.0f, row->keyArea (to).getHeight() / 2.0f);
+    dragFrom (edge, row->keyArea (last).getCentre());
+    settle();
+    edits = songState::lineEdits (plugin.song(), 0);
+    REQUIRE (edits.holds.contains (syllable));
+    CHECK (edits.holds.at (syllable) == last - to + 1);
+    CHECK (edits.locks.at (syllable) == to - 4);
+    writeSnapshot (*editor, "panel-steps-gestures");
+    plugin.editorBeingDeleted (editor.get());
+}
+
 TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plugin][editor]")
 {
     PluginProcessor plugin;

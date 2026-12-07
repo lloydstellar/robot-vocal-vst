@@ -97,6 +97,23 @@ public:
     /** A click on the step row: chooses the syllable on [slot], or moves the chosen one there. */
     void stepClicked (int slot);
 
+    /*
+     * A syllable worked on the step row itself, by the slot it starts on; it
+     * is chosen after. A move or a length that does not fit changes nothing.
+     */
+    /** The first and last slot the syllable on [slot] may move to. */
+    std::pair<int, int> roomOf (int slot) const;
+    /** The last slot the syllable on [slot] may sound on: up to the next syllable. */
+    int reachOf (int slot) const;
+    void moveSyllable (int from, int to);
+    /** The syllable on [slot] sounds up to and with [lastSlot]. */
+    void holdTo (int slot, int lastSlot);
+    /** The syllable on [slot] [semitones] up or down. */
+    void turnNote (int slot, int semitones);
+
+    /** The note the song raps on: NOTE, or the voice's own. */
+    int baseNote() const;
+
     void refresh() override;
     void resized() override;
     void paint (juce::Graphics&) override;
@@ -105,8 +122,9 @@ private:
     const rv::LineTake* take() const;
     rv::SongLine edits() const;
     int chosenSyllable() const;
-    int baseNote() const;
     void edit (const rv::SongLine& next);
+    /** Chooses the syllable on [newSlot] and tells the panel. */
+    void choose (int newSlot);
     void moveBy (int delta);
     void holdBy (int delta);
 
