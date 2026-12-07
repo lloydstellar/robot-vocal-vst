@@ -219,3 +219,30 @@ TEST_CASE ("a song saved with version 0.1 sounds as it did in 0.1.1", "[compat]"
         }
     }
 }
+
+TEST_CASE ("every engine sings from C0 to C5, the range of NOTE", "[voices]")
+{
+    std::map<std::string, std::string> firstOfEngine;
+    for (const auto& voice : rv::VoiceRegistry::standard()->all())
+        firstOfEngine.emplace (voice.id.substr (0, voice.id.find ('/')), voice.id);
+    for (const auto& [engine, voice] : firstOfEngine)
+        for (const int note : { 24, 84 })
+        {
+            INFO (voice << " on " << note);
+            auto state = savedState ({ "", [] (juce::ValueTree&) {} });
+            state.setProperty (songState::ids::voice, juce::String (voice), nullptr);
+            state.setProperty (songState::ids::note, note, nullptr);
+            const auto score = render (state);
+            REQUIRE (score != nullptr);
+            const auto& take = *score->lines.front().withPickup;
+            float peak = 0.0f;
+            bool finite = true;
+            for (const float x : take.channels[0])
+            {
+                peak = std::max (peak, std::abs (x));
+                finite = finite && std::isfinite (x);
+            }
+            CHECK (finite);
+            CHECK (peak > 0.01f);
+        }
+}

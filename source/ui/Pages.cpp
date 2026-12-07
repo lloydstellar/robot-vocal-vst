@@ -520,7 +520,7 @@ VoicePage::VoicePage (PluginProcessor& p)
     : Page (p),
       note ("NOTE", [] {
           std::vector<std::pair<juce::String, juce::String>> out { { "-1", "VOICE" } };
-          for (int n = 36; n <= 72; ++n)
+          for (int n = 24; n <= 84; ++n)
               out.emplace_back (juce::String (n), songState::keyName (n));
           return out;
       }()),
