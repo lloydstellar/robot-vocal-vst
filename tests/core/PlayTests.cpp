@@ -471,6 +471,40 @@ TEST_CASE ("a line that plays goes over to a newer score where it is, with a sho
     CHECK (host.player.oldestGenerationInUse() == 2);
 }
 
+TEST_CASE ("a line whose key is down waits for its bar line, and says so until it sounds", "[play]")
+{
+    const auto s = score ("Every word right on the beat");
+    LinePlayer player;
+    player.prepare (rate, latency);
+    std::vector<float> left (512), right (512);
+    float* out[] = { left.data(), right.data() };
+    std::map<double, LinePlayer::Now> seen;
+    /* the key goes down halfway through bar 1; the line starts on bar 2 (beat 4) */
+    for (int at = 0; at < toSample (6.0); at += 512)
+    {
+        const double ppq = at / samplesPerBeat;
+        std::vector<MidiNote> notes;
+        const int noteAt = toSample (2.0) - at;
+        if (noteAt >= 0 && noteAt < 512)
+            notes.push_back ({ noteAt, 36, true });
+        HostTransport t;
+        t.playing = true;
+        t.ppq = ppq;
+        t.bpm = bpm;
+        t.barStartPpq = std::floor (ppq / 4.0) * 4.0;
+        player.process (s.get(), t, notes.data(), static_cast<int> (notes.size()), out, 2, 512);
+        /* what is heard at the end of the block, a latency behind the notes */
+        seen[(at + 512 - latency) / samplesPerBeat] = player.now();
+    }
+    const auto at = [&seen] (double beat) { return seen.lower_bound (beat)->second; };
+    CHECK (at (1.5).waiting == -1);
+    CHECK (at (2.5).waiting == 0);
+    CHECK (at (2.5).line == -1);
+    CHECK (at (3.5).waiting == 0);
+    CHECK (at (4.5).waiting == -1);
+    CHECK (at (4.5).line == 0);
+}
+
 TEST_CASE ("a line the newer score no longer has plays on as it was", "[play]")
 {
     const auto a = score ("I am the voice of the machine\nEvery word right on the beat");

@@ -29,7 +29,8 @@ public:
 
     void setRows (std::vector<Row> rows);
     void setSelected (int line);
-    void setPlaying (int line);
+    /** The lamp of [line] is lit; that of [waiting], a line that waits for its bar line, blinks: lit when [waitingLit]. */
+    void setPlaying (int line, int waiting, bool waitingLit);
 
     std::function<void (int line)> onSelect;
 
@@ -42,6 +43,8 @@ private:
     std::vector<Row> rows;
     int selected = -1;
     int playing = -1;
+    int waiting = -1;
+    bool waitingLit = false;
 };
 
 /** WORDS: the lyrics, one line per line and a blank line between blocks, and the key of every line. */
@@ -52,7 +55,7 @@ public:
 
     void refresh() override;
     void setSelected (int line);
-    void setPlaying (int line) { keys.setPlaying (line); }
+    void setPlaying (int line, int waiting, bool waitingLit) { keys.setPlaying (line, waiting, waitingLit); }
 
     /** Called often by the editor: follows the caret to the line it is in. */
     void tick();

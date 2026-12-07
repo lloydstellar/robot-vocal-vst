@@ -120,6 +120,7 @@ namespace rv
         wasPlaying = false;
         nowLine = -1;
         nowSyllable = -1;
+        nowWaiting = -1;
     }
 
     double LinePlayer::barAtOrAfter (double ppq) const
@@ -622,9 +623,17 @@ namespace rv
     void LinePlayer::publishNow (double outputTimeline)
     {
         const Voice* latest = nullptr;
+        const Voice* waiting = nullptr;
         for (const auto& v : voices)
-            if (v.active && ! v.detached && v.started && v.take != nullptr && frameOf (v, outputTimeline) < v.cut && (latest == nullptr || v.barPpq > latest->barPpq))
+        {
+            if (! v.active || v.detached || v.take == nullptr)
+                continue;
+            if (v.started && frameOf (v, outputTimeline) < v.cut && (latest == nullptr || v.barPpq > latest->barPpq))
                 latest = &v;
+            if (! v.started && v.note >= 0 && (waiting == nullptr || v.barPpq < waiting->barPpq))
+                waiting = &v;
+        }
+        nowWaiting = waiting != nullptr ? waiting->line : -1;
         if (latest == nullptr)
         {
             nowLine = -1;
@@ -655,6 +664,7 @@ namespace rv
         n.slot = nowSlot.load();
         n.pickup = n.slot < 0;
         n.onBar = nowOnBar.load();
+        n.waiting = nowWaiting.load();
         return n;
     }
 }

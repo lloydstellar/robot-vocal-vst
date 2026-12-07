@@ -343,15 +343,15 @@ void PanelView::timerCallback()
             steps.setLamp (-1, false);
         barDisplay.setText (playBar < 0 ? juce::String() : juce::String (playBar + 1));
         stepDisplay.setText (juce::String (step + 1));
-        words.setPlaying (now.line);
     }
     else
     {
         steps.setLamp (-1, false);
         barDisplay.setText ({});
         stepDisplay.setText ({});
-        words.setPlaying (-1);
     }
+    /* a line waits for its bar line the way a clip in Live waits for its start: its lamp blinks */
+    words.setPlaying (now.line, now.waiting, (juce::Time::getMillisecondCounter() / 250) % 2 == 0);
 
     words.tick();
     const auto underMouse = helpUnderMouse();

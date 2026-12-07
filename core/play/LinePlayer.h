@@ -137,6 +137,8 @@ namespace rv
             bool pickup = false;
             /** The line plays its take without the pickup: its note started on the bar line. */
             bool onBar = false;
+            /** A line whose key is down and that waits for its bar line to come; -1: none. */
+            int waiting = -1;
         };
 
         Now now() const;
@@ -234,7 +236,7 @@ namespace rv
         /** When the host stands still, notes still play: on a clock of our own. */
         double freeClock = 0.0;
         std::atomic<std::uint64_t> oldestInUse { 0 };
-        std::atomic<int> nowLine { -1 }, nowSyllable { -1 }, nowSlot { 0 };
+        std::atomic<int> nowLine { -1 }, nowSyllable { -1 }, nowSlot { 0 }, nowWaiting { -1 };
         std::atomic<bool> nowOnBar { false };
     };
 }

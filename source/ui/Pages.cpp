@@ -59,11 +59,15 @@ void KeyList::setSelected (int line)
     }
 }
 
-void KeyList::setPlaying (int line)
+void KeyList::setPlaying (int line, int waitingLine, bool lit)
 {
-    if (playing != line)
+    if (waitingLine < 0)
+        lit = false;
+    if (playing != line || waiting != waitingLine || waitingLit != lit)
     {
         playing = line;
+        waiting = waitingLine;
+        waitingLit = lit;
         repaint();
     }
 }
@@ -79,7 +83,7 @@ void KeyList::paint (juce::Graphics& g)
             g.setColour (colour::panelHigh);
             g.fillRect (area);
         }
-        drawLamp (g, { 6.0f, static_cast<float> (area.getCentreY()) }, 6.0f, i == playing);
+        drawLamp (g, { 6.0f, static_cast<float> (area.getCentreY()) }, 6.0f, i == playing || (i == waiting && waitingLit));
         area.removeFromLeft (16);
         g.setFont (legend (13.0f, Weight::bold, 0.06f));
         g.setColour (colour::legend);
@@ -122,7 +126,7 @@ WordsPage::WordsPage (PluginProcessor& p, std::function<void (int)> select) : Pa
         if (onSelectLine)
             onSelectLine (line);
     };
-    keys.setTooltip ("The key that plays each line. Click a line to see its steps.");
+    keys.setTooltip ("The key that plays each line. Its lamp blinks while the line waits for its bar line, and is lit while it plays. Click a line to see its steps.");
     viewport.setViewedComponent (&keys, false);
     viewport.setScrollBarsShown (true, false);
     addAndMakeVisible (viewport);
