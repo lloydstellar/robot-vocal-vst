@@ -546,6 +546,25 @@ TEST_CASE ("the line on the loop's first bar plays every time round, whatever th
     CHECK (largestDifference (heard, round (2), heard, round (1), loop) < 1e-6f);
 }
 
+TEST_CASE ("a note on the loop's first sample plays its line every time round, whatever the host does at the loop point", "[play][loop]")
+{
+    const auto s = score ("I am the voice of the machine\nEvery word right on the beat");
+    LoopingHost host;
+    SECTION ("a host that does not chase notes, as Bitwig") { host.chases = false; }
+    SECTION ("a host that chases notes, as Live") { host.chases = true; }
+    SECTION ("a block that runs over the loop's end") { host.splitsAtLoop = false; }
+    /* the clip as PICKUP off drags it: each note from its bar line to the next, so the host strikes the first right after it jumps back */
+    const auto heard = host.run (*s, 0.0, 4.0 + 3 * 8.0, { { 36, 4.0, 8.0 }, { 37, 8.0, 12.0 } });
+    const int loop = toSample (8.0);
+    const auto round = [] (int k) { return toSample (4.0 + 8.0 * k); };
+    for (int k = 0; k < 3; ++k)
+    {
+        INFO ("time round " << k);
+        CHECK (loudest (heard, round (k), toSample (3.0)) > 0.01f);
+    }
+    CHECK (largestDifference (heard, round (2), heard, round (1), loop) < 1e-6f);
+}
+
 TEST_CASE ("a note a few samples after the bar line plays on that bar line", "[play][loop]")
 {
     const auto s = score ("I am the voice of the machine");

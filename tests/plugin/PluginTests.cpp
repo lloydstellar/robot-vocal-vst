@@ -623,6 +623,8 @@ TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plug
 TEST_CASE ("the KEYS list shows the pickup of the score rendered after a change of flow", "[plugin][editor]")
 {
     PluginProcessor plugin;
+    /* with PICKUP on, as in a song from 0.1, so the first line has a pickup to lose */
+    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
