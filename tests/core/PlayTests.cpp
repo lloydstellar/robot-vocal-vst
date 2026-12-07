@@ -663,3 +663,47 @@ TEST_CASE ("how long a verse takes to render", "[.bench]")
         printf ("%s + %s: 16 lines in %.0f ms, %.1f MB of audio\n", effect.c_str(), space.c_str(), ms, samples * 4.0 / 1e6);
     }
 }
+
+TEST_CASE ("a stutter in a song from 0.2 on ends where the next syllable starts, which then sounds as it would without", "[play][stutter]")
+{
+    static const auto lyricsParser = std::make_shared<const Lyrics> (testData::lexicon());
+    LineRenderer renderer (lyricsParser, VoiceRegistry::standard());
+    /* in ROBOT 8THS the syllables are two steps apart: eight repeats in 32nds would take four */
+    const auto take = [&] (int repeats, bool fits) {
+        ScoreRequest request;
+        request.song.flow = "robot8";
+        request.lyrics = "Hear the voice of the machine";
+        request.bpm = bpm;
+        request.sampleRate = rate;
+        request.stuttersFit = fits;
+        SongLine line { request.lyrics };
+        if (repeats > 0)
+            line.stutters[0] = repeats;
+        request.song.lines = { line };
+        return renderer.render (request)->lines[0].withPickup;
+    };
+    const auto plain = take (0, true);
+    REQUIRE (plain->syllables.size() >= 2);
+    const auto nextStarts = plain->syllables[1].start;
+    /* the samples from where the second syllable starts, and how far they differ from the line without a stutter */
+    const auto difference = [&] (const LineTake& t) {
+        double most = 0.0;
+        for (auto frame = nextStarts; frame < t.end() && frame < plain->end(); ++frame)
+            most = std::max (most, static_cast<double> (std::abs (t.channels[0][static_cast<std::size_t> (frame - t.origin)] - plain->channels[0][static_cast<std::size_t> (frame - plain->origin)])));
+        return most;
+    };
+    for (const int repeats : { 2, 4, 8 })
+    {
+        INFO (repeats);
+        const auto fitted = take (repeats, true);
+        REQUIRE (fitted->origin == plain->origin);
+        CHECK (difference (*fitted) < 1e-6);
+        /* the stutter is there: the first syllable sounds otherwise */
+        double changed = 0.0;
+        for (auto frame = plain->syllables[0].start; frame < nextStarts; ++frame)
+            changed = std::max (changed, static_cast<double> (std::abs (fitted->channels[0][static_cast<std::size_t> (frame - fitted->origin)] - plain->channels[0][static_cast<std::size_t> (frame - plain->origin)])));
+        CHECK (changed > 0.01);
+    }
+    /* a song of 0.1 keeps its stutters as they sounded: eight repeats run over the next syllable */
+    CHECK (difference (*take (8, false)) > 0.01);
+}

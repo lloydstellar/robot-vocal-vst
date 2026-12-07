@@ -291,7 +291,7 @@ TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][edit
     CHECK (editor->getHeight() == 792);
     runMessageLoop (200);
     writeSnapshot (*editor, "panel");
-    for (const juce::String page : { "WORDS", "STEPS", "VOICE", "EFFECT", "OUT" })
+    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT", "OUT" })
     {
         INFO (page);
         auto* key = findKey (*editor, page);
@@ -301,20 +301,19 @@ TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][edit
         checkInside (*editor);
         writeSnapshot (*editor, "panel-" + page.toLowerCase());
     }
-    /* a voice chosen on the panel: the VOICE page shows it with its bank */
+    /* a voice chosen by the host: the VOICE page opens its bank and shows it */
     findKey (*editor, "VOICE")->triggerClick();
     plugin.song().setProperty (songState::ids::voice, "espeak/klatt5", nullptr);
     runMessageLoop (100);
-    std::vector<Selector*> selectors;
-    findAll<Selector> (*editor, selectors);
-    const auto shown = [&] (const juce::String& helpStart) {
-        for (auto* s : selectors)
-            if (s->getTooltip().startsWith (helpStart))
-                return s->selected();
-        return juce::String();
-    };
-    CHECK (shown ("The kind of voice machine") == "ESPEAK NG");
-    CHECK (shown ("The voice that raps the lyrics. The arrows") == "espeak/klatt5");
+    std::vector<Browser*> browsers;
+    findAll<Browser> (*editor, browsers);
+    Browser* voices = nullptr;
+    for (auto* b : browsers)
+        if (b->getTooltip().startsWith ("The voice that raps the lyrics"))
+            voices = b;
+    REQUIRE (voices != nullptr);
+    CHECK (voices->openedFolder() == "ESPEAK NG");
+    CHECK_FALSE (voices->itemArea ("espeak/klatt5").isEmpty());
     checkInside (*editor);
     writeSnapshot (*editor, "panel-voice-espeak");
     plugin.editorBeingDeleted (editor.get());
@@ -480,10 +479,17 @@ TEST_CASE ("the help line gives the next step while the mouse points at nothing"
     runMessageLoop (200);
     CHECK (panel->helpLine().startsWith ("Point at any key"));
 
-    /* a clip dragged for other lines */
+    /* a clip dragged for other lines: the drag key asks for it again, at once */
     plugin.song().setProperty (songState::ids::draggedClip, "4-20 36:3-4", nullptr);
-    runMessageLoop (200);
+    runMessageLoop (100);
     CHECK (panel->helpLine().startsWith ("The lines changed"));
+    CHECK (findKey (*editor, "DRAG AGAIN") != nullptr);
+    CHECK (findKey (*editor, "DRAG MIDI CLIP") == nullptr);
+
+    /* dragged again */
+    plugin.song().setProperty (songState::ids::draggedClip, liveClip::signature (*plugin.score(), plugin.song()[songState::ids::baseKey]), nullptr);
+    runMessageLoop (100);
+    CHECK (findKey (*editor, "DRAG MIDI CLIP") != nullptr);
     plugin.editorBeingDeleted (editor.get());
 }
 
@@ -573,6 +579,8 @@ TEST_CASE ("KEY on the VOICE page lights the notes of the song's key", "[plugin]
 TEST_CASE ("a line of more bars shows them all small over the step row, and a click there shows that bar", "[plugin][editor][steps]")
 {
     PluginProcessor plugin;
+    /* a song from 0.1: only there a line takes more bars */
+    plugin.song().setProperty (songState::ids::version, 1, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     plugin.song().setProperty (songState::ids::lyrics, "I am the voice of the machine, every word right on the beat, turn the dial and push the key", nullptr);
     runMessageLoop (100);
@@ -603,6 +611,8 @@ TEST_CASE ("a line of more bars shows them all small over the step row, and a cl
 TEST_CASE ("the keys over the step row page through the lines, and through the bars of a longer line", "[plugin][editor][steps]")
 {
     PluginProcessor plugin;
+    /* a song from 0.1: only there a line takes more bars */
+    plugin.song().setProperty (songState::ids::version, 1, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     plugin.song().setProperty (songState::ids::lyrics, "I am the voice of the machine, every word right on the beat\nTurn the dial", nullptr);
     runMessageLoop (100);
@@ -686,7 +696,7 @@ TEST_CASE ("the KEYS list shows the pickup of the score rendered after a change 
     auto* keys = findChild<KeyList> (*editor);
     REQUIRE (keys != nullptr);
     REQUIRE (keys->shownRows().size() == 4);
-    CHECK (keys->shownRows()[0].info == "PICKUP 2  1 BAR");
+    CHECK (keys->shownRows()[0].info == "PICKUP 2");
 
     /* ELECTRO 3+3+2 starts the first line on the bar line, once it is rendered */
     plugin.song().setProperty (songState::ids::flow, "electro332", nullptr);
@@ -694,7 +704,7 @@ TEST_CASE ("the KEYS list shows the pickup of the score rendered after a change 
         runMessageLoop (50);
     REQUIRE (plugin.score()->lines[0].withPickup->pickupSlots == 0);
     runMessageLoop (100);
-    CHECK (keys->shownRows()[0].info == "1 BAR");
+    CHECK (keys->shownRows()[0].info.isEmpty());
     plugin.editorBeingDeleted (editor.get());
 }
 

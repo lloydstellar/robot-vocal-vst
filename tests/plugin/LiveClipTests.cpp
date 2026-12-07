@@ -304,6 +304,8 @@ TEST_CASE ("PREVIEW plays the song on its own clock, the first line first, until
 TEST_CASE ("the clip's signature changes when its lines take other bars", "[plugin][clip]")
 {
     PluginProcessor plugin;
+    /* a song from 0.1: only there a line takes more bars */
+    plugin.song().setProperty (songState::ids::version, 1, nullptr);
     plugin.song().setProperty (songState::ids::pickup, true, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     const auto first = renderedScore (plugin);

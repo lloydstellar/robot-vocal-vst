@@ -138,7 +138,8 @@ namespace rv
             return out;
         }
 
-        void stutter (std::vector<float>& x, std::int64_t origin, const TimedPhones& phones, const std::vector<std::pair<int, int>>& stutters, double bpm, double rate)
+        void stutter (std::vector<float>& x, std::int64_t origin, const TimedPhones& phones, const std::vector<std::pair<int, int>>& stutters, double bpm, double rate,
+            bool beforeNext)
         {
             const int fade = static_cast<int> (rate) / 500;
             for (const auto& [syllable, repeats] : stutters)
@@ -146,7 +147,15 @@ namespace rv
                 const auto first = std::find_if (phones.begin(), phones.end(), [s = syllable] (const TimedPhone& p) { return p.syllable == s; });
                 if (first == phones.end())
                     continue;
-                const int slice = static_cast<int> ((repeats <= 2 ? 0.25 : 0.125) * 60.0 / bpm * rate);
+                int slice = static_cast<int> ((repeats <= 2 ? 0.25 : 0.125) * 60.0 / bpm * rate);
+                if (beforeNext)
+                {
+                    const auto next = std::find_if (phones.begin(), phones.end(), [s = syllable] (const TimedPhone& p) { return p.syllable > s; });
+                    if (next != phones.end())
+                        slice = std::min (slice, static_cast<int> ((next->start - first->start) / repeats));
+                    if (slice <= 2 * fade)
+                        continue;
+                }
                 const auto start = static_cast<int> (first->start - origin);
                 if (start < 0 || start + slice * repeats >= static_cast<int> (x.size()))
                     continue;

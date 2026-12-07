@@ -50,16 +50,6 @@ namespace
         return nullptr;
     }
 
-    Selector* selector (juce::Component& root, const juce::String& helpStart)
-    {
-        std::vector<Selector*> all;
-        findAll<Selector> (root, all);
-        for (auto* s : all)
-            if (s->getTooltip().startsWith (helpStart))
-                return s;
-        return nullptr;
-    }
-
     /** Where [c] is in [root], as a JSON object. */
     juce::var area (juce::Component& root, juce::Component& c)
     {
@@ -70,23 +60,6 @@ namespace
         o->setProperty ("w", r.getWidth());
         o->setProperty ("h", r.getHeight());
         return o;
-    }
-
-    /** Shows [menu] under [target], takes a picture of it and closes it again. */
-    void snapMenu (juce::PopupMenu menu, juce::Component& target, const juce::String& name)
-    {
-        menu.setLookAndFeel (&target.getLookAndFeel());
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
-        runMessageLoop (400);
-        auto& desktop = juce::Desktop::getInstance();
-        for (int i = desktop.getNumComponents(); --i >= 0;)
-            if (auto* c = desktop.getComponent (i); c != nullptr && c->isVisible())
-            {
-                save (c->createComponentSnapshot (c->getLocalBounds(), true, 2.0f), name);
-                break;
-            }
-        juce::PopupMenu::dismissAllActiveMenus();
-        runMessageLoop (200);
     }
 }
 
@@ -112,10 +85,10 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     findAll<SegmentDisplay> (*editor, displays);
     parts->setProperty ("line", area (*editor, *displays[0]));
     parts->setProperty ("tempo", area (*editor, *displays[1]));
-    parts->setProperty ("drag", area (*editor, *key (*editor, "DRAG MIDI CLIP")));
-    parts->setProperty ("preview", area (*editor, *key (*editor, "PREVIEW")));
-    parts->setProperty ("flow", area (*editor, *selector (*editor, "The flow")));
-    parts->setProperty ("voice", area (*editor, *selector (*editor, "The voice that raps")));
+    auto& drag = *key (*editor, "DRAG MIDI CLIP");
+    auto& preview = *key (*editor, "PREVIEW");
+    parts->setProperty ("drag", area (*editor, drag));
+    parts->setProperty ("preview", area (*editor, preview));
     std::vector<StepRow*> rows;
     findAll<StepRow> (*editor, rows);
     parts->setProperty ("steps", area (*editor, *rows.front()));
@@ -131,12 +104,14 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     findAll<SiteLink> (*editor, links);
     parts->setProperty ("site", area (*editor, *links.front()));
 
-    /* the actions row with PREVIEW on and the notice of a clip to drag again */
+    /* the main keys with PREVIEW on and a clip to drag again, its lamp lit: shot early in a blink */
     plugin.setPreview (true);
     plugin.song().setProperty (songState::ids::draggedClip, "old", nullptr);
     runMessageLoop (300);
-    const auto actions = editor->getLocalArea (key (*editor, "DRAG MIDI CLIP"), key (*editor, "DRAG MIDI CLIP")->getLocalBounds()).expanded (20, 0).withHeight (110);
-    save (snap().getClippedImage (actions.withWidth (editor->getWidth() / 2)), "actions");
+    while (juce::Time::getMillisecondCounter() % 800 < 100 || juce::Time::getMillisecondCounter() % 800 > 300)
+        runMessageLoop (10);
+    const auto keysArea = editor->getLocalArea (&drag, drag.getLocalBounds()).getUnion (editor->getLocalArea (&preview, preview.getLocalBounds()));
+    save (snap().getClippedImage (keysArea.expanded (20, 14).withTrimmedBottom (-17)), "actions");
     plugin.setPreview (false);
     plugin.song().setProperty (songState::ids::draggedClip, juce::String(), nullptr);
 
@@ -146,7 +121,7 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
         return snap().getClippedImage (editor->getLocalBounds().withTrimmedTop (top));
     };
     auto& wordsKey = *key (*editor, "WORDS");
-    for (const juce::String page : { "WORDS", "STEPS", "VOICE", "EFFECT", "OUT" })
+    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT", "OUT" })
     {
         /* VOICE in E minor and EFFECT with an effect of each kind, so that KEY and the amounts are lit */
         auto& song = plugin.song();
@@ -192,17 +167,6 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     save (below (wordsKey), "page-voice-espeak");
     plugin.song().setProperty (songState::ids::voice, "formant/unit1", nullptr);
 
-    /* the first line over two bars in COUNTDOWN: the step row with every bar of it small above the steps, its second bar shown */
-    plugin.song().setProperty (songState::ids::flow, "countdown", nullptr);
-    key (*editor, "STEPS")->triggerClick();
-    key (*editor, "2 BARS")->triggerClick();
-    for (int waited = 0; waited < 10'000 && (plugin.rendering() || plugin.score()->lines[0].withPickup->bars != 2); waited += 50)
-        runMessageLoop (50);
-    rows.front()->onBar (1);
-    runMessageLoop (300);
-    const auto row = editor->getLocalArea (rows.front(), rows.front()->getLocalBounds()).expanded (14, 10);
-    save (snap().getClippedImage (row), "steps-bars");
-
     /* the tables at the end */
     juce::Array<juce::var> flowRows;
     for (const auto& f : rv::FlowPreset::all())
@@ -246,29 +210,6 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     data->setProperty ("spaces", presets (rv::robotPresets::spaces()));
     const auto json = manualFolder().getChildFile ("data.json");
     json.replaceWithText (juce::JSON::toString (juce::var (data.get())));
-
-    /* the flow list and a group of it, last as popups fail on a bare X server */
-    auto* flow = selector (*editor, "The flow");
-    std::vector<SegmentDisplay*> flowDisplay;
-    findAll<SegmentDisplay> (*flow, flowDisplay);
-    const auto flows = FlowMenu::make (false);
-    juce::PopupMenu groups;
-    juce::PopupMenu electro;
-    juce::String shown;
-    for (std::size_t i = 0; i < flows.choices.size(); ++i)
-    {
-        if (flows.groups[i] != shown)
-        {
-            shown = flows.groups[i];
-            juce::PopupMenu sub;
-            sub.addItem (1000, shown);
-            groups.addSubMenu (shown, sub, true, nullptr, shown == "120-145 BPM");
-        }
-        if (flows.groups[i] == "120-145 BPM")
-            electro.addItem (static_cast<int> (i) + 1, flows.choices[i].second, true, flows.choices[i].first == "robot8");
-    }
-    snapMenu (groups, *flowDisplay.front(), "menu-flow");
-    snapMenu (electro, *flowDisplay.front(), "menu-flow-group");
 
     plugin.editorBeingDeleted (editor.get());
 }

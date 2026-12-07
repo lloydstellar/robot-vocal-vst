@@ -7,11 +7,11 @@
 #include "ui/WindowSize.h"
 
 /**
- * The front panel, landscape: what sounds at the top (the line on a
- * fourteen-segment display, the tempo on seven-segment digits), the main
- * action and the flow and voice under it, the step row in the middle with
- * keys that page through the lines, the page tabs and their page below, and
- * one line at the bottom that says what the control under the mouse does.
+ * The front panel, landscape: the tempo on seven-segment digits in the
+ * maker's plate, the main action and the line that sounds on a
+ * fourteen-segment display under it, the step row in the middle with keys
+ * that page through the lines, the page tabs and their page below, and one
+ * line at the bottom that says what the control under the mouse does.
  */
 class PanelView : public juce::Component, private juce::Timer, private juce::ValueTree::Listener
 {
@@ -31,7 +31,7 @@ public:
     const juce::String& helpLine() const { return help; }
 
 private:
-    enum class PageId { words, steps, voice, effect, out };
+    enum class PageId { words, steps, flow, voice, effect, out };
 
     void timerCallback() override;
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
@@ -58,19 +58,20 @@ private:
     juce::String nextStep() const;
     /** Where the notice under the drag key goes. */
     juce::Rectangle<int> clipNoticeArea() const;
+    /** What the help line says while the clip in the host no longer matches the lines. */
+    juce::String outdatedHelp() const;
 
     PluginProcessor& processor;
     PanelLookAndFeel lookAndFeel;
 
     SegmentDisplay lineDisplay { SegmentDisplay::Kind::seg14, 28, 17.0f };
-    SegmentDisplay bpmDisplay { SegmentDisplay::Kind::seg7, 4, 24.0f };
-    Legend lineLegend { "LINE" }, bpmLegend { "BPM" };
+    SegmentDisplay bpmDisplay { SegmentDisplay::Kind::seg7, 4, 20.0f };
+    Legend lineLegend { "LINE" }, bpmLegend { "BPM", juce::Justification::centredRight };
 
-    KeyButton dragMidi { "DRAG MIDI CLIP", KeyButton::Style::amber };
+    /** Its lamp blinks while the clip in the host no longer matches the lines. */
+    KeyButton dragMidi { "DRAG MIDI CLIP", KeyButton::Style::amber, KeyButton::Lamp::onCap };
     KeyButton preview { "PREVIEW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
     SiteLink site { "lloydstellar.nl", juce::URL ("https://lloydstellar.nl") };
-    Selector flow;
-    Selector voice;
     StepRow steps;
     KeyButton rowBack { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton rowNext { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
@@ -79,6 +80,7 @@ private:
 
     PageTab wordsKey { "WORDS" };
     PageTab stepsKey { "STEPS" };
+    PageTab flowKey { "FLOW" };
     PageTab voiceKey { "VOICE" };
     PageTab effectKey { "EFFECT" };
     PageTab outKey { "OUT" };
@@ -87,6 +89,7 @@ private:
 
     WordsPage words;
     StepsPage stepsPage;
+    FlowPage flowPage;
     VoicePage voicePage;
     EffectPage effectPage;
     OutPage outPage;

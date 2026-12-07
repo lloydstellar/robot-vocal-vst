@@ -112,6 +112,10 @@ namespace rv
         double sampleRate = 48'000.0;
         /** Whether a line may start a few steps before its bar line, as a rapper does; without, every line starts on it. */
         bool pickups = true;
+        /** Every line in one bar, however many syllables it has; without, the flow gives a line the bars it needs (up to four). */
+        bool oneBarLines = false;
+        /** Whether the repeats of a stutter end where the next syllable starts; without, they run on as long as their notes. */
+        bool stuttersFit = false;
     };
 
     /** The lines of [lyrics] that are not blank, with the block each one is in. */

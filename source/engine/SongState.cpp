@@ -267,6 +267,8 @@ namespace songState
         request.bpm = bpm;
         request.sampleRate = sampleRate;
         request.pickups = state[ids::pickup];
+        /* a song of 0.1 keeps the bars its lines had and its stutters as they sounded */
+        request.oneBarLines = request.stuttersFit = static_cast<int> (state[ids::version]) >= 2;
         return request;
     }
 

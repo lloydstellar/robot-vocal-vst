@@ -1,43 +1,17 @@
 #include "PluginEditor.h"
 
 #include "engine/LiveClip.h"
-#include "ui/FlowMenu.h"
 
 using namespace theme;
 namespace ids = songState::ids;
-
-namespace
-{
-
-    std::vector<std::pair<juce::String, juce::String>> voiceChoices()
-    {
-        std::vector<std::pair<juce::String, juce::String>> out;
-        for (const auto& v : rv::VoiceRegistry::standard()->all())
-            out.emplace_back (v.id, v.name);
-        return out;
-    }
-
-    /** The flow's help, and its caption under the display: how full it makes a bar and the tempos it suits. */
-    void showFlow (Selector& selector, const juce::String& id)
-    {
-        const auto& f = rv::FlowPreset::byId (id.toStdString());
-        const auto syllables = juce::String (f.syllablesMin) + " to " + juce::String (f.syllablesMax);
-        const auto tempos = juce::String (f.bpmMin) + " to " + juce::String (f.bpmMax) + " BPM";
-        selector.setHelp ("The flow puts the syllables of every line on the steps of its bars. " + juce::String (f.name) + " fits " + syllables
-                          + " syllables in a bar and suits " + tempos + ", in the style of " + juce::String (f.echoes)
-                          + ". A click on the display lists the flows by tempo.");
-        selector.setCaption ((syllables + " syllables a bar, " + tempos).toUpperCase());
-    }
-}
 
 /* ---------- PanelView ---------- */
 
 PanelView::PanelView (PluginProcessor& p)
     : processor (p),
-      flow ("FLOW", FlowMenu::make (false).choices),
-      voice ("VOICE", voiceChoices()),
       words (p, [this] (int line) { selectLine (line); }),
       stepsPage (p),
+      flowPage (p),
       voicePage (p),
       effectPage (p),
       outPage (p)
@@ -45,9 +19,9 @@ PanelView::PanelView (PluginProcessor& p)
     setLookAndFeel (&lookAndFeel);
     setOpaque (true);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &flow, &voice, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
+    for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
-    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
@@ -63,27 +37,15 @@ PanelView::PanelView (PluginProcessor& p)
         }
     };
 
-    flow.setGroups (FlowMenu::make (false).groups);
-    flow.onChange = [this] (const juce::String& id) {
-        processor.song().setProperty (ids::flow, id, nullptr);
-        showFlow (flow, id);
-    };
-    voice.setHelp ("The voice that raps the lyrics. A click on the display lists them by bank.");
-    {
-        std::vector<juce::String> banks;
-        for (const auto& v : rv::VoiceRegistry::standard()->all())
-            banks.emplace_back (v.engine);
-        voice.setGroups (std::move (banks));
-    }
-    voice.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::voice, id, nullptr); };
-
-    wordsKey.setTooltip ("The lyrics and the key of every line.");
+    wordsKey.setTooltip ("The lyrics and the MIDI key of every line.");
     stepsKey.setTooltip ("The syllable chosen on the step row and its line: move it, change its note, stutter it.");
-    voiceKey.setTooltip ("The voice, the note it raps on, feel and gate.");
+    flowKey.setTooltip ("The flow: how the syllables of every line fall on the steps, in groups by tempo.");
+    voiceKey.setTooltip ("The voice that raps, the note it raps on, the song's key, feel and gate.");
     effectKey.setTooltip ("The robot effect, movement and room.");
     outKey.setTooltip ("The first key, its names in Live's piano roll, the song as audio, and how notes start and stop lines.");
     wordsKey.onClick = [this] { showPage (PageId::words); };
     stepsKey.onClick = [this] { showPage (PageId::steps); };
+    flowKey.onClick = [this] { showPage (PageId::flow); };
     voiceKey.onClick = [this] { showPage (PageId::voice); };
     effectKey.onClick = [this] { showPage (PageId::effect); };
     outKey.onClick = [this] { showPage (PageId::out); };
@@ -156,11 +118,13 @@ void PanelView::showPage (PageId id)
     page = id;
     words.setVisible (id == PageId::words);
     stepsPage.setVisible (id == PageId::steps);
+    flowPage.setVisible (id == PageId::flow);
     voicePage.setVisible (id == PageId::voice);
     effectPage.setVisible (id == PageId::effect);
     outPage.setVisible (id == PageId::out);
     wordsKey.setToggleState (id == PageId::words, juce::dontSendNotification);
     stepsKey.setToggleState (id == PageId::steps, juce::dontSendNotification);
+    flowKey.setToggleState (id == PageId::flow, juce::dontSendNotification);
     voiceKey.setToggleState (id == PageId::voice, juce::dontSendNotification);
     effectKey.setToggleState (id == PageId::effect, juce::dontSendNotification);
     outKey.setToggleState (id == PageId::out, juce::dontSendNotification);
@@ -201,6 +165,8 @@ void PanelView::stepClicked (int step, bool inPickup)
 
 juce::String PanelView::dragHelp() const
 {
+    if (clipOutdated)
+        return outdatedHelp();
     if (! static_cast<bool> (processor.song()[ids::pickup]))
         return inLive ? "Drag this key into Live: a clip with one note per line, each from its bar line to the next line's, as a loop of the song."
                       : "Drag this key into the arrangement: a MIDI file with one note per line, each from its bar line to the next line's. Loop it whole.";
@@ -213,11 +179,9 @@ void PanelView::refreshAll()
     const auto& song = processor.song();
     pickup.setToggleState (song[ids::pickup], juce::dontSendNotification);
     dragMidi.setTooltip (dragHelp());
-    flow.setSelected (song[ids::flow].toString());
-    showFlow (flow, song[ids::flow].toString());
-    voice.setSelected (song[ids::voice].toString());
     words.refresh();
     stepsPage.setChoice (selectedLine, chosenSlot);
+    flowPage.refresh();
     voicePage.refresh();
     effectPage.refresh();
     outPage.refresh();
@@ -401,18 +365,24 @@ void PanelView::timerCallback()
     preview.setEnabled (! host.playing);
     preview.setLampOn (processor.previewing());
 
-    /* a clip dragged before the lines changed: say so at the drag key */
+    /* a clip dragged before the lines changed: the drag key asks for it again, its lamp blinking, and the help line says why */
     const auto dragged = processor.song()[ids::draggedClip].toString();
     const bool outdated = score != nullptr && dragged.isNotEmpty() && dragged != liveClip::signature (*score, processor.song()[ids::baseKey]);
     if (outdated != clipOutdated)
     {
         clipOutdated = outdated;
+        dragMidi.setButtonText (outdated ? "DRAG AGAIN" : "DRAG MIDI CLIP");
+        dragMidi.setTooltip (dragHelp());
+        if (outdated)
+            help = outdatedHelp();
         repaint (clipNoticeArea());
+        repaint (getLocalBounds().removeFromBottom (36));
     }
+    dragMidi.setLampOn (clipOutdated && (juce::Time::getMillisecondCounter() / 400) % 2 == 0);
     if (processor.rendering() != busy)
     {
         busy = processor.rendering();
-        repaint (getLocalBounds().removeFromTop (44));
+        repaint (getLocalBounds().removeFromTop (54));
     }
 
     const bool playing = now.line >= 0;
@@ -500,13 +470,19 @@ juce::String PanelView::nextStep() const
         return inLive ? "To start: drag DRAG MIDI CLIP onto this track and press play. Type your own lines on the WORDS page."
                       : "To start: drag DRAG MIDI CLIP onto this track in the arrangement and press play. Type your own lines on the WORDS page.";
     if (clipOutdated)
-        return "The lines changed after the clip was dragged: drag DRAG MIDI CLIP onto the track again, in place of the old clip.";
+        return outdatedHelp();
     return "Point at any key and this line says what it does. Click a syllable on the step row to change it.";
 }
 
 juce::Rectangle<int> PanelView::clipNoticeArea() const
 {
-    return { dragMidi.getX(), dragMidi.getBottom() + 3, 300, 14 };
+    return { dragMidi.getX(), dragMidi.getBottom() + 2, preview.getRight() - dragMidi.getX(), 18 };
+}
+
+juce::String PanelView::outdatedHelp() const
+{
+    return inLive ? "The lines changed since the clip was dragged, and the old clip in Live still plays the old ones. Drag DRAG AGAIN onto the track, in place of the old clip."
+                  : "The lines changed since the clip was dragged, and the old clip still plays the old ones. Drag DRAG AGAIN onto the track, in place of the old clip.";
 }
 
 juce::String PanelView::helpUnderMouse() const
@@ -562,7 +538,7 @@ void PanelView::paint (juce::Graphics& g)
     g.fillAll (colour::panel);
     auto area = getLocalBounds().reduced (24, 0);
 
-    /* the maker's plate and the render lamp */
+    /* the maker's plate and the render lamp; the tempo sits between them */
     auto header = area.removeFromTop (44).withTrimmedTop (14);
     g.setFont (legend (17.0f, Weight::bold, 0.12f));
     g.setColour (colour::legend);
@@ -572,14 +548,12 @@ void PanelView::paint (juce::Graphics& g)
     g.drawText ("BUSY", header.removeFromRight (34), juce::Justification::centredRight, false);
     drawLamp (g, { static_cast<float> (header.getRight()) - 8.0f, static_cast<float> (header.getCentreY()) }, 7.0f, busy);
 
-    /* under the drag key, when the clip in Live no longer matches the lines */
+    /* under the drag key, when the clip in the host no longer matches the lines */
     if (clipOutdated)
     {
-        const auto note = clipNoticeArea().toFloat();
-        drawLamp (g, { note.getX() + 4.0f, note.getCentreY() }, 7.0f, true);
-        g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+        g.setFont (legend (12.5f, Weight::bold, 0.1f));
         g.setColour (colour::legend);
-        g.drawText ("LINES CHANGED: DRAG THE CLIP AGAIN", note.withTrimmedLeft (14.0f), juce::Justification::centredLeft, false);
+        g.drawText ("THE MIDI CLIP IS OUT OF DATE", clipNoticeArea(), juce::Justification::centredLeft, false);
     }
 
     /* the pages' frame: its top line runs on from the open tab */
@@ -592,38 +566,31 @@ void PanelView::paint (juce::Graphics& g)
     auto bottom = getLocalBounds().reduced (24, 0).removeFromBottom (36);
     g.setColour (colour::rule);
     g.fillRect (bottom.getX(), bottom.getY(), bottom.getWidth(), 1);
-    g.setFont (body (13.5f, Weight::medium));
-    g.setColour (colour::legendDim);
+    g.setFont (body (13.5f, clipOutdated && help == outdatedHelp() ? Weight::semiBold : Weight::medium));
+    g.setColour (clipOutdated && help == outdatedHelp() ? colour::legend : colour::legendDim);
     g.drawText (help, bottom.withTrimmedTop (4).withTrimmedRight (site.getWidth() + 24), juce::Justification::centredLeft, true);
 }
 
 void PanelView::resized()
 {
     auto area = getLocalBounds().reduced (24, 0);
-    area.removeFromTop (50);
 
-    /* the line and the tempo; the step row's lamps show the step that plays */
-    auto displays = area.removeFromTop (44);
-    bpmDisplay.setBounds (displays.removeFromRight (110));
-    displays.removeFromRight (16);
-    lineDisplay.setBounds (displays);
+    /* the tempo in the maker's plate, level with its name and left of the render lamp */
+    auto plate = area.removeFromTop (54).withTrimmedTop (14).withHeight (30).withTrimmedRight (34 + 28);
+    bpmDisplay.setBounds (plate.removeFromRight (88));
+    bpmLegend.setBounds (plate.removeFromRight (48).withTrimmedRight (8));
+
+    /* the main action and the preview, then the line that sounds; the step row's lamps show the step that plays */
+    auto top = area.removeFromTop (44);
+    dragMidi.setBounds (top.removeFromLeft (176));
+    top.removeFromLeft (10);
+    preview.setBounds (top.removeFromLeft (112));
+    top.removeFromLeft (16);
+    lineDisplay.setBounds (top);
     const auto cellWidth = juce::GlyphArrangement::getStringWidth (seg14 (17.0f), "~~~~~~~~~~") / 10.0f;
-    lineDisplay.setCells (juce::jmax (1, static_cast<int> ((static_cast<float> (displays.getWidth()) - 20.0f) / cellWidth)));
+    lineDisplay.setCells (juce::jmax (1, static_cast<int> ((static_cast<float> (top.getWidth()) - 20.0f) / cellWidth)));
     auto legends = area.removeFromTop (20);
     lineLegend.setBounds (lineDisplay.getX(), legends.getY(), lineDisplay.getWidth(), 18);
-    bpmLegend.setBounds (bpmDisplay.getX(), legends.getY(), bpmDisplay.getWidth(), 18);
-
-    area.removeFromTop (10);
-    auto actions = area.removeFromTop (58);
-    auto mainKeys = actions.removeFromLeft (250).removeFromTop (40);
-    dragMidi.setBounds (mainKeys.removeFromLeft (148));
-    mainKeys.removeFromLeft (10);
-    preview.setBounds (mainKeys);
-    actions.removeFromLeft (24);
-    const int selectorWidth = (actions.getWidth() - 24) / 2;
-    flow.setBounds (actions.removeFromLeft (selectorWidth));
-    actions.removeFromLeft (24);
-    voice.setBounds (actions);
 
     area.removeFromTop (14);
     steps.setBounds (area.removeFromTop (100));
@@ -633,7 +600,7 @@ void PanelView::resized()
     area.removeFromTop (18);
     auto tabs = area.removeFromTop (34);
     const int tabWidth = 126;
-    for (auto* tab : { &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey })
+    for (auto* tab : { &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &outKey })
     {
         tab->setBounds (tabs.removeFromLeft (tabWidth));
         tabs.removeFromLeft (6);
@@ -645,7 +612,7 @@ void PanelView::resized()
     area.removeFromBottom (46);
     pageFrame = area;
     const auto inside = area.reduced (16, 0).withTrimmedTop (12).withTrimmedBottom (10);
-    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &outPage })
         child->setBounds (inside);
 }
 

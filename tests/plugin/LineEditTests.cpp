@@ -97,10 +97,7 @@ TEST_CASE ("notes stay within two octaves, stutters go round, bars and flow plac
     }
     CHECK (repeats == std::vector { 2, 4, 8, 0 });
 
-    edits.locks = { { 0, 1 } };
-    edits = lineEdit::setBars (edits, 6);
-    CHECK (edits.bars == 4);
-    CHECK (edits.locks.empty());
+    edits.bars = 2;
     edits.locks = { { 0, 1 } };
     edits = lineEdit::setFlow (edits, "boombap");
     CHECK (edits.flow == "boombap");

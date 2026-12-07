@@ -77,9 +77,12 @@ namespace rv
         /**
          * Stutters: the start of a syllable repeated [repeats] times in 32nds (16ths
          * for two), "ro-ro-ro-robot", after which the syllable goes on where the
-         * time has got to. Short fades keep the cuts from clicking.
+         * time has got to. Short fades keep the cuts from clicking. With
+         * [beforeNext] the repeats end where the next syllable starts, each one
+         * shorter when they would run into it.
          */
-        void stutter (std::vector<float>& x, std::int64_t origin, const TimedPhones& phones, const std::vector<std::pair<int, int>>& stutters, double bpm, double rate);
+        void stutter (std::vector<float>& x, std::int64_t origin, const TimedPhones& phones, const std::vector<std::pair<int, int>>& stutters, double bpm, double rate,
+            bool beforeNext = false);
 
         /**
          * The robot, the movement and the room of [song] on [voice], each as much

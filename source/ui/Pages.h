@@ -122,8 +122,7 @@ private:
 
 /**
  * STEPS: the syllable chosen on the step row (when it starts, how long it
- * sounds, its note, a stutter) and its line (its bars, its own flow, back to
- * the flow).
+ * sounds, its note, a stutter) and its line (its own flow, back to the flow).
  */
 class StepsPage : public Page
 {
@@ -180,16 +179,29 @@ private:
     KeyButton stutter { "STUTTER", KeyButton::Style::dark, KeyButton::Lamp::onCap };
     KeyButton base { "BASE NOTE" };
     KeyButton reflow { "REFLOW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
-    juce::OwnedArray<KeyButton> barKeys;
     NoteKeyboard keyboard;
     Selector lineFlow;
     juce::String syllableText, lineText;
 };
 
+/** FLOW: how the syllables of every line go on the steps, from the flows in four groups by tempo. */
+class FlowPage : public Page
+{
+public:
+    explicit FlowPage (PluginProcessor&);
+
+    void refresh() override;
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+private:
+    Browser flows;
+};
+
 /**
- * VOICE: the voice, the note it sings on, the song's key, how far its vowels
- * sit after the step, and how long it holds them. The voices come in banks, one per engine,
- * the way a synth's patches do: a bank key shows its voices in the keys below.
+ * VOICE: the voice, in banks of one engine each as a synth keeps its patches,
+ * the note it raps on, the song's key, how far its vowels sit after the step,
+ * and how long it holds them.
  */
 class VoicePage : public Page
 {
@@ -201,16 +213,14 @@ public:
     void paint (juce::Graphics&) override;
 
 private:
-    /* BANK jumps to the first voice of a bank; VOICE steps through every voice, bank after bank */
-    Selector bank, voice;
+    Browser voices;
     /* the bank of the ESPEAK NG voices when eSpeak NG cannot read its data, so they would be silent */
     juce::String silentBank;
     Selector note, feel, gate;
     KeyPicker key;
-    juce::String description;
 };
 
-/** EFFECT: the robot effect, the movement after it and the room around it. */
+/** EFFECT: the robot effect, the movement after it and the room around it, each a folder of presets, and how much of each. */
 class EffectPage : public Page
 {
 public:
@@ -221,7 +231,7 @@ public:
     void paint (juce::Graphics&) override;
 
 private:
-    Selector robot, motion, space;
+    Browser effects;
     /* how much of each: 100 % is the preset as it is */
     Selector robotMix, motionDepth, spaceMix, spaceTime;
 };

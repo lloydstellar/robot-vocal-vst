@@ -327,10 +327,8 @@ Selector::Selector (const juce::String& l, std::vector<std::pair<juce::String, j
 {
     addAndMakeVisible (previous);
     addAndMakeVisible (next);
-    addAndMakeVisible (display);
     previous.onClick = [this] { step (-1, true); };
     next.onClick = [this] { step (1, true); };
-    display.setText (choices.empty() ? juce::String() : choices.front().second);
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
@@ -341,22 +339,13 @@ void Selector::setHelp (const juce::String& text)
     setTooltip (text);
 }
 
-void Selector::setCaption (const juce::String& text)
-{
-    if (caption != text)
-    {
-        caption = text;
-        repaint();
-    }
-}
-
 void Selector::setSelected (const juce::String& id)
 {
     for (int i = 0; i < static_cast<int> (choices.size()); ++i)
         if (choices[static_cast<std::size_t> (i)].first == id)
         {
             index = i;
-            display.setText (choices[static_cast<std::size_t> (i)].second);
+            repaint();
             return;
         }
 }
@@ -368,13 +357,10 @@ void Selector::setChoices (std::vector<std::pair<juce::String, juce::String>> c)
     const auto id = selected();
     choices = std::move (c);
     index = 0;
-    display.setText ({});
     for (int i = 0; i < static_cast<int> (choices.size()); ++i)
-        if (choices[static_cast<std::size_t> (i)].first == id || i == 0)
-        {
+        if (choices[static_cast<std::size_t> (i)].first == id)
             index = i;
-            display.setText (choices[static_cast<std::size_t> (i)].second);
-        }
+    repaint();
 }
 
 void Selector::setWraps (bool w) { wraps = w; }
@@ -393,7 +379,7 @@ void Selector::step (int delta, bool mayWrap)
     if (chosen == index)
         return;
     index = chosen;
-    display.setText (choices[static_cast<std::size_t> (index)].second);
+    repaint();
     if (onChange)
         onChange (selected());
 }
@@ -405,9 +391,7 @@ void Selector::resized()
     const int key = 34;
     previous.setBounds (area.removeFromLeft (key));
     next.setBounds (area.removeFromRight (key));
-    display.setBounds (area.reduced (6, 0).withTrimmedBottom (3));
-    const auto cellWidth = juce::GlyphArrangement::getStringWidth (seg14 (15.0f), "~~~~~~~~~~") / 10.0f;
-    display.setCells (juce::jmax (1, static_cast<int> ((static_cast<float> (display.getWidth()) - 20.0f) / cellWidth)));
+    field = area.reduced (6, 0).withTrimmedBottom (3);
 }
 
 void Selector::paint (juce::Graphics& g)
@@ -416,12 +400,18 @@ void Selector::paint (juce::Graphics& g)
     g.setColour (colour::legendDim);
     const auto row = getLocalBounds().removeFromBottom (16);
     g.drawText (label, row, juce::Justification::bottomLeft, false);
-    g.drawText (caption, row, juce::Justification::bottomRight, true);
+
+    drawGlass (g, field.toFloat());
+    if (choices.empty())
+        return;
+    g.setFont (legend (15.0f, Weight::semiBold, 0.06f));
+    g.setColour (isEnabled() ? colour::legend : colour::legendFaint);
+    g.drawText (choices[static_cast<std::size_t> (index)].second, field.reduced (12, 0), juce::Justification::centredLeft, true);
 }
 
 void Selector::mouseDown (const juce::MouseEvent& e)
 {
-    dragFrom = display.getBounds().contains (e.getPosition()) ? index : -1;
+    dragFrom = field.contains (e.getPosition()) ? index : -1;
 }
 
 void Selector::mouseDrag (const juce::MouseEvent& e)
@@ -469,7 +459,7 @@ void Selector::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDe
 void Selector::mouseUp (const juce::MouseEvent& e)
 {
     const bool dragged = std::exchange (dragFrom, -1) >= 0 && e.mouseWasDraggedSinceMouseDown();
-    if (dragged || ! display.getBounds().contains (e.getPosition()))
+    if (dragged || ! field.contains (e.getPosition()))
         return;
     /* the list in the panel's own lettering and colours */
     juce::PopupMenu menu;
@@ -502,10 +492,255 @@ void Selector::mouseUp (const juce::MouseEvent& e)
         for (int i = 0; i < static_cast<int> (choices.size()); ++i)
             menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
     }
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&display), [this] (int result) {
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (field)), [this] (int result) {
         if (result > 0)
             step (result - 1 - index, false);
     });
+}
+
+/* ---------- Browser ---------- */
+
+void Browser::setItems (std::vector<Item> i)
+{
+    items = std::move (i);
+    firstColumn = 0;
+    repaint();
+}
+
+void Browser::setChosen (std::vector<juce::String> ids)
+{
+    if (ids == chosen)
+        return;
+    /* an item chosen from elsewhere, by the host or a song that loads: its folder opens with it in view */
+    for (const auto& id : ids)
+        if (std::find (chosen.begin(), chosen.end(), id) == chosen.end())
+        {
+            for (const auto& item : items)
+                if (item.id == id)
+                    openFolder (item.folder);
+            break;
+        }
+    chosen = std::move (ids);
+    showChosen();
+    repaint();
+}
+
+void Browser::showChosen()
+{
+    const auto open = openItems();
+    for (int i = 0; i < static_cast<int> (open.size()); ++i)
+        if (std::find (chosen.begin(), chosen.end(), open[static_cast<std::size_t> (i)]->id) != chosen.end())
+            if (i / rows() < firstColumn || i / rows() >= firstColumn + columns())
+                firstColumn = i / rows();
+}
+
+void Browser::openFolder (const juce::String& folder)
+{
+    if (folder == opened)
+        return;
+    opened = folder;
+    firstColumn = 0;
+    hoveredItem = -1;
+    repaint();
+    if (onOpen)
+        onOpen (folder);
+}
+
+std::vector<juce::String> Browser::folders() const
+{
+    std::vector<juce::String> out;
+    for (const auto& item : items)
+        if (std::find (out.begin(), out.end(), item.folder) == out.end())
+            out.push_back (item.folder);
+    return out;
+}
+
+std::vector<const Browser::Item*> Browser::openItems() const
+{
+    std::vector<const Item*> out;
+    for (const auto& item : items)
+        if (item.folder == opened)
+            out.push_back (&item);
+    return out;
+}
+
+juce::Rectangle<int> Browser::folderRow (int index) const
+{
+    const int width = juce::jmin (220, getWidth() / 4);
+    return { 0, 8 + index * rowHeight, width, rowHeight };
+}
+
+juce::Rectangle<int> Browser::itemsArea() const
+{
+    return getLocalBounds().withTrimmedLeft (folderRow (0).getRight()).reduced (14, 8);
+}
+
+int Browser::rows() const { return juce::jmax (1, itemsArea().getHeight() / rowHeight); }
+
+int Browser::columns() const { return juce::jmax (1, itemsArea().getWidth() / 160); }
+
+int Browser::lastFirstColumn() const
+{
+    const int totalColumns = (static_cast<int> (openItems().size()) + rows() - 1) / rows();
+    return juce::jmax (0, totalColumns - columns());
+}
+
+void Browser::scrollColumns (int count)
+{
+    const int first = juce::jlimit (0, lastFirstColumn(), firstColumn + count);
+    if (first != firstColumn)
+    {
+        firstColumn = first;
+        repaint();
+    }
+}
+
+juce::Rectangle<int> Browser::itemRow (int index) const
+{
+    const int column = index / rows() - firstColumn;
+    if (column < 0 || column >= columns())
+        return {};
+    const auto area = itemsArea();
+    const int width = area.getWidth() / columns();
+    return { area.getX() + column * width, area.getY() + (index % rows()) * rowHeight, width - 8, rowHeight };
+}
+
+juce::Rectangle<int> Browser::itemArea (const juce::String& id) const
+{
+    const auto open = openItems();
+    for (int i = 0; i < static_cast<int> (open.size()); ++i)
+        if (open[static_cast<std::size_t> (i)]->id == id)
+            return itemRow (i);
+    return {};
+}
+
+juce::Rectangle<int> Browser::folderArea (const juce::String& folder) const
+{
+    const auto all = folders();
+    const auto found = std::find (all.begin(), all.end(), folder);
+    return found == all.end() ? juce::Rectangle<int>() : folderRow (static_cast<int> (found - all.begin()));
+}
+
+juce::String Browser::getTooltip()
+{
+    const auto open = openItems();
+    if (hoveredItem >= 0 && hoveredItem < static_cast<int> (open.size()) && open[static_cast<std::size_t> (hoveredItem)]->help.isNotEmpty())
+        return open[static_cast<std::size_t> (hoveredItem)]->help;
+    return SettableTooltipClient::getTooltip();
+}
+
+void Browser::paint (juce::Graphics& g)
+{
+    drawGlass (g, getLocalBounds().toFloat());
+    const auto all = folders();
+    const auto isChosen = [this] (const juce::String& id) { return std::find (chosen.begin(), chosen.end(), id) != chosen.end(); };
+
+    /* the folders, each with the item chosen in it at its right */
+    g.setColour (colour::vfdGhost);
+    g.fillRect (folderRow (0).getRight(), 8, 1, getHeight() - 16);
+    for (int i = 0; i < static_cast<int> (all.size()); ++i)
+    {
+        const auto& folder = all[static_cast<std::size_t> (i)];
+        auto row = folderRow (i).reduced (6, 1);
+        const bool open = folder == opened;
+        if (open)
+        {
+            g.setColour (colour::vfdGhost);
+            g.fillRoundedRectangle (row.toFloat(), 2.0f);
+        }
+        row.reduce (10, 0);
+        const auto name = legend (13.5f, Weight::bold, 0.06f);
+        g.setFont (name);
+        g.setColour (open ? colour::vfd : (i == hoveredFolder ? colour::legend : colour::legend.withAlpha (0.78f)));
+        g.drawText (folder, row, juce::Justification::centredLeft, true);
+        row.removeFromLeft (juce::roundToInt (juce::GlyphArrangement::getStringWidth (name, folder)) + 10);
+        for (const auto& item : items)
+            if (item.folder == folder && isChosen (item.id))
+            {
+                g.setFont (legend (12.0f, Weight::medium, 0.04f));
+                g.setColour (open ? colour::vfd.withAlpha (0.75f) : colour::legendDim);
+                g.drawText (item.name, row, juce::Justification::centredRight, true);
+            }
+    }
+
+    /* the open folder's items, column by column */
+    const auto open = openItems();
+    for (int i = 0; i < static_cast<int> (open.size()); ++i)
+    {
+        auto row = itemRow (i);
+        if (row.isEmpty())
+            continue;
+        const bool lit = isChosen (open[static_cast<std::size_t> (i)]->id);
+        if (lit)
+        {
+            g.setColour (colour::vfdGhost);
+            g.fillRoundedRectangle (row.toFloat().reduced (0.0f, 1.0f), 2.0f);
+        }
+        g.setFont (legend (14.0f, lit ? Weight::bold : Weight::semiBold, 0.04f));
+        g.setColour (lit ? colour::vfd : (i == hoveredItem ? colour::legend : colour::legend.withAlpha (0.78f)));
+        g.drawText (open[static_cast<std::size_t> (i)]->name, row.withTrimmedLeft (10), juce::Justification::centredLeft, true);
+    }
+    /* more items than fit: a mark at the side they go on */
+    g.setFont (legend (14.0f, Weight::bold, 0.0f));
+    g.setColour (colour::legend);
+    const auto area = itemsArea();
+    if (firstColumn > 0)
+        g.drawText ("<", area.withWidth (10).translated (-12, 0), juce::Justification::centred, false);
+    if (firstColumn < lastFirstColumn())
+        g.drawText (">", area.withX (area.getRight() + 2).withWidth (10), juce::Justification::centred, false);
+}
+
+void Browser::hover (juce::Point<int> position)
+{
+    int folder = -1, item = -1;
+    const auto all = folders();
+    for (int i = 0; i < static_cast<int> (all.size()); ++i)
+        if (folderRow (i).contains (position))
+            folder = i;
+    const auto open = openItems();
+    for (int i = 0; i < static_cast<int> (open.size()); ++i)
+        if (itemRow (i).contains (position))
+            item = i;
+    if (folder != hoveredFolder || item != hoveredItem)
+    {
+        hoveredFolder = folder;
+        hoveredItem = item;
+        repaint();
+    }
+    const bool mark = (position.x > folderRow (0).getRight() && position.x < itemsArea().getX() && firstColumn > 0)
+                   || (position.x > itemsArea().getRight() && firstColumn < lastFirstColumn());
+    setMouseCursor (folder >= 0 || item >= 0 || mark ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+}
+
+void Browser::mouseMove (const juce::MouseEvent& e) { hover (e.getPosition()); }
+
+void Browser::mouseExit (const juce::MouseEvent&) { hover ({ -1, -1 }); }
+
+void Browser::mouseUp (const juce::MouseEvent& e)
+{
+    if (! e.mouseWasClicked())
+        return;
+    const auto all = folders();
+    for (int i = 0; i < static_cast<int> (all.size()); ++i)
+        if (folderRow (i).contains (e.getPosition()))
+            openFolder (all[static_cast<std::size_t> (i)]);
+    const auto open = openItems();
+    for (int i = 0; i < static_cast<int> (open.size()); ++i)
+        if (itemRow (i).contains (e.getPosition()) && onChoose)
+            onChoose (*open[static_cast<std::size_t> (i)]);
+    /* the marks of more items, in the margins left and right of them */
+    if (e.x > folderRow (0).getRight() && e.x < itemsArea().getX())
+        scrollColumns (-1);
+    else if (e.x > itemsArea().getRight())
+        scrollColumns (1);
+}
+
+void Browser::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& details)
+{
+    if (lastFirstColumn() == 0)
+        return;
+    scrollColumns (-wheel.add (details));
+    hover (e.getPosition());
 }
 
 NoteKeyboard::NoteKeyboard()

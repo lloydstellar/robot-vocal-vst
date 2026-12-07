@@ -159,13 +159,6 @@ namespace lineEdit
         return edits;
     }
 
-    rv::SongLine setBars (rv::SongLine edits, int bars)
-    {
-        edits.bars = std::clamp (bars, 1, 4);
-        edits.locks.clear();
-        return edits;
-    }
-
     rv::SongLine reflow (rv::SongLine edits)
     {
         edits.bars.reset();

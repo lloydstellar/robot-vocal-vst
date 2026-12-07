@@ -63,9 +63,6 @@ namespace lineEdit
     /** Off, two, four and eight repeats of the start of syllable [syllable], and round again. */
     rv::SongLine cycleStutter (rv::SongLine edits, int syllable);
 
-    /** The line over [bars] bars (1 to 4), placed by the flow. */
-    rv::SongLine setBars (rv::SongLine edits, int bars);
-
     /** Lets the flow place the line again: no moved syllables, no set bars. */
     rv::SongLine reflow (rv::SongLine edits);
 

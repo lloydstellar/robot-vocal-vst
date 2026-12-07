@@ -146,9 +146,9 @@ private:
 
 /**
  * A choice from a list, the way hardware steps through presets: two arrow keys
- * around a fourteen-segment display. A click on the display opens the list;
- * the mouse wheel over the selector, or a drag on its display (up or to the
- * right: on), steps through it as the arrow keys do.
+ * around a small display window, in plain lettering. A click on the display
+ * opens the list; the mouse wheel over the selector, or a drag on its display
+ * (up or to the right: on), steps through it as the arrow keys do.
  */
 class Selector : public juce::Component, public juce::SettableTooltipClient
 {
@@ -163,9 +163,6 @@ public:
 
     void setHelp (const juce::String& text);
 
-    /** A short note on the choice, at the right end of the label row. */
-    void setCaption (const juce::String& text);
-
     /** The group of every choice, in order: the list then opens with one submenu per group (an empty group: no submenu). */
     void setGroups (std::vector<juce::String> groupOfChoice);
 
@@ -177,6 +174,7 @@ public:
 
     void resized() override;
     void paint (juce::Graphics&) override;
+    void enablementChanged() override { repaint(); }
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
@@ -189,7 +187,7 @@ private:
     /** Moves [delta] choices on. Only the arrow keys go round, when the selector wraps: a wheel or a drag stops at the ends. */
     void step (int delta, bool mayWrap);
 
-    juce::String label, caption;
+    juce::String label;
     std::vector<std::pair<juce::String, juce::String>> choices; // id, name
     std::vector<juce::String> groups;
     int index = 0;
@@ -199,7 +197,78 @@ private:
     WheelSteps wheel;
     KeyButton previous { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton next { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
-    SegmentDisplay display { SegmentDisplay::Kind::seg14, 12, 15.0f };
+    /* the display window between the arrow keys */
+    juce::Rectangle<int> field;
+};
+
+/**
+ * A choice from folders, as a sound browser lists its presets: the folders on
+ * the left, the items of the open folder on the right in columns, all behind
+ * display glass. A click on a folder opens it, a click on an item chooses it.
+ * A chosen item is lit in the display's teal and named after its folder.
+ * Pointing at an item puts its description in the help line. A folder with
+ * more items than fit shows marks at the side they go on: click one or turn
+ * the mouse wheel to see them.
+ */
+class Browser : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    struct Item
+    {
+        juce::String folder, id, name, help;
+    };
+
+    /** The items, folder by folder: the folders show in the order they first appear. */
+    void setItems (std::vector<Item> items);
+    /** The chosen items: one in all, or one in each folder. A newly chosen item's folder opens, with the item in view. */
+    void setChosen (std::vector<juce::String> ids);
+    void openFolder (const juce::String& folder);
+    const juce::String& openedFolder() const { return opened; }
+
+    std::function<void (const Item&)> onChoose;
+    std::function<void (const juce::String& folder)> onOpen;
+
+    /** Where an item shows, while its folder is open and it is in view. */
+    juce::Rectangle<int> itemArea (const juce::String& id) const;
+    juce::Rectangle<int> folderArea (const juce::String& folder) const;
+
+    juce::String getTooltip() override;
+    void paint (juce::Graphics&) override;
+    void resized() override
+    {
+        firstColumn = 0;
+        showChosen();
+    }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    static constexpr int rowHeight = 24;
+
+private:
+    std::vector<juce::String> folders() const;
+    std::vector<const Item*> openItems() const;
+    juce::Rectangle<int> folderRow (int index) const;
+    /** The items' area, its rows and columns, and the column of a [index]th item. */
+    juce::Rectangle<int> itemsArea() const;
+    int rows() const;
+    int columns() const;
+    juce::Rectangle<int> itemRow (int index) const;
+    /** The last column that can be the first in view. */
+    int lastFirstColumn() const;
+    void scrollColumns (int columns);
+    void hover (juce::Point<int>);
+    /** Scrolls the open folder's chosen item into view. */
+    void showChosen();
+
+    std::vector<Item> items;
+    std::vector<juce::String> chosen;
+    juce::String opened;
+    int hoveredFolder = -1, hoveredItem = -1;
+    /* the first column in view, when the open folder has more items than fit */
+    int firstColumn = 0;
+    WheelSteps wheel;
 };
 
 /**
