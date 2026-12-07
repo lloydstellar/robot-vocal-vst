@@ -97,7 +97,8 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
 pamplejuce_add_tests()
 
 # Tests read the assets and the eSpeak NG data from the source tree
-target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}")
+target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}"
+    RV_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_include_directories(Tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
 # A command-line renderer: lyrics in, WAV out, for listening without a DAW
