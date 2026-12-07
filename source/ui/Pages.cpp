@@ -619,15 +619,15 @@ VoicePage::VoicePage (PluginProcessor& p)
     for (const auto& v : rv::VoiceRegistry::standard()->all())
     {
         const juce::String bank (v.engine);
-        auto* key = voiceKeys.add (new KeyButton (v.name, KeyButton::Style::dark, KeyButton::Lamp::onCap));
+        auto* button = voiceKeys.add (new KeyButton (v.name, KeyButton::Style::dark, KeyButton::Lamp::onCap));
         const juce::String id (v.id);
         const bool silent = id.startsWith ("espeak/") && ! processor.espeakReady();
         if (silent)
             silentBank = bank;
-        key->setTextHeight (12.5f);
-        key->setTooltip (silent ? espeakMissing : juce::String (v.description));
-        key->onClick = [this, id] { processor.song().setProperty (ids::voice, id, nullptr); };
-        addChildComponent (key);
+        button->setTextHeight (12.5f);
+        button->setTooltip (silent ? espeakMissing : juce::String (v.description));
+        button->onClick = [this, id] { processor.song().setProperty (ids::voice, id, nullptr); };
+        addChildComponent (button);
         voiceBanks.add (bank);
         banks.addIfNotAlreadyThere (bank);
     }
@@ -636,10 +636,10 @@ VoicePage::VoicePage (PluginProcessor& p)
         int count = 0;
         for (const auto& b : voiceBanks)
             count += b == bank ? 1 : 0;
-        auto* key = bankKeys.add (new KeyButton (bank, KeyButton::Style::dark, KeyButton::Lamp::onCap));
-        key->setTooltip ("The " + bank + " bank: " + juce::String (count) + (count == 1 ? " voice" : " voices") + ", shown in the keys below.");
-        key->onClick = [this, bank] { showBank (bank); };
-        addAndMakeVisible (key);
+        auto* button = bankKeys.add (new KeyButton (bank, KeyButton::Style::dark, KeyButton::Lamp::onCap));
+        button->setTooltip ("The " + bank + " bank: " + juce::String (count) + (count == 1 ? " voice" : " voices") + ", shown in the keys below.");
+        button->onClick = [this, bank] { showBank (bank); };
+        addAndMakeVisible (button);
     }
     note.setHelp ("The note the voice raps on. VOICE: the note it was made for.");
     note.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::note, id.getIntValue(), nullptr); };
@@ -703,9 +703,9 @@ void VoicePage::resized()
 
     auto bankRow = area.removeFromTop (32);
     const int bankWidth = (bankRow.getWidth() - gap * (bankKeys.size() - 1)) / juce::jmax (1, bankKeys.size());
-    for (auto* key : bankKeys)
+    for (auto* button : bankKeys)
     {
-        key->setBounds (bankRow.removeFromLeft (bankWidth));
+        button->setBounds (bankRow.removeFromLeft (bankWidth));
         bankRow.removeFromLeft (gap);
     }
 
@@ -715,13 +715,13 @@ void VoicePage::resized()
     constexpr int perRow = 10;
     const int keyWidth = (grid.getWidth() - gap * (perRow - 1)) / perRow;
     int shown = 0;
-    for (auto* key : voiceKeys)
+    for (auto* button : voiceKeys)
     {
-        if (! key->isVisible())
+        if (! button->isVisible())
             continue;
         const int row = shown / perRow;
         const int col = shown % perRow;
-        key->setBounds (grid.getX() + col * (keyWidth + gap), grid.getY() + row * 42, keyWidth, 36);
+        button->setBounds (grid.getX() + col * (keyWidth + gap), grid.getY() + row * 42, keyWidth, 36);
         ++shown;
     }
     area.removeFromTop (32);

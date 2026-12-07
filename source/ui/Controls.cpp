@@ -538,26 +538,26 @@ void NoteKeyboard::paint (juce::Graphics& g)
         {
             if (isBlack (note) != black)
                 continue;
-            const auto key = keyArea (note);
+            const auto area = keyArea (note);
             /* in a key, its notes stand out: a white key outside it is darker, a black key in it lighter */
-            const bool inKey = rv::scale::contains (this->key, note);
-            const float shade = this->key == 0 ? 1.0f : black ? (inKey ? 1.9f : 1.0f) : (inKey ? 1.0f : 0.62f);
+            const bool inKey = rv::scale::contains (key, note);
+            const float shade = key == 0 ? 1.0f : black ? (inKey ? 1.9f : 1.0f) : (inKey ? 1.0f : 0.62f);
             const auto cap = (black ? colour::keyCap : colour::stepKeys[3]).withMultipliedBrightness (shade);
             const auto edge = (black ? colour::keyEdge : colour::stepEdges[3]).withMultipliedBrightness (shade);
-            drawKeyCap (g, key, cap.withMultipliedAlpha (alpha), edge.withMultipliedAlpha (alpha), note == chosen);
-            const auto bottom = key.getBottom() - (black ? 9.0f : 11.0f);
+            drawKeyCap (g, area, cap.withMultipliedAlpha (alpha), edge.withMultipliedAlpha (alpha), note == chosen);
+            const auto bottom = area.getBottom() - (black ? 9.0f : 11.0f);
             if (note == chosen)
-                drawLamp (g, { key.getCentreX(), bottom }, 6.0f, true);
+                drawLamp (g, { area.getCentreX(), bottom }, 6.0f, true);
             else if (note == base)
             {
                 g.setColour ((black ? colour::legendDim : colour::ink).withAlpha (0.55f * alpha));
-                g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ key.getCentreX(), bottom }));
+                g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ area.getCentreX(), bottom }));
             }
             if (! black && ((note % 12) + 12) % 12 == 0)
             {
                 g.setFont (legend (9.5f, Weight::semiBold, 0.0f));
                 g.setColour (colour::ink.withAlpha (0.7f * alpha));
-                g.drawText ("C" + juce::String (note / 12 - 2), key.withTrimmedBottom (18.0f).removeFromBottom (12.0f), juce::Justification::centred, false);
+                g.drawText ("C" + juce::String (note / 12 - 2), area.withTrimmedBottom (18.0f).removeFromBottom (12.0f), juce::Justification::centred, false);
             }
         }
 }
