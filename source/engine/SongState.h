@@ -1,6 +1,7 @@
 #pragma once
 
 #include "play/LineScore.h"
+#include "text/Lyrics.h"
 
 #include <juce_data_structures/juce_data_structures.h>
 
@@ -74,9 +75,12 @@ namespace songState
     /**
      * Gives every line of the lyrics its child in Lines again after the lyrics
      * changed. A line keeps its edits while its text stays the same, also when
-     * lines above it come or go; a line whose text changed starts without edits.
+     * lines above it come or go. With [lyrics], a line whose text changed keeps
+     * the edits of the syllables it still has (see lineEdit::carry), taken from
+     * the old line it shares the most syllables with; without, or when it
+     * shares less than half, it starts without edits.
      */
-    void matchLines (juce::ValueTree& state);
+    void matchLines (juce::ValueTree& state, const rv::Lyrics* lyrics = nullptr);
 
     /** The flow, bars, locks, notes and stutters of line [index] of the lyrics. */
     rv::SongLine lineEdits (const juce::ValueTree& state, int index);

@@ -67,4 +67,23 @@ namespace lineEdit
 
     /** The line's own flow, or the song's (nothing); the line is placed again. */
     rv::SongLine setFlow (rv::SongLine edits, std::optional<std::string> flow);
+
+    /**
+     * Which syllable of a line's old text each syllable of its new text is:
+     * first the syllables both share in the same order (as many as can be),
+     * then, between two of those, changed syllables one for one where as many
+     * changed on both sides. -1: a new syllable.
+     */
+    std::vector<int> alignSyllables (const std::vector<std::string>& before, const std::vector<std::string>& after);
+
+    /** How many syllables [before] and [after] share in the same order. */
+    int sharedSyllables (const std::vector<std::string>& before, const std::vector<std::string>& after);
+
+    /**
+     * The edits of a line whose syllables went from [before] to [after]: a
+     * syllable that stays keeps its step, note, length and stutter; a new one
+     * is unlocked, so the flow places it between the others. The line keeps its
+     * own flow and bars.
+     */
+    rv::SongLine carry (const rv::SongLine& edits, const std::vector<std::string>& before, const std::vector<std::string>& after);
 }

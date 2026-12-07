@@ -332,7 +332,7 @@ void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juc
     if (! loadingState)
         updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
     if (tree == state && property == songState::ids::lyrics)
-        songState::matchLines (state);
+        songState::matchLines (state, lyricsParser.get());
     if (property == songState::ids::baseKey)
     {
         /* which key plays which line changes nothing in the sound */
