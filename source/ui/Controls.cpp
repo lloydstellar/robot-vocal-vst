@@ -696,6 +696,30 @@ juce::Rectangle<float> StepRow::keyArea (int index) const
     return { x, area.getY(), keyWidth, area.getHeight() };
 }
 
+void StepRow::setBarMap (std::vector<std::vector<StepCell>> bars, int shown)
+{
+    barMap = std::move (bars);
+    mapShown = shown;
+    repaint (barLabelArea().toNearestInt());
+}
+
+juce::Rectangle<float> StepRow::barLabelArea() const
+{
+    const int slots = juce::jmax (1, static_cast<int> (bar.size()));
+    const auto labels = getLocalBounds().toFloat().removeFromTop (16.0f);
+    return labels.withX (keyArea (4).getX()).withRight (keyArea (3 + slots).getRight() - static_cast<float> (labelRoom));
+}
+
+juce::Rectangle<float> StepRow::barMapArea (int index) const
+{
+    const auto font = legend (11.0f, Weight::semiBold, 0.12f);
+    const auto area = barLabelArea().withTrimmedLeft (juce::GlyphArrangement::getStringWidth (font, barLabel) + 14.0f);
+    const int count = juce::jmax (1, static_cast<int> (barMap.size()));
+    constexpr float gap = 10.0f;
+    const float width = (area.getWidth() - gap * static_cast<float> (count - 1)) / static_cast<float> (count);
+    return { area.getX() + static_cast<float> (index) * (width + gap), area.getY(), width, area.getHeight() };
+}
+
 int StepRow::keyAt (juce::Point<float> position) const
 {
     const int keys = 4 + static_cast<int> (bar.size());
@@ -786,7 +810,16 @@ void StepRow::mouseUp (const juce::MouseEvent& e)
             onStretch (from, to);
         return;
     }
-    if (! onStep || ! e.mouseWasClicked())
+    if (! e.mouseWasClicked())
+        return;
+    if (barMap.size() > 1 && onBar && barLabelArea().contains (e.position))
+    {
+        for (int b = 0; b < static_cast<int> (barMap.size()); ++b)
+            if (barMapArea (b).expanded (4.0f, 0.0f).contains (e.position))
+                onBar (b);
+        return;
+    }
+    if (! onStep)
         return;
     const int key = keyAt (e.position);
     if (key < 0 || (key < 4 && pickupOff))
@@ -864,11 +897,35 @@ void StepRow::paint (juce::Graphics& g)
     const int perBeat = juce::jmax (1, slots / 4);
     const auto firstPickup = keyArea (0);
     const auto lastPickup = keyArea (3);
-    const auto firstStep = keyArea (4);
 
     const auto labels = getLocalBounds().toFloat().removeFromTop (16.0f);
     drawGroupRule (g, labels.withX (firstPickup.getX()).withRight (lastPickup.getRight()), pickupLabel);
-    drawGroupRule (g, labels.withX (firstStep.getX()).withRight (keyArea (3 + slots).getRight() - static_cast<float> (labelRoom)), barLabel);
+    if (barMap.size() < 2)
+        drawGroupRule (g, barLabelArea(), barLabel);
+    else
+    {
+        /* the whole line, small, where the rule would be */
+        drawGroupRule (g, barLabelArea().withWidth (barMapArea (0).getX() - barLabelArea().getX() - 6.0f), barLabel);
+        for (std::size_t b = 0; b < barMap.size(); ++b)
+        {
+            const auto area = barMapArea (static_cast<int> (b));
+            const bool isShown = static_cast<int> (b) == mapShown;
+            const auto& cells = barMap[b];
+            const float step = area.getWidth() / static_cast<float> (juce::jmax (1, static_cast<int> (cells.size())));
+            const float middle = area.getCentreY();
+            g.setColour (isShown ? colour::legendDim : colour::rule);
+            g.fillRect (area.getX(), middle + 4.0f, area.getWidth(), 1.0f);
+            g.setColour (isShown ? colour::legend : colour::legendDim);
+            for (std::size_t i = 0; i < cells.size(); ++i)
+            {
+                const float x = area.getX() + static_cast<float> (i) * step;
+                if (cells[i].syllable.isNotEmpty())
+                    g.fillRect (x + 0.5f, middle - 3.0f, juce::jmax (1.0f, step - 1.5f), cells[i].stressed ? 6.0f : 4.0f);
+                else if (cells[i].hold)
+                    g.fillRect (x - 1.0f, middle - 0.5f, step, 1.0f);
+            }
+        }
+    }
 
     /* while a syllable is dragged: the key it goes to ringed, or the steps it will sound on barred */
     const auto ringed = [this] (int key) { return drag == Drag::move && dragTo != dragKey && key == dragTo; };

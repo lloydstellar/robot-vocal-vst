@@ -301,6 +301,16 @@ public:
     /** Room left free at the right end of the bar's label row, for a switch over it. */
     void setLabelRoom (int width);
 
+    /**
+     * A line of more than one bar, drawn small in the bar's label row: a strip
+     * per bar with a mark on every step a syllable starts on and a thin line
+     * where one holds, the bar the row shows brighter. One bar or none: the
+     * plain rule.
+     */
+    void setBarMap (std::vector<std::vector<StepCell>> bars, int shown);
+    /** A click on a bar of that strip. */
+    std::function<void (int bar)> onBar;
+
     /** The four keys before the bar stand for a pickup the song does not have: dark, and a click on them does nothing. */
     void setPickupOff (bool off);
 
@@ -316,10 +326,13 @@ public:
 
     /** Where key [index] is: 0 to 3 the pickup, then the steps of the bar. */
     juce::Rectangle<float> keyArea (int index) const;
+    /** Where bar [index] of the bar map is, after the bar's label. */
+    juce::Rectangle<float> barMapArea (int index) const;
 
 private:
     /** The key at [position], or -1. */
     int keyAt (juce::Point<float> position) const;
+    juce::Rectangle<float> barLabelArea() const;
     const StepCell* cellOf (int key) const;
     /** A key with a syllable that can be worked on: not one of a pickup that is off. */
     bool holdsSyllable (int key) const;
@@ -335,6 +348,8 @@ private:
     bool chosenInPickup = false;
     int labelRoom = 0;
     bool pickupOff = false;
+    std::vector<std::vector<StepCell>> barMap;
+    int mapShown = 0;
     /* a syllable being dragged: moved, or stretched by its right edge, from [dragKey] to [dragTo] within [dragRange] */
     enum class Drag { none, move, stretch };
     Drag drag = Drag::none;

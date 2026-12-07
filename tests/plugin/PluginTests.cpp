@@ -557,6 +557,44 @@ TEST_CASE ("KEY on the VOICE page lights the notes of the song's key", "[plugin]
     plugin.editorBeingDeleted (editor.get());
 }
 
+TEST_CASE ("a line of more bars shows them all small over the step row, and a click there shows that bar", "[plugin][editor][steps]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    plugin.song().setProperty (songState::ids::lyrics, "I am the voice of the machine, every word right on the beat, turn the dial and push the key", nullptr);
+    runMessageLoop (100);
+    auto edits = songState::lineEdits (plugin.song(), 0);
+    edits.bars = 3;
+    songState::setLineEdits (plugin.song(), 0, edits);
+    runMessageLoop (100);
+    REQUIRE (waitForScore (plugin));
+    REQUIRE (plugin.score()->lines[0].withPickup->bars == 3);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    findKey (*editor, "STEPS")->triggerClick();
+    runMessageLoop (200);
+    auto* row = findChild<StepRow> (*editor);
+    REQUIRE (row != nullptr);
+    writeSnapshot (*editor, "panel-bar-map");
+
+    std::vector<Selector*> selectors;
+    findAll<Selector> (*editor, selectors);
+    Selector* barChoice = nullptr;
+    for (auto* s : selectors)
+        if (s->getTooltip().startsWith ("The bar of the line"))
+            barChoice = s;
+    REQUIRE (barChoice != nullptr);
+    CHECK (barChoice->selected() == "0");
+
+    const auto at = row->barMapArea (2).getCentre();
+    row->mouseUp ({ juce::Desktop::getInstance().getMainMouseSource(), at, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, row, row,
+                    juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, false });
+    runMessageLoop (200);
+    CHECK (barChoice->selected() == "2");
+    writeSnapshot (*editor, "panel-bar-map-3");
+    plugin.editorBeingDeleted (editor.get());
+}
+
 TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plugin][editor]")
 {
     PluginProcessor plugin;

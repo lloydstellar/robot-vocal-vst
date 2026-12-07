@@ -90,8 +90,13 @@ PanelView::PanelView (PluginProcessor& p)
     outKey.onClick = [this] { showPage (PageId::out); };
 
     steps.setTooltip ("Click a syllable to change it on the STEPS page. Drag it to another step, drag its right edge to make it sound longer, "
-                      "or turn the mouse wheel over it to change its note.");
+                      "or turn the mouse wheel over it to change its note. A line of more bars shows them all small above the steps: click one to see it.");
     steps.onStep = [this] (int step, bool inPickup) { stepClicked (step, inPickup); };
+    steps.onBar = [this] (int bar) {
+        stoppedBar = bar;
+        shownLine = -2;
+        stepsPage.setChoice (selectedLine, chosenSlot, stoppedBar);
+    };
     steps.moveRoom = [this] (int key) {
         editRowLine();
         const auto [lowest, highest] = stepsPage.roomOf (slotOfKey (key));
@@ -287,7 +292,30 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
                     cell.hold = true;
         }
     }
+    /* a longer line, every bar of it small over the row: a mark where a syllable starts, a line where one holds */
+    std::vector<std::vector<StepCell>> map;
+    if (take != nullptr && take->bars > 1)
+    {
+        const double slotFrames = 60.0 / shownScore->bpm * shownScore->sampleRate * 4.0 / slots;
+        map.assign (static_cast<std::size_t> (take->bars), std::vector<StepCell> (static_cast<std::size_t> (slots)));
+        for (const auto& s : take->syllables)
+        {
+            if (s.slot < 0 || s.slot >= take->bars * slots)
+                continue;
+            auto& cell = map[static_cast<std::size_t> (s.slot / slots)][static_cast<std::size_t> (s.slot % slots)];
+            cell.syllable = juce::String (s.text);
+            cell.stressed = s.stressed;
+        }
+        for (int slot = 0; slot < take->bars * slots; ++slot)
+        {
+            auto& cell = map[static_cast<std::size_t> (slot / slots)][static_cast<std::size_t> (slot % slots)];
+            for (const auto& s : take->syllables)
+                if (cell.syllable.isEmpty() && slot > s.slot && static_cast<double> (s.end) - slot * slotFrames >= 0.75 * slotFrames)
+                    cell.hold = true;
+        }
+    }
     steps.setSteps (std::move (pickupCells), std::move (cells), pickupLabel, label);
+    steps.setBarMap (std::move (map), bar);
     steps.setPickupOff (bar == 0 && ! static_cast<bool> (processor.song()[ids::pickup]));
 
     rowLine = line;
