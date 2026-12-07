@@ -75,24 +75,24 @@ namespace lineEdit
         return i >= 0 ? all[static_cast<std::size_t> (i)].syllable : -1;
     }
 
-    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot)
+    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot, bool pickups)
     {
         const auto all = spots (edits, take);
         const int i = indexOn (all, slot);
         if (i < 0)
             return { slot, slot };
-        const int lowest = i > 0 ? all[static_cast<std::size_t> (i - 1)].slot + 1 : -pickupSteps;
+        const int lowest = i > 0 ? all[static_cast<std::size_t> (i - 1)].slot + 1 : (pickups ? -pickupSteps : 0);
         const int highest = i + 1 < static_cast<int> (all.size()) ? all[static_cast<std::size_t> (i + 1)].slot - 1 : bars (edits, take) * take.slotsPerBar - 1;
         return { lowest, highest };
     }
 
-    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target)
+    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target, bool pickups)
     {
         const auto all = spots (edits, take);
         const int i = indexOn (all, slot);
         if (i < 0)
             return std::nullopt;
-        const auto [lowest, highest] = room (edits, take, slot);
+        const auto [lowest, highest] = room (edits, take, slot, pickups);
         if (target < lowest || target > highest)
             return std::nullopt;
         auto out = edits;

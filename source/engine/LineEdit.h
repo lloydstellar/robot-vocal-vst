@@ -38,11 +38,15 @@ namespace lineEdit
     /** The syllable that starts on [slot], or -1. */
     int syllableOn (const rv::SongLine& edits, const rv::LineTake& take, int slot);
 
-    /** The first and last slot the syllable on [slot] may move to: after the syllable before it, before the one after it. */
-    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot);
+    /**
+     * The first and last slot the syllable on [slot] may move to: after the
+     * syllable before it, before the one after it. The first syllable may move
+     * into the pickup when the song has [pickups], else no earlier than the bar line.
+     */
+    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot, bool pickups = true);
 
     /** Moves the syllable on [slot] to [target], or nothing when it does not fit there. */
-    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target);
+    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target, bool pickups = true);
 
     /** The steps from syllable [syllable] to the next one (or the end of the line): the longest it can sound. */
     int stepsFree (const rv::SongLine& edits, const rv::LineTake& take, int syllable);

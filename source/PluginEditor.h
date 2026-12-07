@@ -38,6 +38,8 @@ private:
     void refreshSteps (int line, int bar, bool onBar);
     void refreshAll();
     void startMidiDrag();
+    /** The help of the drag key, for the host and for a song with or without pickups. */
+    juce::String dragHelp() const;
     juce::String helpUnderMouse() const;
     /** Where the notice under the drag key goes. */
     juce::Rectangle<int> clipNoticeArea() const;
@@ -57,6 +59,7 @@ private:
     Selector flow;
     Selector voice;
     StepRow steps;
+    SlideSwitch pickup { "PICKUP" };
     SlideSwitch follow { "FOLLOW" };
 
     KeyButton wordsKey { "WORDS", KeyButton::Style::dark, KeyButton::Lamp::above };

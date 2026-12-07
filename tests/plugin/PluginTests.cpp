@@ -95,6 +95,32 @@ TEST_CASE ("a new instance plays at the current version, a song saved by 0.1 kee
     CHECK (static_cast<int> (plugin.song()[songState::ids::version]) == 1);
 }
 
+TEST_CASE ("a new instance starts without pickups, a song saved by 0.1 keeps them", "[plugin][compat]")
+{
+    CHECK_FALSE (static_cast<bool> (PluginProcessor().song()[songState::ids::pickup]));
+
+    /* a song as 0.1 saved it: version 1, and no word about pickups */
+    juce::MemoryBlock old;
+    {
+        PluginProcessor plugin;
+        plugin.song().setProperty (songState::ids::version, 1, nullptr);
+        plugin.song().removeProperty (songState::ids::pickup, nullptr);
+        plugin.getStateInformation (old);
+    }
+    PluginProcessor plugin;
+    plugin.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
+    CHECK (static_cast<bool> (plugin.song()[songState::ids::pickup]));
+    CHECK (songState::toRequest (plugin.song(), 120.0, 48'000.0).pickups);
+
+    /* switched off by hand, it stays off */
+    plugin.song().setProperty (songState::ids::pickup, false, nullptr);
+    juce::MemoryBlock again;
+    plugin.getStateInformation (again);
+    PluginProcessor reloaded;
+    reloaded.setStateInformation (again.getData(), static_cast<int> (again.getSize()));
+    CHECK_FALSE (static_cast<bool> (reloaded.song()[songState::ids::pickup]));
+}
+
 namespace
 {
     /** Counts the host's notes that the plugin's state changed outside its parameters. */
@@ -143,6 +169,7 @@ TEST_CASE ("a note on C1 plays the first line through processBlock", "[plugin]")
 TEST_CASE ("the MIDI clip is a loop: a note per line to the next line's bar line, the first line's pickup at the end", "[plugin]")
 {
     PluginProcessor plugin;
+    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
     const auto score = plugin.score();
@@ -347,7 +374,7 @@ TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plug
     CHECK (static_cast<bool> (plugin.song()[songState::ids::follow]));
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
-    auto* follow = findChild<SlideSwitch> (*editor);
+    auto* follow = findKey (*editor, "FOLLOW");
     REQUIRE (follow != nullptr);
     CHECK (follow->getToggleState());
     follow->triggerClick();

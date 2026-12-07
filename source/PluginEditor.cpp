@@ -41,15 +41,13 @@ PanelView::PanelView (PluginProcessor& p)
     setOpaque (true);
 
     for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &barDisplay, &stepDisplay, &lineLegend,
-             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &preview, &flow, &voice, &steps, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
+             &bpmLegend, &barLegend, &stepLegend, &dragMidi, &preview, &flow, &voice, &steps, &pickup, &follow, &wordsKey, &stepsKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
     for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
     site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
-    dragMidi.setTooltip (inLive ? "Drag this key into Live: a clip with one note per line. A bar of silence with the first pickup, then the song as a loop from the first line's bar line."
-                                : "Drag this key into the arrangement: a MIDI file with one note per line. A bar of silence with the first pickup, then the song: loop it from its second bar.");
     dragMidi.addMouseListener (this, false);
     preview.setTooltip ("Plays the song as the MIDI clip would, at Live's tempo and round and round, so a flow can be heard at once. While Live stands still.");
     preview.onClick = [this] { processor.setPreview (! processor.previewing()); };
@@ -88,6 +86,10 @@ PanelView::PanelView (PluginProcessor& p)
 
     steps.setTooltip ("Click a syllable to choose it and change it on the STEPS page. With a syllable chosen, a click on an empty step moves it there.");
     steps.onStep = [this] (int step, bool inPickup) { stepClicked (step, inPickup); };
+    pickup.setTooltip ("PICKUP: a line may start a few steps before its bar line, as a rapper does, and its note in the MIDI clip a beat early. "
+                       "Off: every line and every note starts on its bar line.");
+    pickup.setToggleState (processor.song()[ids::pickup], juce::dontSendNotification);
+    pickup.onClick = [this] { processor.song().setProperty (ids::pickup, pickup.getToggleState(), nullptr); };
     follow.setTooltip ("FOLLOW: while the song plays, the step row follows the line and bar that play. Off: it stays on the line you edit.");
     follow.setToggleState (processor.song()[ids::follow], juce::dontSendNotification);
     follow.onClick = [this] { processor.song().setProperty (ids::follow, follow.getToggleState(), nullptr); };
@@ -152,9 +154,20 @@ void PanelView::stepClicked (int step, bool inPickup)
     showPage (PageId::steps);
 }
 
+juce::String PanelView::dragHelp() const
+{
+    if (! static_cast<bool> (processor.song()[ids::pickup]))
+        return inLive ? "Drag this key into Live: a clip with one note per line, each from its bar line to the next line's, as a loop of the song."
+                      : "Drag this key into the arrangement: a MIDI file with one note per line, each from its bar line to the next line's. Loop it whole.";
+    return inLive ? "Drag this key into Live: a clip with one note per line. A bar of silence with the first pickup, then the song as a loop from the first line's bar line."
+                  : "Drag this key into the arrangement: a MIDI file with one note per line. A bar of silence with the first pickup, then the song: loop it from its second bar.";
+}
+
 void PanelView::refreshAll()
 {
     const auto& song = processor.song();
+    pickup.setToggleState (song[ids::pickup], juce::dontSendNotification);
+    dragMidi.setTooltip (dragHelp());
     flow.setSelected (song[ids::flow].toString());
     flow.setHelp (flowHelp (song[ids::flow].toString()));
     voice.setSelected (song[ids::voice].toString());
@@ -192,7 +205,7 @@ void PanelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifi
 
 void PanelView::refreshSteps (int line, int bar, bool onBar)
 {
-    std::vector<StepCell> pickup (4), cells;
+    std::vector<StepCell> pickupCells (4), cells;
     juce::String label = "BAR " + juce::String (bar + 1);
     const juce::String pickupLabel = bar == 0 ? juce::String ("PICKUP") : "BAR " + juce::String (bar);
     const rv::LineTake* take = nullptr;
@@ -212,7 +225,7 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
             if (b == bar)
                 cell = &cells[static_cast<std::size_t> (step)];
             else if (b == bar - 1 && step >= slots - 4)
-                cell = &pickup[static_cast<std::size_t> (step - (slots - 4))];
+                cell = &pickupCells[static_cast<std::size_t> (step - (slots - 4))];
             if (cell != nullptr)
             {
                 cell->syllable = juce::String (s.text);
@@ -232,7 +245,8 @@ void PanelView::refreshSteps (int line, int bar, bool onBar)
                     cell.hold = true;
         }
     }
-    steps.setSteps (std::move (pickup), std::move (cells), pickupLabel, label);
+    steps.setSteps (std::move (pickupCells), std::move (cells), pickupLabel, label);
+    steps.setPickupOff (bar == 0 && ! static_cast<bool> (processor.song()[ids::pickup]));
 
     rowLine = line;
     rowBar = bar;
@@ -470,10 +484,12 @@ void PanelView::resized()
 
     area.removeFromTop (14);
     steps.setBounds (area.removeFromTop (100));
-    /* the switch sits at the right end of the step row's label row */
-    const int switchWidth = follow.idealWidth();
-    follow.setBounds (steps.getRight() - 3 - switchWidth, steps.getY() - 1, switchWidth, 18);
-    steps.setLabelRoom (switchWidth + 10);
+    /* the switches sit at the right end of the step row's label row */
+    const int followWidth = follow.idealWidth();
+    follow.setBounds (steps.getRight() - 3 - followWidth, steps.getY() - 1, followWidth, 18);
+    const int pickupWidth = pickup.idealWidth();
+    pickup.setBounds (follow.getX() - 24 - pickupWidth, steps.getY() - 1, pickupWidth, 18);
+    steps.setLabelRoom (steps.getRight() - pickup.getX() + 7);
 
     area.removeFromTop (10);
     auto keys = area.removeFromTop (52);

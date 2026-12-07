@@ -17,6 +17,9 @@
  * clip's first bar line, and its pickup note sits in the clip's last beat, so
  * the clip runs on without a gap: the first time round the first line starts
  * on its bar line, every time after that with its pickup.
+ *
+ * A song without pickups (LineScore::pickups) has every note from its bar line
+ * to the next line's bar line, and no pickup note at the end.
  */
 namespace midiExport
 {

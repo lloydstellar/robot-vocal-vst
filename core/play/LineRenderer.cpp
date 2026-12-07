@@ -202,22 +202,24 @@ namespace rv
                 p.settings.holds = p.overrides->holds;
             const std::optional<int> bars = p.overrides != nullptr ? p.overrides->bars : std::nullopt;
             const std::map<int, int> locks = p.overrides != nullptr ? p.overrides->locks : std::map<int, int> {};
+            /*
+             * The line on its bar line. Syllables moved into the pickup leave the
+             * flow no room before the bar line, so the moves give way first; more
+             * bars only when the syllables do not fit.
+             */
+            const auto onTheBar = [&] (std::optional<int> barsWanted) {
+                auto placed = flowPlacer::place (p.syllables, *p.preset, request.bpm, barsWanted, locks, 0);
+                if (placed.cost > 1e300 && ! locks.empty())
+                    placed = flowPlacer::place (p.syllables, *p.preset, request.bpm, barsWanted, {}, 0);
+                if (placed.cost > 1e300)
+                    placed = flowPlacer::place (p.syllables, *p.preset, request.bpm, std::nullopt, {}, 0);
+                return placed;
+            };
             p.withPickup = flowPlacer::place (p.syllables, *p.preset, request.bpm, bars, locks, INT_MIN);
-            if (p.hasPickup())
-            {
-                /*
-                 * The same bars without the pickup. Syllables moved into the pickup
-                 * leave the flow no room before the bar line, so the moves give way
-                 * first; more bars only when the syllables do not fit.
-                 */
-                p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, p.withPickup.bars, locks, 0);
-                if (p.onBar.cost > 1e300 && ! locks.empty())
-                    p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, p.withPickup.bars, {}, 0);
-                if (p.onBar.cost > 1e300)
-                    p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, std::nullopt, {}, 0);
-            }
-            else
-                p.onBar = p.withPickup;
+            /* the same bars without the pickup; a song without pickups has only this take */
+            p.onBar = p.hasPickup() ? onTheBar (p.withPickup.bars) : p.withPickup;
+            if (! request.pickups)
+                p.withPickup = p.onBar;
         }
 
         auto nextOf = [&] (std::size_t i) -> int {
@@ -287,6 +289,7 @@ namespace rv
         auto score = std::make_shared<LineScore>();
         score->bpm = request.bpm;
         score->sampleRate = request.sampleRate;
+        score->pickups = request.pickups;
         score->lines.resize (count);
         float peak = 0.0f;
         for (std::size_t i = 0; i < count; ++i)

@@ -124,6 +124,8 @@ namespace songState
         ensure (ids::gate, -1.0);
         ensure (ids::note, -1);
         ensure (ids::baseKey, 36);
+        /* 0.1 had pickups only; from version 2 a song starts without them */
+        ensure (ids::pickup, static_cast<int> (state[ids::version]) < 2);
         ensure (ids::editorWidth, 0);
         ensure (ids::follow, true);
         if (! state.getChildWithName (ids::memory).isValid())
@@ -254,6 +256,7 @@ namespace songState
             song.lines.push_back (editsOf (lineChild (state, static_cast<int> (i), texts[i]), texts[i]));
         request.bpm = bpm;
         request.sampleRate = sampleRate;
+        request.pickups = state[ids::pickup];
         return request;
     }
 

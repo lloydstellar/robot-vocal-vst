@@ -29,6 +29,8 @@ namespace songState
         /** Negative: the voice's own note. */
         inline const juce::Identifier note { "note" };
         inline const juce::Identifier baseKey { "baseKey" };
+        /** Whether lines may start a few steps before their bar line, and the notes of the clip a beat before it. Off in a new song, on in one saved by 0.1. */
+        inline const juce::Identifier pickup { "pickup" };
         /** The notes of the MIDI clip dragged last (liveClip::signature), so the panel can tell when it needs dragging again. */
         inline const juce::Identifier draggedClip { "draggedClip" };
         /** Whether the step row follows what plays, or stays on the line being edited. */

@@ -564,6 +564,15 @@ void StepRow::setLabelRoom (int width)
     repaint();
 }
 
+void StepRow::setPickupOff (bool off)
+{
+    if (pickupOff != off)
+    {
+        pickupOff = off;
+        repaint();
+    }
+}
+
 void StepRow::setChosen (int step, bool inPickup)
 {
     if (chosen != step || chosenInPickup != inPickup)
@@ -597,6 +606,8 @@ void StepRow::mouseUp (const juce::MouseEvent& e)
         if (keyArea (i).contains (e.position))
         {
             const int slots = static_cast<int> (bar.size());
+            if (i < 4 && pickupOff)
+                return;
             if (i < 4)
                 onStep (slots - 4 + i, true);
             else
@@ -624,7 +635,10 @@ void StepRow::paintKey (juce::Graphics& g, juce::Rectangle<float> area, int numb
         g.setColour (colour::legend);
         g.drawRoundedRectangle (key.expanded (2.5f), 5.0f, 1.5f);
     }
-    drawKeyCap (g, key, colour::stepKeys[group], colour::stepEdges[group], false);
+    if (group < 0)
+        drawKeyCap (g, key, colour::keyCap, colour::keyEdge, false);
+    else
+        drawKeyCap (g, key, colour::stepKeys[group], colour::stepEdges[group], false);
     if (cell.hold)
     {
         g.setColour (colour::ink.withAlpha (0.75f));
@@ -643,7 +657,7 @@ void StepRow::paintKey (juce::Graphics& g, juce::Rectangle<float> area, int numb
         g.drawText (text, key.withTrimmedBottom (5.0f).reduced (3.0f, 0.0f), juce::Justification::centred, false);
     }
     g.setFont (legend (10.0f, Weight::medium, 0.0f));
-    g.setColour (number % 4 == 1 ? colour::legendDim : colour::legendFaint);
+    g.setColour (number % 4 == 1 && group >= 0 ? colour::legendDim : colour::legendFaint);
     g.drawText (juce::String (number), area.withTop (key.getBottom() + 3.0f).withHeight (12.0f), juce::Justification::centredTop, false);
 }
 
@@ -662,6 +676,11 @@ void StepRow::paint (juce::Graphics& g)
     for (int i = 0; i < 4; ++i)
     {
         const int step = slots - 4 + i;
+        if (pickupOff)
+        {
+            paintKey (g, keyArea (i), step + 1, -1, {}, false, false);
+            continue;
+        }
         const auto cell = i < static_cast<int> (pickup.size()) ? pickup[static_cast<std::size_t> (i)] : StepCell {};
         paintKey (g, keyArea (i), step + 1, (step / perBeat) % 4, cell, lampInPickup && lamp == step, chosenInPickup && chosen == step);
     }

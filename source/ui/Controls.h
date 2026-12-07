@@ -239,12 +239,16 @@ public:
     /** Room left free at the right end of the bar's label row, for a switch over it. */
     void setLabelRoom (int width);
 
+    /** The four keys before the bar stand for a pickup the song does not have: dark, and a click on them does nothing. */
+    void setPickupOff (bool off);
+
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
 
 private:
     /** Where key [index] is: 0 to 3 the pickup, then the steps of the bar. */
     juce::Rectangle<float> keyArea (int index) const;
+    /** [group]: the colour group of the key, -1 for a dark key that plays nothing. */
     void paintKey (juce::Graphics&, juce::Rectangle<float> area, int number, int group, const StepCell& cell, bool lamp, bool chosen) const;
 
     std::vector<StepCell> pickup, bar;
@@ -254,4 +258,5 @@ private:
     int chosen = -1;
     bool chosenInPickup = false;
     int labelRoom = 0;
+    bool pickupOff = false;
 };

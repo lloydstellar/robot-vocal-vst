@@ -364,7 +364,7 @@ void StepsPage::moveBy (int delta)
     const auto* t = take();
     if (t == nullptr || slot == noSlot)
         return;
-    if (const auto next = lineEdit::move (edits(), *t, slot, slot + delta))
+    if (const auto next = lineEdit::move (edits(), *t, slot, slot + delta, score->pickups))
     {
         slot += delta;
         if (onChooseSlot)
@@ -403,7 +403,7 @@ void StepsPage::stepClicked (int clicked)
     /* an empty step: the chosen syllable moves there when it fits between its neighbours */
     if (chosenSyllable() < 0)
         return;
-    if (const auto next = lineEdit::move (e, *t, slot, clicked))
+    if (const auto next = lineEdit::move (e, *t, slot, clicked, score->pickups))
     {
         slot = clicked;
         if (onChooseSlot)
@@ -850,12 +850,21 @@ void OutPage::paint (juce::Graphics& g)
     g.drawText ("WAV, THE CLIP'S LOOP", dragAudio.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
     area.removeFromTop (8 + 58 + 14);
     const auto first = songState::keyName (processor.song()[ids::baseKey]);
-    drawParagraph (g,
-        "A note on " + first + " plays the first line, the key above it the second line, and so on. "
-        "A line starts on the first bar line after its note starts: start the note a beat early and a line with a pickup has room for it. "
-        "A note on the bar line plays the line without its pickup.\n"
-        "When the note stops, the line finishes the syllable it is in. Hold a note past its line and the next line of the block follows.\n"
-        "The MIDI clip starts with a bar of silence for the first pickup, then loops the song from the first line's bar line, with that pickup in its last beat.\n"
-        "The plugin tells the host it has 150 ms of latency, so the consonants before a beat can sound before it.",
-        area.removeFromTop (130).withTrimmedRight (40), 14.5f);
+    const juce::String keys = "A note on " + first + " plays the first line, the key above it the second line, and so on. ";
+    const juce::String rest = "When the note stops, the line finishes the syllable it is in. Hold a note past its line and the next line of the block follows.\n";
+    const juce::String latency = "The plugin tells the host it has 150 ms of latency, so the consonants before a beat can sound before it.";
+    if (static_cast<bool> (processor.song()[ids::pickup]))
+        drawParagraph (g,
+            keys + "A line starts on the first bar line after its note starts: start the note a beat early and a line with a pickup has room for it. "
+                   "A note on the bar line plays the line without its pickup.\n"
+                + rest
+                + "The MIDI clip starts with a bar of silence for the first pickup, then loops the song from the first line's bar line, with that pickup in its last beat.\n"
+                + latency,
+            area.removeFromTop (130).withTrimmedRight (40), 14.5f);
+    else
+        drawParagraph (g,
+            keys + "A line starts on the first bar line after its note starts.\n" + rest
+                + "The MIDI clip has one note per line, from its bar line to the next line's, and loops the whole song.\n" + latency + "\n"
+                + "PICKUP, over the step row, lets a line start a few steps before its bar line, as a rapper does; its note then starts a beat early.",
+            area.removeFromTop (130).withTrimmedRight (40), 14.5f);
 }

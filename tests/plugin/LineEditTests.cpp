@@ -62,6 +62,9 @@ TEST_CASE ("a moved syllable locks its line and stays between its neighbours", "
     CHECK (lineEdit::room (edits, take, 4) == std::pair { 3, 15 });
     CHECK (lineEdit::move (edits, take, -1, -4).has_value());
     CHECK_FALSE (lineEdit::move (edits, take, -1, -5).has_value());
+    /* without pickups the first syllable goes no earlier than the bar line */
+    CHECK (lineEdit::room (edits, take, -1, false) == std::pair { 0, -1 });
+    CHECK_FALSE (lineEdit::move (edits, take, -1, -2, false).has_value());
 }
 
 TEST_CASE ("a second move before the render lands starts from the first", "[steps]")
@@ -166,6 +169,7 @@ TEST_CASE ("a word added to a line edited by hand leaves the other syllables whe
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
+    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
     plugin.song().setProperty (songState::ids::flow, "boombap", nullptr);
     plugin.song().setProperty (songState::ids::lyrics, "I am the voice of the machine\nEvery word right on the beat", nullptr);
     rv::SongLine edits { "I am the voice of the machine" };
@@ -251,6 +255,7 @@ TEST_CASE ("a syllable sounds the gate's share of its steps until set by hand, n
 TEST_CASE ("a hold set by hand ends the syllable on that step", "[steps][plugin]")
 {
     PluginProcessor plugin;
+    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     const auto first = renderedScore (plugin);
     REQUIRE (first != nullptr);
