@@ -66,8 +66,6 @@ PanelView::PanelView (PluginProcessor& p)
 
     flow.setGroups (FlowMenu::make (false).groups);
     flow.onChange = [this] (const juce::String& id) {
-        /* the slots of the new flow mean something else: every line is placed again */
-        songState::clearPlacements (processor.song());
         processor.song().setProperty (ids::flow, id, nullptr);
         showFlow (flow, id);
     };

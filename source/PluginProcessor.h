@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/HostParameters.h"
 #include "engine/RenderWorker.h"
 #include "engine/SongState.h"
 #include "beats/Beats.h"
@@ -94,6 +95,8 @@ private:
     juce::ValueTree state;
     ScoreStore scores;
     RenderWorker worker;
+    /* the song's settings as the host's parameters */
+    hostParameters::Link hostLink;
     rv::LinePlayer player;
     std::vector<rv::MidiNote> notes;
     std::atomic<float>* level = nullptr;

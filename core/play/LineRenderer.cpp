@@ -110,7 +110,7 @@ namespace rv
             const auto rendered = voices.engineFor (song.voice).render (phones, song.voice, rate, seed);
             const auto r = static_cast<std::int64_t> (rate);
             const std::int64_t lead = song.space != "none" || song.motion != "none" ? r : 0;
-            const std::int64_t ringOut = song.space != "none" ? r * 4 : r / 2;
+            const std::int64_t ringOut = song.space != "none" ? static_cast<std::int64_t> (static_cast<double> (r * 4) * std::max (1.0, song.spaceTime)) : r / 2;
             std::vector<float> dry (static_cast<std::size_t> (lead) + rendered.samples.size() + static_cast<std::size_t> (ringOut), 0.0f);
             std::copy (rendered.samples.begin(), rendered.samples.end(), dry.begin() + lead);
             const auto start = rendered.origin - lead;
@@ -133,9 +133,7 @@ namespace rv
             ctx.lineStarts = renderer::syllableRanges (phones, false);
             ctx.noise = renderer::noiseTrack (phones, rate);
             ctx.pitch = [phones] (std::int64_t frame) { return renderer::pitchAt (phones, frame); };
-            Channels channels { std::move (dry) };
-            for (const auto* preset : { &robotPresets::robot (song.effect), &robotPresets::motion (song.motion), &robotPresets::space (song.space) })
-                channels = preset->apply (channels, ctx);
+            auto channels = renderer::effects ({ std::move (dry) }, ctx, song);
 
             /* the end of a ring-out is mostly silence; keep what can be heard */
             std::size_t used = 0;

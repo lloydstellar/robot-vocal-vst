@@ -19,17 +19,6 @@ namespace
         return lyrics;
     }
 
-    juce::AudioProcessorValueTreeState::ParameterLayout parameterLayout()
-    {
-        juce::AudioProcessorValueTreeState::ParameterLayout layout;
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "level", 1 },
-            "Level",
-            juce::NormalisableRange<float> (-60.0f, 6.0f, 0.1f, 2.0f),
-            0.0f,
-            juce::AudioParameterFloatAttributes().withLabel ("dB")));
-        return layout;
-    }
-
     /**
      * eSpeak NG reads its data from files, which the build puts in the Resources
      * folder of the plugin bundle: next to the Contents/<platform> folder of the
@@ -54,8 +43,9 @@ namespace
 
     /**
      * How long to wait after the last change before rendering it: after a key
-     * typed in the lyrics or a change of tempo long enough that the next one
-     * does not start a render each, after a click hardly at all.
+     * typed in the lyrics, a change of tempo or automation from the host long
+     * enough that the next one does not start a render each, after a click
+     * hardly at all.
      */
     constexpr double settleMsTyping = 250.0, settleMsClick = 40.0;
 
@@ -65,15 +55,17 @@ namespace
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters (*this, nullptr, "Parameters", parameterLayout()),
+      parameters (*this, nullptr, "Parameters", hostParameters::layout()),
       lyricsParser (sharedLyrics()),
       state (songState::createDefault()),
-      worker (lyricsParser, scores)
+      worker (lyricsParser, scores),
+      hostLink (parameters, state)
 {
     const auto espeakData = espeakDataPath().toStdString();
     rv::native::setEspeakDataPath (espeakData);
     espeakFound = rv::native::espeakDataReadable (espeakData);
     level = parameters.getRawParameterValue ("level");
+    hostLink.takeSong();
     notes.reserve (1024);
     previewNotes.reserve (256);
     state.addListener (this);
@@ -328,6 +320,7 @@ void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
     loaded.getChildWithName (songState::ids::memory).removeAllChildren (nullptr);
     const juce::ScopedValueSetter<bool> loading (loadingState, true);
     state.copyPropertiesAndChildrenFrom (loaded, nullptr);
+    hostLink.takeSong();
 }
 
 void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juce::Identifier& property)
@@ -335,6 +328,13 @@ void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juc
     /* the host's project holds the song, the window's size with it: tell the host it changed, so it asks to save it */
     if (! loadingState)
         updateHostDisplay (ChangeDetails().withNonParameterStateChanged (true));
+    if (tree == state && ! loadingState)
+    {
+        /* the slots of another flow mean something else: every line is placed again */
+        if (property == songState::ids::flow)
+            songState::clearPlacements (state);
+        hostLink.songChanged (property);
+    }
     if (tree == state && property == songState::ids::lyrics)
         songState::matchLines (state, lyricsParser.get());
     if (property == songState::ids::baseKey)
@@ -346,12 +346,14 @@ void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juc
     if (property == songState::ids::editorWidth || property == songState::ids::follow || property == songState::ids::draggedClip)
         return;
     changedAt = juce::Time::getMillisecondCounterHiRes();
-    settleMs = property == songState::ids::lyrics ? settleMsTyping : settleMsClick;
+    /* typing, and automation that may glide through values, wait for the last change */
+    settleMs = property == songState::ids::lyrics || hostLink.fromHost() ? settleMsTyping : settleMsClick;
     renderWanted = true;
 }
 
 void PluginProcessor::timerCallback()
 {
+    hostLink.readHost();
     scores.collect (std::min (player.oldestGenerationInUse(), previewPlayer.oldestGenerationInUse()));
     if (preparedRate.load() <= 0.0)
         return;

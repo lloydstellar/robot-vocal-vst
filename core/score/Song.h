@@ -52,6 +52,16 @@ namespace rv
          * vowel exactly on the step, which is where robot voices are heard.
          */
         double feel = 0.0;
+        /**
+         * How much of the robot, the movement and the room is heard; 1 is the
+         * preset as it is. [robotMix] and [motionDepth] go from the voice without
+         * them (0) to the preset (1), [spaceMix] scales what the room adds (up to
+         * 2) and [spaceTime] how long it rings (a quarter to four times).
+         */
+        double robotMix = 1.0;
+        double motionDepth = 1.0;
+        double spaceMix = 1.0;
+        double spaceTime = 1.0;
     };
 
     /** Java's String.hashCode, which the app uses as the seed of every noise source. */

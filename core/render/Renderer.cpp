@@ -159,6 +159,62 @@ namespace rv
             }
         }
 
+        namespace
+        {
+            double rms (const Channels& channels)
+            {
+                double sum = 0.0;
+                std::size_t count = 0;
+                for (const auto& c : channels)
+                {
+                    for (auto v : c)
+                        sum += static_cast<double> (v) * v;
+                    count += c.size();
+                }
+                return count > 0 ? std::sqrt (sum / static_cast<double> (count)) : 0.0;
+            }
+
+            /** [wet] at [amount] over [dry] at [dryGain] times the rest; a mono [dry] goes to both sides of a stereo [wet]. */
+            Channels blend (const Channels& dry, Channels wet, double amount, double dryGain)
+            {
+                for (std::size_t c = 0; c < wet.size(); ++c)
+                {
+                    const auto& d = dry[std::min (c, dry.size() - 1)];
+                    for (std::size_t i = 0; i < wet[c].size(); ++i)
+                    {
+                        const double under = i < d.size() ? d[i] : 0.0f;
+                        wet[c][i] = static_cast<float> (wet[c][i] * amount + under * dryGain * (1.0 - amount));
+                    }
+                }
+                return wet;
+            }
+        }
+
+        Channels effects (Channels voice, const FxContext& ctx, const Song& song)
+        {
+            const auto& robot = robotPresets::robot (song.effect);
+            auto out = robot.apply (voice, ctx);
+            if (song.robotMix < 1.0 && (robot.effect != nullptr || robot.stereo != nullptr))
+            {
+                /* the robot evens out its level; the bare voice joins it at that level */
+                const double dryLevel = rms (voice);
+                out = blend (voice, std::move (out), song.robotMix, dryLevel > 1e-9 ? rms (out) / dryLevel : 1.0);
+            }
+
+            const auto& motion = robotPresets::motion (song.motion);
+            auto moved = motion.apply (out, ctx);
+            if (song.motionDepth < 1.0 && (motion.effect != nullptr || motion.stereo != nullptr))
+                moved = blend (out, std::move (moved), song.motionDepth, 1.0);
+
+            auto roomContext = ctx;
+            roomContext.spaceTime = song.spaceTime;
+            auto room = robotPresets::space (song.space).apply (moved, roomContext);
+            if (std::abs (song.spaceMix - 1.0) > 1e-9)
+                /* a room returns the voice plus what it adds: scale what it adds */
+                room = blend (moved, std::move (room), song.spaceMix, 1.0);
+            return room;
+        }
+
         void normalise (std::vector<std::vector<float>*> channels)
         {
             float peak = 0.0f;
@@ -252,7 +308,7 @@ namespace rv
             /* room before the voice for reverse swells and after it for what rings on; both fold into the loop */
             const auto rate = static_cast<std::int64_t> (sampleRate);
             const std::int64_t lead = song.space != "none" || song.motion != "none" ? rate : 0;
-            const std::int64_t ringOut = song.space != "none" ? rate * 4 : rate / 2;
+            const std::int64_t ringOut = song.space != "none" ? static_cast<std::int64_t> (static_cast<double> (rate * 4) * std::max (1.0, song.spaceTime)) : rate / 2;
             std::vector<float> dry (static_cast<std::size_t> (lead) + rendered.samples.size() + static_cast<std::size_t> (ringOut), 0.0f);
             std::copy (rendered.samples.begin(), rendered.samples.end(), dry.begin() + lead);
             const auto start = rendered.origin - lead;
@@ -271,9 +327,7 @@ namespace rv
             ctx.lineStarts = syllableRanges (timed, false);
             ctx.noise = noiseTrack (timed, sampleRate);
             ctx.pitch = [timed] (std::int64_t frame) { return pitchAt (timed, frame); };
-            Channels channels { dry };
-            for (const auto* preset : { &robotPresets::robot (song.effect), &robotPresets::motion (song.motion), &robotPresets::space (song.space) })
-                channels = preset->apply (channels, ctx);
+            auto channels = effects ({ dry }, ctx, song);
             normalise ({ &dry });
             std::vector<std::vector<float>*> all;
             for (auto& c : channels)

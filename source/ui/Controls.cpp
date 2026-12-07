@@ -168,6 +168,8 @@ void SegmentDisplay::paint (juce::Graphics& g)
     const auto justification = seven ? juce::Justification::centredRight : juce::Justification::centredLeft;
     g.setColour (seven ? colour::segGhost : colour::vfdGhost);
     g.drawText (ghost, inner, justification, false);
+    if (! isEnabled())
+        return;
     g.setColour (seven ? colour::seg : colour::vfd);
     g.drawText (shown, inner, justification, false);
 }

@@ -23,6 +23,11 @@ namespace songState
         inline const juce::Identifier effect { "effect" };
         inline const juce::Identifier motion { "motion" };
         inline const juce::Identifier space { "space" };
+        /** How much of the robot, the movement and the room is heard, 1 the preset as it is (rv::Song::robotMix and the rest). */
+        inline const juce::Identifier robotMix { "robotMix" };
+        inline const juce::Identifier motionDepth { "motionDepth" };
+        inline const juce::Identifier spaceMix { "spaceMix" };
+        inline const juce::Identifier spaceTime { "spaceTime" };
         inline const juce::Identifier feel { "feel" };
         /** Negative: the flow's own gate. */
         inline const juce::Identifier gate { "gate" };

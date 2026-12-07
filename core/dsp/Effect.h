@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -32,12 +33,20 @@ namespace rv
         /** How much of the voice is noise at a song frame: 0 voiced, 1 an s or the burst of a t. */
         std::function<double (std::int64_t)> noise = [] (std::int64_t) { return 0.0; };
         std::function<double (std::int64_t)> pitch = [] (std::int64_t) { return 130.0; };
+        /** How long a room rings against its preset: 2 doubles the decay of a reverb and the echoes of a delay. */
+        double spaceTime = 1.0;
 
         double pitchAt (int sample) const { return pitch (origin + sample); }
         double noiseAt (int sample) const { return noise (origin + sample); }
 
         /** Samples in [beats] beats at the song's tempo. */
         int beats (double count) const { return static_cast<int> (std::floor (count * 60.0 / bpm * rate + 0.5)); }
+
+        /** A feedback that makes a room ring [spaceTime] times as long, held at [most] at the longest so it still dies away. */
+        double longer (double feedback, double most) const
+        {
+            return std::abs (spaceTime - 1.0) < 1e-9 ? feedback : std::min (most, std::pow (feedback, 1.0 / spaceTime));
+        }
 
         /** Position in bars (0.0 = bar 1 beat 1) of a sample of the buffer. */
         double bars (int sample) const { return static_cast<double> (origin + sample) * bpm / (60.0 * rate * 4); }

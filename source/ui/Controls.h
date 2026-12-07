@@ -48,7 +48,9 @@ public:
     void setText (const juce::String& text);
     void setCells (int count);
 
+    /** Disabled, it shows its unlit cells only, as a display whose function is off. */
     void paint (juce::Graphics&) override;
+    void enablementChanged() override { repaint(); }
 
 private:
     Kind kind;

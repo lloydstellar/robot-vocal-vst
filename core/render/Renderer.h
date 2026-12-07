@@ -81,6 +81,14 @@ namespace rv
          */
         void stutter (std::vector<float>& x, std::int64_t origin, const TimedPhones& phones, const std::vector<std::pair<int, int>>& stutters, double bpm, double rate);
 
+        /**
+         * The robot, the movement and the room of [song] on [voice], each as much
+         * as the song asks (Song::robotMix and the rest): the robot mixed with the
+         * voice brought to its level, the movement with what went into it, the
+         * room's share scaled and its decay stretched. At 1 each is the preset.
+         */
+        Channels effects (Channels voice, const FxContext& ctx, const Song& song);
+
         /** Scales all [channels] together so their highest peak is [peakLevel]. */
         void normalise (std::vector<std::vector<float>*> channels);
 

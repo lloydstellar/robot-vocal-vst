@@ -120,6 +120,10 @@ namespace songState
         ensure (ids::effect, "dry");
         ensure (ids::motion, "none");
         ensure (ids::space, "none");
+        ensure (ids::robotMix, 1.0);
+        ensure (ids::motionDepth, 1.0);
+        ensure (ids::spaceMix, 1.0);
+        ensure (ids::spaceTime, 1.0);
         ensure (ids::feel, 0.0);
         ensure (ids::gate, -1.0);
         ensure (ids::note, -1);
@@ -246,6 +250,10 @@ namespace songState
         song.motion = state[ids::motion].toString().toStdString();
         song.space = state[ids::space].toString().toStdString();
         song.feel = static_cast<double> (state[ids::feel]);
+        song.robotMix = static_cast<double> (state[ids::robotMix]);
+        song.motionDepth = static_cast<double> (state[ids::motionDepth]);
+        song.spaceMix = static_cast<double> (state[ids::spaceMix]);
+        song.spaceTime = static_cast<double> (state[ids::spaceTime]);
         if (const double gate = state[ids::gate]; gate > 0.0)
             song.gate = gate;
         if (const int note = state[ids::note]; note >= 0)

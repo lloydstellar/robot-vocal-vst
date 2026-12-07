@@ -183,6 +183,8 @@ public:
 
 private:
     Selector robot, motion, space;
+    /* how much of each: 100 % is the preset as it is */
+    Selector robotMix, motionDepth, spaceMix, spaceTime;
 };
 
 /**

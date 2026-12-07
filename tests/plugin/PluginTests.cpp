@@ -293,6 +293,17 @@ namespace
         }
         return nullptr;
     }
+
+    template <typename Type>
+    void findAll (juce::Component& root, std::vector<Type*>& out)
+    {
+        for (auto* child : root.getChildren())
+        {
+            if (auto* found = dynamic_cast<Type*> (child))
+                out.push_back (found);
+            findAll<Type> (*child, out);
+        }
+    }
 }
 
 TEST_CASE ("a new window opens at a size of the list that fits the screen, a saved one at its own size", "[plugin][editor]")
@@ -459,6 +470,47 @@ TEST_CASE ("the help line gives the next step while the mouse points at nothing"
     plugin.song().setProperty (songState::ids::draggedClip, "4-20 36:3-4", nullptr);
     runMessageLoop (200);
     CHECK (panel->helpLine().startsWith ("The lines changed"));
+    plugin.editorBeingDeleted (editor.get());
+}
+
+TEST_CASE ("the amounts on the EFFECT page are off without their effect, and set the song", "[plugin][editor]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    findKey (*editor, "EFFECT")->triggerClick();
+    runMessageLoop (100);
+    std::vector<Selector*> selectors;
+    findAll<Selector> (*editor, selectors);
+    const auto named = [&selectors] (const juce::String& help) -> Selector* {
+        for (auto* s : selectors)
+            if (s->getTooltip().startsWith (help))
+                return s;
+        return nullptr;
+    };
+    auto* robotMix = named ("ROBOT MIX");
+    auto* spaceTime = named ("SPACE TIME");
+    REQUIRE (robotMix != nullptr);
+    REQUIRE (spaceTime != nullptr);
+    CHECK_FALSE (robotMix->isEnabled());
+    CHECK_FALSE (spaceTime->isEnabled());
+
+    plugin.song().setProperty (songState::ids::effect, "exterminator", nullptr);
+    plugin.song().setProperty (songState::ids::motion, "autopan", nullptr);
+    plugin.song().setProperty (songState::ids::space, "dub", nullptr);
+    runMessageLoop (200);
+    CHECK (robotMix->isEnabled());
+    CHECK (spaceTime->isEnabled());
+    robotMix->setSelected ("60");
+    robotMix->onChange ("60");
+    spaceTime->onChange ("200");
+    CHECK (static_cast<double> (plugin.song()[songState::ids::robotMix]) == 0.6);
+    CHECK (static_cast<double> (plugin.song()[songState::ids::spaceTime]) == 2.0);
+    runMessageLoop (200);
+    checkInside (*editor);
+    writeSnapshot (*editor, "panel-effect-amounts");
     plugin.editorBeingDeleted (editor.get());
 }
 

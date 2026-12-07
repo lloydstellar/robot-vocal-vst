@@ -294,7 +294,8 @@ namespace rv::fx
     /**
      * A plate reverb after Freeverb (Jezar, public domain): eight damped combs in
      * parallel, four all-passes in a row. [gateBeats] above zero cuts the tail that
-     * long after the voice stops: the gated reverb of the 1980s.
+     * long after the voice stops: the gated reverb of the 1980s. The context's
+     * spaceTime stretches the decay and the gate.
      */
     struct PlateSettings
     {

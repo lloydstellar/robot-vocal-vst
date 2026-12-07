@@ -32,6 +32,21 @@ namespace
         return {};
     }
 
+    /** Percentages from [lowest] to [highest] in [step]s, for a share of the song kept as 0 to 1 and more; the number alone, as a small display has three cells. */
+    std::vector<std::pair<juce::String, juce::String>> percentages (int lowest, int highest, int step)
+    {
+        std::vector<std::pair<juce::String, juce::String>> out;
+        for (int p = lowest; p <= highest; p += step)
+            out.emplace_back (juce::String (p), juce::String (p));
+        return out;
+    }
+
+    /** The choice of a percentage selector in [step]s for the song's [value]. */
+    juce::String percentage (const juce::var& value, int step)
+    {
+        return juce::String (juce::roundToInt (static_cast<double> (value) * 100.0 / step) * step);
+    }
+
     void drawParagraph (juce::Graphics& g, const juce::String& text, juce::Rectangle<int> area, float height = 14.0f, juce::Colour colour = colour::legendDim)
     {
         juce::AttributedString s;
@@ -724,11 +739,21 @@ void VoicePage::paint (juce::Graphics& g)
 
 /* ---------- EFFECT ---------- */
 
+namespace
+{
+    /** Room for the description of a preset under its selector. */
+    constexpr int descriptionHeight = 44;
+}
+
 EffectPage::EffectPage (PluginProcessor& p)
     : Page (p),
       robot ("ROBOT", presetChoices (rv::robotPresets::robots())),
       motion ("MOTION", presetChoices (rv::robotPresets::motions())),
-      space ("SPACE", presetChoices (rv::robotPresets::spaces()))
+      space ("SPACE", presetChoices (rv::robotPresets::spaces())),
+      robotMix ("ROBOT MIX", percentages (0, 100, 10)),
+      motionDepth ("MOTION DEPTH", percentages (0, 100, 10)),
+      spaceMix ("SPACE MIX", percentages (0, 200, 10)),
+      spaceTime ("SPACE TIME", percentages (25, 400, 25))
 {
     robot.setHelp ("The robot: vocoders, talkboxes, a speech chip and more, on the notes the voice raps on.");
     motion.setHelp ("Movement after the robot: ensembles, filter sweeps, beat repeats, all in bars.");
@@ -736,17 +761,35 @@ EffectPage::EffectPage (PluginProcessor& p)
     robot.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::effect, id, nullptr); };
     motion.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::motion, id, nullptr); };
     space.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::space, id, nullptr); };
-    addAndMakeVisible (robot);
-    addAndMakeVisible (motion);
-    addAndMakeVisible (space);
+    robotMix.setHelp ("ROBOT MIX, in %: how much of the robot you hear. 100: only the robot. 0: the bare voice, brought to the robot's level.");
+    motionDepth.setHelp ("MOTION DEPTH, in %: how much of the movement you hear against the voice before it. 0: no movement.");
+    spaceMix.setHelp ("SPACE MIX, in %: how loud the delay or reverb is. 100: as the preset has it. 200: twice that.");
+    spaceTime.setHelp ("SPACE TIME, in %: how long the delay or reverb rings. A delay gives more or fewer echoes, still on the beat; a plate a longer or shorter tail.");
+    const std::pair<Selector*, juce::Identifier> amounts[] {
+        { &robotMix, ids::robotMix }, { &motionDepth, ids::motionDepth }, { &spaceMix, ids::spaceMix }, { &spaceTime, ids::spaceTime }
+    };
+    for (const auto& [selector, id] : amounts)
+        selector->onChange = [this, id] (const juce::String& choice) { processor.song().setProperty (id, choice.getIntValue() / 100.0, nullptr); };
+    for (auto* c : std::initializer_list<juce::Component*> { &robot, &motion, &space, &robotMix, &motionDepth, &spaceMix, &spaceTime })
+        addAndMakeVisible (c);
     refresh();
 }
 
 void EffectPage::refresh()
 {
-    robot.setSelected (processor.song()[ids::effect].toString());
-    motion.setSelected (processor.song()[ids::motion].toString());
-    space.setSelected (processor.song()[ids::space].toString());
+    const auto& song = processor.song();
+    robot.setSelected (song[ids::effect].toString());
+    motion.setSelected (song[ids::motion].toString());
+    space.setSelected (song[ids::space].toString());
+    robotMix.setSelected (percentage (song[ids::robotMix], 10));
+    motionDepth.setSelected (percentage (song[ids::motionDepth], 10));
+    spaceMix.setSelected (percentage (song[ids::spaceMix], 10));
+    spaceTime.setSelected (percentage (song[ids::spaceTime], 25));
+    /* without a robot, a movement or a room there is nothing to set how much of */
+    robotMix.setEnabled (song[ids::effect].toString() != "dry");
+    motionDepth.setEnabled (song[ids::motion].toString() != "none");
+    spaceMix.setEnabled (song[ids::space].toString() != "none");
+    spaceTime.setEnabled (song[ids::space].toString() != "none");
     repaint();
 }
 
@@ -761,6 +804,15 @@ void EffectPage::resized()
     motion.setBounds (row.removeFromLeft (width));
     row.removeFromLeft (24);
     space.setBounds (row.removeFromLeft (width));
+
+    /* under the descriptions, how much of each, in half columns */
+    area.removeFromTop (10 + descriptionHeight + 8);
+    auto amounts = area.removeFromTop (58);
+    const int half = (width - 16) / 2;
+    robotMix.setBounds (amounts.getX(), amounts.getY(), half, amounts.getHeight());
+    motionDepth.setBounds (amounts.getX() + width + 24, amounts.getY(), half, amounts.getHeight());
+    spaceMix.setBounds (amounts.getX() + 2 * (width + 24), amounts.getY(), half, amounts.getHeight());
+    spaceTime.setBounds (spaceMix.getRight() + 16, amounts.getY(), half, amounts.getHeight());
 }
 
 void EffectPage::paint (juce::Graphics& g)
@@ -777,7 +829,7 @@ void EffectPage::paint (juce::Graphics& g)
     };
     for (const auto& [presets, id] : columns)
     {
-        drawParagraph (g, presetDescription (*presets, id), area.removeFromLeft (width).withHeight (60));
+        drawParagraph (g, presetDescription (*presets, id), area.removeFromLeft (width).withHeight (descriptionHeight));
         area.removeFromLeft (24);
     }
 }

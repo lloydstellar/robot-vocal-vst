@@ -11,6 +11,7 @@
 #include <cmath>
 #include <filesystem>
 #include <numbers>
+#include <tuple>
 
 using namespace rv;
 
@@ -275,5 +276,128 @@ TEST_CASE ("an effect sounds the same whatever level the engine speaks at", "[ef
             difference += d * d;
         }
         CHECK (std::sqrt (difference) < 0.01);
+    }
+}
+
+namespace
+{
+    /** Half a second of vowel, then three and a half of silence for the room to ring in. */
+    Channels shortVowel()
+    {
+        std::vector<float> x (static_cast<std::size_t> (rate * 4), 0.0f);
+        for (int i = 0; i < static_cast<int> (rate / 2); ++i)
+            x[static_cast<std::size_t> (i)] = static_cast<float> (vowel (i));
+        return { x };
+    }
+
+    Song withEffects (const std::string& effect, const std::string& motion, const std::string& space)
+    {
+        Song song;
+        song.effect = effect;
+        song.motion = motion;
+        song.space = space;
+        return song;
+    }
+
+    /** The energy after the vowel: what rings on. */
+    double ringing (const Channels& x)
+    {
+        double sum = 0.0;
+        for (const auto& c : x)
+            sum += rms (c, static_cast<int> (rate * 0.6), static_cast<int> (c.size()));
+        return sum;
+    }
+}
+
+TEST_CASE ("at 1 the amounts leave the robot, the movement and the room as their presets make them", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    for (const auto& [effect, motion, space] : { std::tuple { "exterminator", "autopan", "delay316" }, std::tuple { "tincan", "sweep", "gated" },
+                                                 std::tuple { "dry", "none", "pingpong18" }, std::tuple { "phase", "ensemble", "reverse" } })
+    {
+        INFO (effect << " " << motion << " " << space);
+        Channels expected = voice;
+        for (const auto* preset : { &robotPresets::robot (effect), &robotPresets::motion (motion), &robotPresets::space (space) })
+            expected = preset->apply (expected, ctx);
+        CHECK (renderer::effects (voice, ctx, withEffects (effect, motion, space)) == expected);
+    }
+}
+
+TEST_CASE ("ROBOT MIX at 0 gives the bare voice, at the level of the robot", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    auto song = withEffects ("exterminator", "none", "none");
+    const auto robot = renderer::effects (voice, ctx, song);
+    song.robotMix = 0.0;
+    const auto bare = renderer::effects (voice, ctx, song);
+    const int to = static_cast<int> (rate / 2);
+    CHECK (std::abs (rms (bare[0], 0, static_cast<int> (bare[0].size())) / rms (robot[0], 0, static_cast<int> (robot[0].size())) - 1.0) < 0.01);
+    const double gain = rms (bare[0], 0, to) / rms (voice[0], 0, to);
+    double off = 0.0;
+    for (int i = 0; i < to; ++i)
+        off = std::max (off, std::abs (bare[0][static_cast<std::size_t> (i)] - voice[0][static_cast<std::size_t> (i)] * gain));
+    CHECK (off < 1e-4);
+
+    /* half way: both, the robot at half */
+    song.robotMix = 0.5;
+    const auto half = renderer::effects (voice, ctx, song);
+    for (int i = 0; i < to; i += 997)
+        CHECK (std::abs (half[0][static_cast<std::size_t> (i)] - 0.5 * (robot[0][static_cast<std::size_t> (i)] + bare[0][static_cast<std::size_t> (i)])) < 1e-5);
+}
+
+TEST_CASE ("MOTION DEPTH at 0 leaves the voice where it is, also for a stereo movement", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    auto song = withEffects ("dry", "autopan", "none");
+    song.motionDepth = 0.0;
+    const auto still = renderer::effects (voice, ctx, song);
+    REQUIRE (still.size() == 2);
+    CHECK (still[0] == voice[0]);
+    CHECK (still[1] == voice[0]);
+    song.motionDepth = 1.0;
+    const auto moved = renderer::effects (voice, ctx, song);
+    CHECK (moved[0] != voice[0]);
+}
+
+TEST_CASE ("SPACE MIX scales what the room adds to the voice", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    auto song = withEffects ("dry", "none", "delay14");
+    const auto once = renderer::effects (voice, ctx, song);
+    song.spaceMix = 2.0;
+    const auto twice = renderer::effects (voice, ctx, song);
+    song.spaceMix = 0.0;
+    const auto none = renderer::effects (voice, ctx, song);
+    CHECK (none[0] == voice[0]);
+    for (std::size_t i = 0; i < voice[0].size(); i += 101)
+        CHECK (std::abs ((twice[0][i] - voice[0][i]) - 2.0f * (once[0][i] - voice[0][i])) < 1e-5f);
+}
+
+TEST_CASE ("SPACE TIME makes a delay and a plate ring longer or shorter", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    for (const auto* space : { "delay14", "dub", "bigplate", "pingpong316", "stereoplate", "gated" })
+    {
+        INFO (space);
+        auto song = withEffects ("dry", "none", space);
+        song.spaceTime = 0.5;
+        const double shorter = ringing (renderer::effects (voice, ctx, song));
+        song.spaceTime = 1.0;
+        const double preset = ringing (renderer::effects (voice, ctx, song));
+        song.spaceTime = 2.0;
+        const double longer = ringing (renderer::effects (voice, ctx, song));
+        song.spaceTime = 4.0;
+        const auto longest = renderer::effects (voice, ctx, song);
+        CHECK (shorter < preset);
+        CHECK (preset < longer);
+        CHECK (longer < ringing (longest));
+        /* still a room that dies away */
+        for (const auto& c : longest)
+            CHECK (std::all_of (c.begin(), c.end(), [] (float v) { return std::isfinite (v) && std::abs (v) < 4.0f; }));
     }
 }
