@@ -55,6 +55,9 @@ namespace
         bool playing = true;
         /* a loop the host reports without playing it: the song plays outside it */
         std::optional<std::pair<double, double>> loop;
+        /* a newer score of the song, from the first block at or after [newerFrom] */
+        const LineScore* newer = nullptr;
+        double newerFrom = 0.0;
 
         Host() { player.prepare (rate, latency); }
 
@@ -89,7 +92,8 @@ namespace
                 std::fill (left.begin(), left.end(), 0.0f);
                 std::fill (right.begin(), right.end(), 0.0f);
                 float* out[] = { left.data(), right.data() };
-                player.process (&s, t, events.data(), static_cast<int> (events.size()), out, 2, block);
+                const auto* now = newer != nullptr && ppq >= newerFrom ? newer : &s;
+                player.process (now, t, events.data(), static_cast<int> (events.size()), out, 2, block);
                 for (int i = 0; i < block; ++i)
                 {
                     const int heardAt = at + i - latency;
@@ -431,6 +435,58 @@ TEST_CASE ("keys outside the lyrics play nothing", "[play]")
     CHECK (firstSoundAt (heard) == -1);
 }
 
+
+TEST_CASE ("a line that plays goes over to a newer score where it is, with a short crossfade", "[play]")
+{
+    const auto a = score ("I am the voice of the machine");
+    const auto b = score ("Turn the dial, push the key", "boombap");
+    b->generation = 2;
+    const auto& was = *a->lines[0].withPickup;
+    const auto& now = *b->lines[0].withPickup;
+    Host host;
+    host.newer = b.get();
+    host.newerFrom = 5.5;
+    const auto heard = host.run (*a, 0.0, 10.0, { { 3.0, 36, true }, { 7.9, 36, false } });
+
+    const int switched = static_cast<int> (std::ceil (5.5 * samplesPerBeat / host.block)) * host.block - latency;
+    constexpr int fade = 384;
+    REQUIRE (loudest (heard, switched - 2'000, 2'000) > 0.01f);
+    int differences = 0;
+    for (int t = 0; t < static_cast<int> (heard.size()); ++t)
+    {
+        const auto d = t - switched;
+        float want = 0.0f;
+        if (d < 0)
+            want = expected (*a, was, 0.0, 4.0, t);
+        else if (d < fade)
+            want = expected (*a, was, 0.0, 4.0, t) * static_cast<float> (fade - d) / fade + expected (*b, now, 0.0, 4.0, t) * static_cast<float> (d) / fade;
+        else if (t < toSample (7.5))
+            want = expected (*b, now, 0.0, 4.0, t);
+        else
+            continue;
+        if (std::abs (heard[static_cast<std::size_t> (t)] - want) > 1e-5f)
+            ++differences;
+    }
+    CHECK (differences == 0);
+    CHECK (host.player.oldestGenerationInUse() == 2);
+}
+
+TEST_CASE ("a line the newer score no longer has plays on as it was", "[play]")
+{
+    const auto a = score ("I am the voice of the machine\nEvery word right on the beat");
+    const auto b = score ("I am the voice of the machine");
+    b->generation = 2;
+    const auto& take = *a->lines[1].withPickup;
+    Host host;
+    host.newer = b.get();
+    host.newerFrom = 5.5;
+    const auto heard = host.run (*a, 0.0, 10.0, { { 3.0, 37, true }, { 7.9, 37, false } });
+    int differences = 0;
+    for (int t = 0; t < toSample (7.5); ++t)
+        if (std::abs (heard[static_cast<std::size_t> (t)] - expected (*a, take, 0.0, 4.0, t)) > 1e-6f)
+            ++differences;
+    CHECK (differences == 0);
+}
 
 TEST_CASE ("the line on the loop's first bar plays every time round, whatever the host does at the loop point", "[play][loop]")
 {

@@ -144,28 +144,55 @@ namespace rv
         return line != nullptr && line->next >= 0;
     }
 
+    void LinePlayer::fadeOutAlone (Voice& v, double outputTimeline)
+    {
+        const auto index = frameOf (v, outputTimeline) - v.take->origin;
+        if (! v.started || index < 0 || index >= v.take->length())
+        {
+            v.active = false;
+            return;
+        }
+        const auto f = index + v.take->origin;
+        v.detached = true;
+        v.cursor = index;
+        /* a voice already fading after its cut keeps only what is left of that fade */
+        v.fadeLeft = f >= v.cut ? static_cast<int> (std::max<std::int64_t> (0, fade - (f - v.cut))) : fade;
+        v.note = -1;
+    }
+
     void LinePlayer::detachAll (double outputTimeline)
     {
         for (auto& v : voices)
-        {
-            if (! v.active || v.detached)
-                continue;
-            const auto index = frameOf (v, outputTimeline) - v.take->origin;
-            if (! v.started || index < 0 || index >= v.take->length())
-            {
-                v.active = false;
-                continue;
-            }
-            const auto f = index + v.take->origin;
-            v.detached = true;
-            v.cursor = index;
-            /* a voice already fading after its cut keeps only what is left of that fade */
-            v.fadeLeft = f >= v.cut ? static_cast<int> (std::max<std::int64_t> (0, fade - (f - v.cut))) : fade;
-            v.note = -1;
-        }
+            if (v.active && ! v.detached)
+                fadeOutAlone (v, outputTimeline);
         held.fill (false);
         chasedEnd.fill (-1.0);
         chasedCount = 0;
+    }
+
+    void LinePlayer::takeOver (const LineScore& score, double outputTimeline)
+    {
+        for (auto& v : voices)
+        {
+            if (! v.active || v.detached || v.score == &score || v.score->generation >= score.generation)
+                continue;
+            const auto* was = v.score->line (v.line);
+            const auto* line = score.line (v.line);
+            if (was == nullptr || line == nullptr)
+                continue;
+            if (v.started)
+                for (auto& spare : voices)
+                    if (! spare.active)
+                    {
+                        spare = v;
+                        fadeOutAlone (spare, outputTimeline);
+                        break;
+                    }
+            v.take = v.take == was->onBar.get() ? line->onBar.get() : line->withPickup.get();
+            v.score = &score;
+            if (v.started)
+                v.fadeInFrom = frameOf (v, outputTimeline);
+        }
     }
 
     void LinePlayer::startLine (const LineScore& score, int line, const LineTake& take, double barPpq, int note, bool ownNote, double nowTimeline)
@@ -490,6 +517,8 @@ namespace rv
             ppq0 = freeClock / samplesPerBeat;
         }
         const double blockStart = timeline (ppq0);
+        if (score != nullptr)
+            takeOver (*score, blockStart - latency);
         /* after a jump, the notes the host strikes at once come first; then those it may not have chased */
         bool chaseDue = transport.playing && firstBlock && score != nullptr;
 

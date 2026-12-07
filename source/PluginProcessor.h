@@ -117,6 +117,8 @@ private:
     /* a loaded state changes the song without the user changing it */
     bool loadingState = false;
     double changedAt = 0.0;
+    /* how long to wait after the last change before rendering it */
+    double settleMs = 0.0;
     double lastSeenBpm = 0.0;
     std::mutex requestMutex;
     std::optional<rv::ScoreRequest> lastRequest;

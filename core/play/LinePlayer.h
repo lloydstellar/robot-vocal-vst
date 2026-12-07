@@ -94,8 +94,9 @@ namespace rv
      *
      * A line sounds until its note stops (it finishes the syllable it is in), or
      * until the next line starts; a note held past the end of its line goes on
-     * with the next line of the block. Nothing here allocates or locks: it runs
-     * on the audio thread.
+     * with the next line of the block. A line that plays when a newer score
+     * comes (an edit, a new tempo) goes over to it where it is. Nothing here
+     * allocates or locks: it runs on the audio thread.
      */
     class LinePlayer
     {
@@ -194,6 +195,14 @@ namespace rv
         bool leadsOn (const Voice& v) const;
         /** Lets everything that sounds fade out quickly, whatever the host's clock does next. */
         void detachAll (double outputTimeline);
+        /** Cuts [v] loose from the timeline at [outputTimeline]: it fades out from there on its own, or stops when it does not sound there. */
+        void fadeOutAlone (Voice& v, double outputTimeline);
+        /**
+         * The lines that play from an older score go over to the same line of
+         * [score] where they are: the old take fades out in a voice of its own
+         * while the new one fades in. A line the new score no longer has plays on.
+         */
+        void takeOver (const LineScore& score, double outputTimeline);
         void render (Voice& v, double blockStartTimeline, float* const* out, int channels, int frames);
         double barAtOrAfter (double ppq) const;
         double timeline (double ppq) const { return ppq * samplesPerBeat; }

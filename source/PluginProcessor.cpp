@@ -52,8 +52,12 @@ namespace
        #endif
     }
 
-    /** Wait this long after the last change before rendering, so typing does not start a render per key. */
-    constexpr double settleSeconds = 0.25;
+    /**
+     * How long to wait after the last change before rendering it: after a key
+     * typed in the lyrics or a change of tempo long enough that the next one
+     * does not start a render each, after a click hardly at all.
+     */
+    constexpr double settleMsTyping = 250.0, settleMsClick = 40.0;
 
     /** The example beat under PREVIEW, below the voice. */
     constexpr float beatGain = 0.5f;
@@ -342,6 +346,7 @@ void PluginProcessor::valueTreePropertyChanged (juce::ValueTree& tree, const juc
     if (property == songState::ids::editorWidth || property == songState::ids::follow || property == songState::ids::draggedClip)
         return;
     changedAt = juce::Time::getMillisecondCounterHiRes();
+    settleMs = property == songState::ids::lyrics ? settleMsTyping : settleMsClick;
     renderWanted = true;
 }
 
@@ -356,6 +361,7 @@ void PluginProcessor::timerCallback()
     {
         lastSeenBpm = bpm;
         changedAt = now;
+        settleMs = settleMsTyping;
         renderWanted = true;
     }
     if (std::abs (worker.requestedRate() - preparedRate.load()) > 1e-9)
@@ -363,7 +369,7 @@ void PluginProcessor::timerCallback()
     const auto& flow = rv::FlowPreset::byId (state[songState::ids::flow].toString().toStdString());
     beatPattern = &rv::beats::BeatPattern::byId (flow.beat);
     beatSwing = flow.swing;
-    if (renderWanted && now - changedAt >= settleSeconds * 1000.0)
+    if (renderWanted && now - changedAt >= settleMs)
         requestRender();
 }
 
