@@ -61,6 +61,7 @@ namespace songState
     juce::ValueTree createDefault()
     {
         juce::ValueTree state (ids::root);
+        state.setProperty (ids::version, currentVersion, nullptr);
         repair (state);
         return state;
     }

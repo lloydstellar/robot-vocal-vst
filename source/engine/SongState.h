@@ -55,12 +55,20 @@ namespace songState
         inline const juce::Identifier end { "end" };
     }
 
+    /**
+     * How a new instance plays its song. A song keeps the version it was made
+     * with: one saved by 0.1 (version 1) plays as 0.1 played it, whatever is
+     * new since then.
+     */
+    constexpr int currentVersion = 2;
+
     /** The lyrics a new instance starts with: one block that shows what the plugin does. */
     juce::String defaultLyrics();
 
+    /** The song of a new instance, at the current version. */
     juce::ValueTree createDefault();
 
-    /** Fills in what an older or damaged state misses. */
+    /** Fills in what an older or damaged state misses, as that state's version had it. */
     void repair (juce::ValueTree& state);
 
     /**

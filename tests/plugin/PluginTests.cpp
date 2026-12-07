@@ -70,6 +70,31 @@ TEST_CASE ("the state comes back with its lyrics, settings and parameters", "[pl
     CHECK (restored.parameters.getParameter ("level")->getValue() == level);
 }
 
+TEST_CASE ("a new instance plays at the current version, a song saved by 0.1 keeps version 1", "[plugin][compat]")
+{
+    CHECK (static_cast<int> (PluginProcessor().song()[songState::ids::version]) == songState::currentVersion);
+    CHECK (songState::currentVersion > 1);
+
+    /* a song as 0.1 saved it */
+    juce::MemoryBlock old;
+    {
+        PluginProcessor plugin;
+        plugin.song().setProperty (songState::ids::version, 1, nullptr);
+        plugin.getStateInformation (old);
+    }
+    juce::MemoryBlock again;
+    {
+        PluginProcessor plugin;
+        plugin.setStateInformation (old.getData(), static_cast<int> (old.getSize()));
+        CHECK (static_cast<int> (plugin.song()[songState::ids::version]) == 1);
+        plugin.song().setProperty (songState::ids::lyrics, "edited after the update", nullptr);
+        plugin.getStateInformation (again);
+    }
+    PluginProcessor plugin;
+    plugin.setStateInformation (again.getData(), static_cast<int> (again.getSize()));
+    CHECK (static_cast<int> (plugin.song()[songState::ids::version]) == 1);
+}
+
 namespace
 {
     /** Counts the host's notes that the plugin's state changed outside its parameters. */
