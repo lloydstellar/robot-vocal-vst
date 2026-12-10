@@ -481,6 +481,8 @@ TEST_CASE ("the help line gives the next step while the mouse points at nothing"
 
     /* a clip dragged for other lines: the drag key asks for it again, at once */
     plugin.song().setProperty (songState::ids::draggedClip, "4-20 36:3-4", nullptr);
+    for (int waited = 0; waited < 2'000 && findKey (*editor, "DRAG AGAIN") == nullptr; waited += 50)
+        runMessageLoop (50);
     runMessageLoop (100);
     CHECK (panel->helpLine().startsWith ("The lines changed"));
     CHECK (findKey (*editor, "DRAG AGAIN") != nullptr);

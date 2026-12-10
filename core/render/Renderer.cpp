@@ -210,7 +210,9 @@ namespace rv
             {
                 /* the robot evens out its level; the bare voice joins it at that level */
                 const double dryLevel = rms (voice);
-                out = blend (voice, std::move (out), song.robotMix, dryLevel > 1e-9 ? rms (out) / dryLevel : 1.0);
+                /* measured before the call: the order of its arguments is up to the compiler, and clang moves [out] away first */
+                const double dryGain = dryLevel > 1e-9 ? rms (out) / dryLevel : 1.0;
+                out = blend (voice, std::move (out), song.robotMix, dryGain);
             }
 
             const auto& motion = robotPresets::motion (song.motion);

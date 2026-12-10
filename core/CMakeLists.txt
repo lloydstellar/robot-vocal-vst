@@ -64,6 +64,12 @@ if (MSVC)
     target_compile_definitions(RobotVocalCore PRIVATE _CRT_SECURE_NO_WARNINGS)
 else ()
     target_compile_options(RobotVocalCore PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion>)
+    # No fused multiply-add: MSVC never fuses, clang does on Apple Silicon, and the 4-bit
+    # voices and the speech chip's encoder then come out audibly different from the
+    # Windows builds that saved songs were made with
+    foreach (target RobotVocalCore flite espeak-ng)
+        target_compile_options(${target} PRIVATE -ffp-contract=off)
+    endforeach ()
 endif ()
 
 # eSpeak NG reads its English data and voice variants from files
