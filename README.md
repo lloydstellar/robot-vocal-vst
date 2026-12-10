@@ -133,7 +133,8 @@ Run it without arguments for the flows and voices.
 
 ## Licence
 
-GPL-3.0, see LICENSE. eSpeak NG is GPL-3.0 as well; Flite, CMUdict, MAME's
-TMS5110 tables, whackintalk and the Barlow and DSEG fonts have their own
-licences in `licenses/`. `third_party/README.md` lists what was changed in the
-speech engines. The update check is MIT, in its own repository.
+GPL-3.0, see LICENSE. eSpeak NG is GPL-3.0 as well. JUCE 9 is used under the
+AGPL-3.0; Flite, CMUdict, MAME's TMS5110 tables, whackintalk, the update check
+(MIT) and the Barlow and DSEG fonts have their own licences. All of these are
+in `licenses/`, which every download carries next to LICENSE.txt.
+`third_party/README.md` lists what was changed in the speech engines.

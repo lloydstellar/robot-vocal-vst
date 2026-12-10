@@ -142,6 +142,7 @@ BODY = f"""
 <p>Robot Vocal is an instrument plug-in. You type lyrics, and it raps them with a robot voice, every syllable on the beat of your song.</p>
 <p>Each line of the lyrics has its own key. A MIDI note on that key plays the line at the tempo of your Live set. Robot Vocal can make the MIDI clip for you: one note for every line, ready to drag into Live.</p>
 <p>It comes with {len(DATA["voices"])} voices, {len(DATA["flows"])} flows (ways to place the syllables in the bar) and effects such as vocoders, talkboxes and delays. Your DAW can automate the voice, the flow, the effects and more.</p>
+<p>Robot Vocal is free and open source, under the GNU General Public License, version 3. The source code is at <code>github.com/lloydstellar/robot-vocal-vst</code>. It is built with eSpeak NG, Flite, CMUdict, the speech chip tables from MAME, whackintalk, the JUCE framework (AGPL-3.0) and the Barlow and DSEG fonts. Their licences are in the <code>licenses</code> folder of the download, next to <code>LICENSE.txt</code>.</p>
 </section>
 
 <section>
@@ -151,7 +152,7 @@ BODY = f"""
 <h3>Windows</h3>
 <ol class="steps">
   <li>Close Ableton Live.</li>
-  <li>Unzip the download. You get a folder with <code>Robot Vocal.vst3</code>, this manual and <code>INSTALL.txt</code>.</li>
+  <li>Unzip the download. You get a folder with <code>Robot Vocal.vst3</code>, this manual, <code>INSTALL.txt</code> and the licences.</li>
   <li>Copy the folder <code>Robot Vocal.vst3</code> to <code>C:\\Program Files\\Common Files\\VST3</code>. Windows asks for permission to copy to this folder: click <b>Continue</b>.</li>
   <li>Start Live. Open <b>Settings</b> (Ctrl+,), go to <b>Plug-Ins</b> and turn on <b>Use VST3 Plug-In System Folders</b>.</li>
   <li>If Robot Vocal does not show up under <b>Plug-Ins</b> in Live's browser, click <b>Rescan</b> in the same settings.</li>
@@ -162,7 +163,7 @@ BODY = f"""
 <p>The download works on Apple Silicon and Intel Macs with macOS 11 or later. It holds an installer that puts the VST3 and the Audio Unit in the plug-in folders of your Mac, for every user.</p>
 <ol class="steps">
   <li>Close Ableton Live.</li>
-  <li>Unzip the download. You get a folder with <code>Install Robot Vocal.pkg</code>, this manual and <code>INSTALL.txt</code>.</li>
+  <li>Unzip the download. You get a folder with <code>Install Robot Vocal.pkg</code>, this manual, <code>INSTALL.txt</code> and the licences.</li>
   <li>Double-click <code>Install Robot Vocal.pkg</code>. The installer is not registered with Apple, so the first time macOS stops it with a message such as &ldquo;Install Robot Vocal.pkg Not Opened&rdquo;. Click <b>Done</b> (or <b>OK</b>). How to open it anyway is in the box below.</li>
   <li>Click <b>Continue</b> and <b>Install</b>, and enter the password you log in to your Mac with. Click <b>Close</b> when it is done.</li>
   <li>Start Live. If Robot Vocal does not show up under <b>Plug-Ins</b>, open <b>Settings</b> (Cmd+,), go to <b>Plug-Ins</b>, turn on <b>Use VST3 Plug-In System Folders</b> and, for the Audio Unit, <b>Use Audio Units</b>, and click <b>Rescan</b>.</li>
@@ -177,7 +178,7 @@ BODY = f"""
 <p>Live does not run on Linux. Robot Vocal works in DAWs that load VST3 plug-ins, such as Bitwig Studio, Reaper, Ardour, Renoise and Tracktion Waveform, or LV2 plug-ins, such as Ardour, Carla and Qtractor. Chapter 6 says what DRAG MIDI CLIP gives you there.</p>
 <ol class="steps">
   <li>Close your DAW.</li>
-  <li>Unpack the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.lv2</code>, <code>install.sh</code> and <code>INSTALL.txt</code>.</li>
+  <li>Unpack the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.lv2</code>, <code>install.sh</code>, this manual, <code>INSTALL.txt</code> and the licences.</li>
   <li>Open a terminal in that folder and type <code>bash install.sh</code>.</li>
   <li>Start your DAW. If Robot Vocal does not show up, let the DAW scan for new plug-ins.</li>
 </ol>

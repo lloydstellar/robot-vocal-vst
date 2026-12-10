@@ -1,9 +1,9 @@
 #!/bin/sh
-# Checks the zip from tools/package-macos.sh: it holds the installer, INSTALL.txt and the
-# manual; the installer runs natively on both architectures and holds a universal, validly
-# signed VST3 and Audio Unit, with the eSpeak NG data, for the system plug-in folders. With
-# passwordless sudo (a CI runner) it also installs the package and checks the installed
-# bundles; the workflow then runs pluginval and auval on them.
+# Checks the zip from tools/package-macos.sh: it holds the installer, INSTALL.txt, the
+# manual and the licences; the installer runs natively on both architectures and holds a
+# universal, validly signed VST3 and Audio Unit, with the eSpeak NG data, for the system
+# plug-in folders. With passwordless sudo (a CI runner) it also installs the package and
+# checks the installed bundles; the workflow then runs pluginval and auval on them.
 #
 #   tools/check-macos-pkg.sh dist/RobotVocal-VERSION-macOS.zip
 set -eu
@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 ditto -x -k "$ZIP" "$TMP/zip"
 ls -l "$TMP/zip"/*/
 TOP=$(find "$TMP/zip" -mindepth 1 -maxdepth 1 -type d | head -1)
-for f in "Install Robot Vocal.pkg" INSTALL.txt RobotVocal-Manual.pdf; do
+for f in "Install Robot Vocal.pkg" INSTALL.txt RobotVocal-Manual.pdf LICENSE.txt licenses; do
     [ -e "$TOP/$f" ] || { echo "$f is missing from $ZIP" >&2; exit 1; }
 done
 PKG="$TOP/Install Robot Vocal.pkg"

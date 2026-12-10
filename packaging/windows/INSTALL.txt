@@ -4,7 +4,7 @@ Install it like this:
 
 1. Close Ableton Live.
 2. Unzip the download. You get a folder with Robot Vocal.vst3,
-   RobotVocal-Manual.pdf and this file.
+   RobotVocal-Manual.pdf, the licences and this file.
 3. Copy the folder Robot Vocal.vst3 to C:\Program Files\Common Files\VST3.
    Windows asks for permission to copy to this folder: click Continue.
 4. Start Live. In Settings > Plug-Ins, turn on "Use VST3 Plug-In System
@@ -40,3 +40,13 @@ To check that it works in Live 12:
 
 To remove it, delete the folder Robot Vocal.vst3 from
 C:\Program Files\Common Files\VST3.
+
+Licence and source code
+-----------------------
+
+Robot Vocal is free software under the GNU General Public License, version
+3 (LICENSE.txt). The source code is at
+https://github.com/lloydstellar/robot-vocal-vst. The folder licenses holds
+the licences of what it is built with: eSpeak NG, Flite, CMUdict, the MAME
+speech chip tables, whackintalk, the JUCE framework (AGPL-3.0), the update
+check and the Barlow and DSEG fonts.

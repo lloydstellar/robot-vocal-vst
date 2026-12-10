@@ -15,7 +15,7 @@ Install it like this:
 
 1. Close your DAW.
 2. Unpack the download. You get a folder with Robot Vocal.vst3,
-   Robot Vocal.lv2, install.sh and this file.
+   Robot Vocal.lv2, install.sh, the manual, the licences and this file.
 3. Open a terminal in that folder and run:  bash install.sh
 4. Start your DAW. If Robot Vocal does not show up, let the DAW scan for new
    plug-ins (Bitwig and Reaper look in ~/.vst3, Ardour and Carla also in
@@ -55,3 +55,13 @@ To check that it works:
 
 To remove it, delete Robot Vocal.vst3 from ~/.vst3 and Robot Vocal.lv2 from
 ~/.lv2.
+
+Licence and source code
+-----------------------
+
+Robot Vocal is free software under the GNU General Public License, version
+3 (LICENSE.txt). The source code is at
+https://github.com/lloydstellar/robot-vocal-vst. The folder licenses holds
+the licences of what it is built with: eSpeak NG, Flite, CMUdict, the MAME
+speech chip tables, whackintalk, the JUCE framework (AGPL-3.0), the update
+check and the Barlow and DSEG fonts.

@@ -5,7 +5,7 @@ Install
 
 1. Close Ableton Live.
 2. Unzip the download. You get a folder with "Install Robot Vocal.pkg", the
-   manual and this file.
+   manual, the licences and this file.
 3. Double-click "Install Robot Vocal.pkg".
 
    The installer is not registered with Apple, so the first time macOS stops
@@ -72,3 +72,13 @@ In the Finder, choose Go > Go to Folder, type /Library/Audio/Plug-Ins/VST3
 and press Return. Drag "Robot Vocal.vst3" to the Bin and enter your
 password. Do the same for "Robot Vocal.component" in
 /Library/Audio/Plug-Ins/Components.
+
+Licence and source code
+-----------------------
+
+Robot Vocal is free software under the GNU General Public License, version
+3 (LICENSE.txt). The source code is at
+https://github.com/lloydstellar/robot-vocal-vst. The folder licenses holds
+the licences of what it is built with: eSpeak NG, Flite, CMUdict, the MAME
+speech chip tables, whackintalk, the JUCE framework (AGPL-3.0), the update
+check and the Barlow and DSEG fonts.

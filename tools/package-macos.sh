@@ -1,6 +1,6 @@
 #!/bin/sh
 # Packs a Release build of Robot Vocal for the download page:
-# dist/RobotVocal-VERSION-macOS.zip with "Install Robot Vocal.pkg", INSTALL.txt and the manual.
+# dist/RobotVocal-VERSION-macOS.zip with "Install Robot Vocal.pkg", INSTALL.txt, the manual and the licences.
 #
 #   tools/package-macos.sh [ARTEFACTS_DIR]
 #
@@ -54,6 +54,8 @@ productbuild --distribution "$STAGE/distribution.xml" --resources "$STAGE/resour
     --package-path "$STAGE/packages" "$STAGE/$TOP/Install Robot Vocal.pkg"
 
 cp packaging/macos/INSTALL.txt docs/manual/RobotVocal-Manual.pdf "$STAGE/$TOP/"
+cp LICENSE "$STAGE/$TOP/LICENSE.txt"
+cp -R licenses "$STAGE/$TOP/"
 mkdir -p dist
 OUT="dist/RobotVocal-$VERSION-macOS.zip"
 rm -f "$OUT"

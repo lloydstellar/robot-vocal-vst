@@ -1,6 +1,6 @@
 # Packs the Release build into the zip for the download page: the whole Robot Vocal.vst3 bundle,
-# INSTALL.txt and the manual, in a folder named after the version, as the macOS and Linux
-# workflows pack theirs. The ESPEAK NG voices read their data from inside the bundle, so the
+# INSTALL.txt, the manual and the licences, in a folder named after the version, as the macOS
+# and Linux workflows pack theirs. The ESPEAK NG voices read their data from inside the bundle, so the
 # bundle is checked before it is packed and the zip after it: a zip without that data does not go out.
 param(
     [string]$Build = "$PSScriptRoot\..\Builds\RobotVocal_artefacts\Release\VST3\Robot Vocal.vst3",
@@ -52,6 +52,10 @@ try {
     }
     & $add "$root\packaging\windows\INSTALL.txt" "INSTALL.txt"
     & $add "$root\docs\manual\RobotVocal-Manual.pdf" "RobotVocal-Manual.pdf"
+    & $add "$root\LICENSE" "LICENSE.txt"
+    foreach ($licence in Get-ChildItem -File -LiteralPath "$root\licenses") {
+        & $add $licence.FullName "licenses/$($licence.Name)"
+    }
 }
 finally {
     $zip.Dispose()
