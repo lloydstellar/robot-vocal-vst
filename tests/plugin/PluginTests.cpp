@@ -693,6 +693,37 @@ TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plug
     plugin.editorBeingDeleted (editor.get());
 }
 
+TEST_CASE ("a newer version on lloydstellar.nl turns the address in the help line into a notice", "[plugin][editor]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    auto* panel = findChild<PanelView> (*editor);
+    auto* site = findChild<SiteLink> (*editor);
+    auto* plate = findChild<MakerPlate> (*editor);
+    REQUIRE (panel != nullptr);
+    REQUIRE (site != nullptr);
+    REQUIRE (plate != nullptr);
+    CHECK (plate->getTooltip().startsWith ("Robot Vocal " VERSION " by Lloyd Stellar."));
+    CHECK (site->getTooltip().contains ("Opens lloydstellar.nl"));
+    const int addressWidth = site->getWidth();
+
+    panel->showUpdate ("0.9.1");
+    runMessageLoop (100);
+    CHECK (site->getTooltip().startsWith ("Robot Vocal 0.9.1 is out, this is " VERSION "."));
+    CHECK (site->getWidth() > addressWidth);
+    CHECK (site->getRight() == panel->getWidth() - 40);
+    writeSnapshot (*editor, "panel-update");
+
+    /* the check turned off */
+    panel->showUpdate ({});
+    CHECK (site->getTooltip().contains ("Opens lloydstellar.nl"));
+    CHECK (site->getWidth() == addressWidth);
+    plugin.editorBeingDeleted (editor.get());
+}
+
 TEST_CASE ("the KEYS list shows the pickup of the score rendered after a change of flow", "[plugin][editor]")
 {
     PluginProcessor plugin;

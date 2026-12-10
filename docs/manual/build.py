@@ -41,6 +41,7 @@ GROUP_ORDER = ["UNDER 100 BPM", "100-120 BPM", "120-145 BPM", "145+ BPM"]
 a share of its width and height, so it lands on an edge clear of its text), its
 name and what it does."""
 CALLOUTS = [
+    ("plate", (1.12, 0.5), "ROBOT VOCAL", "Click it for the version number and to turn the update check on or off (chapter 2)."),
     ("line", (0.5, 0.0), "Line display", "The line that plays, or the line you edit, with its key and its pickup."),
     ("tempo", (1.15, 0.5), "BPM", "Live's tempo, which the lines are rendered at."),
     ("drag", (0.0, 0.5), "DRAG MIDI CLIP", "Drag the song into Live as a clip with one note per line. It reads DRAG AGAIN when the clip in Live no longer fits the lines."),
@@ -51,7 +52,7 @@ CALLOUTS = [
     ("follow", (0.84, -0.75), "FOLLOW", "The step row follows what plays, or stays on the line you edit."),
     ("pages", (0.0, 0.6), "Page tabs", "WORDS, STEPS, FLOW, VOICE, EFFECT and OUT: click a tab to open its page."),
     ("help", (0.0, 0.5), "Help line", "Point at a control and this line says what it does. Point at nothing and it gives the next step."),
-    ("site", (-0.3, 0.5), "lloydstellar.nl", "The maker's website. Click it to open it in your browser."),
+    ("site", (-0.3, 0.5), "lloydstellar.nl", "The maker's website. Click it to open it in your browser. When there is a newer Robot Vocal, it says so here (chapter 2)."),
 ]
 
 """Flows whose echoes in the code are notes on the style more than names to think of."""
@@ -74,7 +75,8 @@ def panel_box(key):
     return panel[key]
 
 
-def shot(name, caption, callouts=None):
+def shot(name, caption, callouts=None, width=None):
+    """[width]: a share of the page, for a small crop that would look blown up across all of it."""
     marks = ""
     if callouts:
         panel = DATA["panel"]
@@ -83,7 +85,8 @@ def shot(name, caption, callouts=None):
             x = (box["x"] + u * box["w"]) / panel["width"] * 100
             y = (box["y"] + v * box["h"]) / panel["height"] * 100
             marks += f'<span class="mark" style="left:{x:.2f}%;top:{y:.2f}%">{number}</span>'
-    return f'<figure><div class="shot"><img src="img/{name}.png" alt="">{marks}</div><figcaption>{caption}</figcaption></figure>'
+    style = f' style="width:{width}"' if width else ""
+    return f'<figure><div class="shot"{style}><img src="img/{name}.png" alt="">{marks}</div><figcaption>{caption}</figcaption></figure>'
 
 
 def table(headers, rows, cls=""):
@@ -117,6 +120,13 @@ def callout_list():
     items = "".join(f"<li><b>{esc(title)}</b>: {esc(text)}</li>" for _, _, title, text in CALLOUTS)
     return f'<ol class="callouts">{items}</ol>'
 
+
+"""Where the update check keeps its setting and the versions it found, shared by all Lloyd Stellar plug-ins."""
+UPDATE_CHECK_FILES = [
+    ("Windows", r"%APPDATA%\Lloyd Stellar\Update Check.json"),
+    ("macOS", "~/Library/Application Support/Lloyd Stellar/Update Check.json"),
+    ("Linux", "~/.config/Lloyd Stellar/Update Check.json"),
+]
 
 BODY = f"""
 <section class="cover">
@@ -173,6 +183,13 @@ BODY = f"""
 <div class="keep"><p>The script copies the plug-ins to these folders in your home folder. You can also copy them there yourself:</p>
 {table(["Plug-in", "Folder"], cls="keep", rows=[("Robot Vocal.vst3", "~/.vst3"), ("Robot Vocal.lv2", "~/.lv2")])}</div>
 <p class="note">Robot Vocal needs ALSA, FreeType, Fontconfig and the X11 libraries. Every Linux desktop has them. On Wayland, its window opens through XWayland, which most desktops start on their own. Both plug-ins are folders: copy them whole, as the ESPEAK NG voices read their data from inside them. In a DAW that loads both formats, such as Ardour, use one of the two.</p>
+
+<h3>Updates</h3>
+<p>When you open its panel, Robot Vocal asks lloydstellar.nl whether there is a newer version. It asks at most once a day, for all Lloyd Stellar plug-ins on your computer together. If there is one, the address at the bottom right of the panel turns into a notice. Click it to open the Robot Vocal page, where the download is. Updates are free. Robot Vocal never downloads or installs anything by itself.</p>
+{shot("update", "The notice of a newer version, at the right of the help line.", width="55%")}
+<p>The request carries no ID, no settings and nothing about your music, only what every web request carries: your IP address and the name of the program that asks. lloydstellar.nl does not log it. Without an internet connection nothing happens, and Robot Vocal tries again an hour later. On your computer it keeps one small file with your setting, the time of the next check and the versions it found:</p>
+{table(["System", "File"], cls="keep", rows=UPDATE_CHECK_FILES)}
+<p>To turn the check off, click <b>ROBOT VOCAL</b> at the top left of the panel and untick <b>CHECK FOR UPDATES</b>. The setting counts for all Lloyd Stellar plug-ins. Setting the environment variable <code>LLOYDSTELLAR_NO_UPDATE_CHECK</code> to 1 turns it off as well.</p>
 </section>
 
 <section>

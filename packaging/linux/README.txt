@@ -28,8 +28,17 @@ Both are folders. Copy them whole: the ESPEAK NG voices read their data from
 inside them. Use one of the two in your DAW, not both.
 
 Ableton Live does not run on Linux. In any other DAW, DRAG MIDI CLIP gives a
-MIDI file: a bar of silence with the first pickup, then the song. To loop the
-song, loop the clip from its second bar. DRAG KEY NAMES only works in Live.
+MIDI file with one note per line. With PICKUP off, as in a new song, loop the
+whole clip. With PICKUP on, the file starts with a bar of silence for the
+first pickup: loop the clip from its second bar. DRAG KEY NAMES only works in
+Live.
+
+Robot Vocal asks lloydstellar.nl at most once a day whether there is a newer
+version. If there is, the address at the bottom right of its panel says
+"Update" with the new version number: click it to open the download page.
+The request carries no ID and nothing about your music, and Robot Vocal
+never downloads anything by itself. To turn the check off, click ROBOT VOCAL at the
+top left of the panel and untick CHECK FOR UPDATES. The manual has the details.
 
 RobotVocal-Manual.pdf explains every page of the plug-in.
 

@@ -6,6 +6,8 @@
 #include "ui/Pages.h"
 #include "ui/WindowSize.h"
 
+#include <lloydstellar/UpdateCheck.h>
+
 /**
  * The front panel, landscape: the tempo on seven-segment digits in the
  * maker's plate, the main action and the line that sounds on a
@@ -29,6 +31,9 @@ public:
 
     /** What the help line at the bottom says now. */
     const juce::String& helpLine() const { return help; }
+
+    /** The address in the help line: a notice of a newer [version] that opens its page, or with none the maker's site. */
+    void showUpdate (const juce::String& version);
 
 private:
     enum class PageId { words, steps, flow, voice, effect, out };
@@ -60,10 +65,17 @@ private:
     juce::Rectangle<int> clipNoticeArea() const;
     /** What the help line says while the clip in the host no longer matches the lines. */
     juce::String outdatedHelp() const;
+    /** Asks lloydstellar.nl, at most once a day, whether there is a newer Robot Vocal; not in tools without a host, such as the tests. */
+    void startUpdateCheck();
+    /** The menu of the maker's plate: the version, and the update check on or off. */
+    void showPlateMenu();
+    /** The address at the right of the help line, as wide as its text. */
+    void placeSite();
 
     PluginProcessor& processor;
     PanelLookAndFeel lookAndFeel;
 
+    MakerPlate plate { "ROBOT VOCAL" };
     SegmentDisplay lineDisplay { SegmentDisplay::Kind::seg14, 28, 17.0f };
     SegmentDisplay bpmDisplay { SegmentDisplay::Kind::seg7, 4, 20.0f };
     Legend lineLegend { "LINE" }, bpmLegend { "BPM", juce::Justification::centredRight };
@@ -115,6 +127,8 @@ private:
     const bool inLive = juce::PluginHostType().isAbletonLive();
     /** The lines changed since the MIDI clip was dragged: it needs dragging again. */
     bool clipOutdated = false;
+    /** Made anew when the check is turned on again; last, so it stops before what its answer changes goes. */
+    std::unique_ptr<lloydstellar::UpdateCheck> updates;
 };
 
 class PluginEditor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::ValueTree::Listener

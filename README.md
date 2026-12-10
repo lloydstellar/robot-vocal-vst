@@ -52,10 +52,21 @@ Its screenshots and tables come from the plugin itself: build the `Tests`
 target, run `Tests "[.manual]"`, then `python docs/manual/build.py`, which
 prints the PDF with Edge or Chrome.
 
+## Update check
+
+When its panel opens, Robot Vocal asks <https://lloydstellar.nl/updates.json>
+whether there is a newer version, at most once a day for all Lloyd Stellar
+plug-ins together, and if so shows "Update 0.x.y on lloydstellar.nl" in the
+help line. The code is [lloydstellar/update-check](https://github.com/lloydstellar/update-check)
+(MIT), which CMake fetches at a fixed tag; its README says exactly what is
+sent and kept. Users turn it off by clicking ROBOT VOCAL at the top left.
+`LLOYDSTELLAR_NO_UPDATE_CHECK=1` turns it off too: the workflows set it, so
+tests and pluginval don't ask the website.
+
 ## Building
 
 Windows 10 or 11 with Visual Studio 2022 (C++ workload), CMake 3.25 or newer
-and git.
+and git. The first `cmake -S` needs the internet: it fetches the update check.
 
 ```
 git clone --recurse-submodules https://github.com/lloydstellar/robot-vocal-vst.git
@@ -72,7 +83,8 @@ holds the whole bundle with the eSpeak NG data.
 
 Tests: build the `Tests` target and run `Builds/Release/Tests.exe`. The plugin
 also passes [pluginval](https://github.com/Tracktion/pluginval) at strictness
-10 and the validator of the Steinberg VST3 SDK.
+10 and the validator of the Steinberg VST3 SDK (run them with
+`LLOYDSTELLAR_NO_UPDATE_CHECK=1`).
 
 ### macOS
 
@@ -97,11 +109,13 @@ GitHub Actions builds it on Ubuntu 22.04, runs the tests and pluginval, and
 uploads a tar.gz with `install.sh` and a README (Actions > Linux > Run
 workflow). It links the C++ runtime in, so it only needs glibc 2.35 or later
 (Ubuntu 22.04, Debian 12, Fedora 36 and newer) plus ALSA, FreeType,
-Fontconfig and X11. A build made on a newer distribution, such as Arch, only
+Fontconfig and X11. It loads libcurl only when the update check runs, so it
+works without it; the check then finds nothing. A build made on a newer distribution, such as Arch, only
 loads on systems at least as new: fine for testing, not for the download.
 To build yourself, with GCC 12 or newer, CMake, and JUCE's libraries
 (on Ubuntu: `libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev
-libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev`):
+libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev
+libcurl4-openssl-dev`):
 
 ```
 cmake -B Builds -DCMAKE_BUILD_TYPE=Release
@@ -117,4 +131,4 @@ Run it without arguments for the flows and voices.
 GPL-3.0, see LICENSE. eSpeak NG is GPL-3.0 as well; Flite, CMUdict, MAME's
 TMS5110 tables, whackintalk and the Barlow and DSEG fonts have their own
 licences in `licenses/`. `third_party/README.md` lists what was changed in the
-speech engines.
+speech engines. The update check is MIT, in its own repository.

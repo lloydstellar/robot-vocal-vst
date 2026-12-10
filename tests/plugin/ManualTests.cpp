@@ -103,6 +103,19 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     std::vector<SiteLink*> links;
     findAll<SiteLink> (*editor, links);
     parts->setProperty ("site", area (*editor, *links.front()));
+    std::vector<MakerPlate*> plates;
+    findAll<MakerPlate> (*editor, plates);
+    parts->setProperty ("plate", area (*editor, *plates.front()));
+
+    /* the notice of a newer version, at the right of the help line */
+    std::vector<PanelView*> panels;
+    findAll<PanelView> (*editor, panels);
+    panels.front()->showUpdate ("0.2.1");
+    runMessageLoop (100);
+    const auto notice = editor->getLocalArea (links.front(), links.front()->getLocalBounds());
+    save (snap().getClippedImage (notice.withLeft (notice.getX() - 150).expanded (16, 12).getIntersection (editor->getLocalBounds())), "update");
+    panels.front()->showUpdate ({});
+    runMessageLoop (100);
 
     /* the main keys with PREVIEW on and a clip to drag again, its lamp lit: shot early in a blink */
     plugin.setPreview (true);

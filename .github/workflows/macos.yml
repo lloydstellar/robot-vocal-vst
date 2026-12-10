@@ -21,6 +21,8 @@ jobs:
     env:
       BUILD: Builds
       ARTEFACTS: Builds/RobotVocal_artefacts/Release
+      # test runs don't ask lloydstellar.nl for a newer version
+      LLOYDSTELLAR_NO_UPDATE_CHECK: 1
 
     steps:
       - uses: actions/checkout@v4

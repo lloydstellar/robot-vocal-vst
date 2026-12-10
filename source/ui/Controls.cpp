@@ -302,14 +302,22 @@ SiteLink::SiteLink (const juce::String& t, const juce::URL& u) : text (t), url (
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
-juce::Font SiteLink::font() const { return body (13.0f, Weight::medium); }
+void SiteLink::setLink (const juce::String& t, const juce::URL& u, bool out)
+{
+    text = t;
+    url = u;
+    standsOut = out;
+    repaint();
+}
+
+juce::Font SiteLink::font() const { return body (13.0f, standsOut ? Weight::semiBold : Weight::medium); }
 
 int SiteLink::idealWidth() const { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font(), text)) + 4; }
 
 void SiteLink::paint (juce::Graphics& g)
 {
     g.setFont (font());
-    g.setColour (isMouseOver() ? colour::legend : colour::legendDim);
+    g.setColour (standsOut || isMouseOver() ? colour::legend : colour::legendDim);
     g.drawText (text, getLocalBounds(), juce::Justification::centredRight, false);
 }
 
@@ -321,6 +329,26 @@ void SiteLink::mouseUp (const juce::MouseEvent& e)
 {
     if (e.mouseWasClicked() && getLocalBounds().contains (e.getPosition()))
         url.launchInDefaultBrowser();
+}
+
+MakerPlate::MakerPlate (const juce::String& n) : name (n)
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+int MakerPlate::idealWidth() const { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (legend (17.0f, Weight::bold, 0.12f), name)) + 4; }
+
+void MakerPlate::paint (juce::Graphics& g)
+{
+    g.setFont (legend (17.0f, Weight::bold, 0.12f));
+    g.setColour (colour::legend);
+    g.drawText (name, getLocalBounds(), juce::Justification::centredLeft, false);
+}
+
+void MakerPlate::mouseUp (const juce::MouseEvent& e)
+{
+    if (e.mouseWasClicked() && getLocalBounds().contains (e.getPosition()) && onClick != nullptr)
+        onClick();
 }
 
 Selector::Selector (const juce::String& l, std::vector<std::pair<juce::String, juce::String>> c) : label (l), choices (std::move (c))

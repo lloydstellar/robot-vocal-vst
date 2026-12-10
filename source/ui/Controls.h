@@ -101,6 +101,9 @@ class SiteLink : public juce::Component, public juce::SettableTooltipClient
 public:
     SiteLink (const juce::String& text, const juce::URL& url);
 
+    /** Shows [text] and opens [url]; [standsOut] draws it bright, as a notice, rather than only under the mouse. */
+    void setLink (const juce::String& text, const juce::URL& url, bool standsOut);
+
     /** The width the address needs. */
     int idealWidth() const;
 
@@ -114,6 +117,25 @@ private:
 
     juce::String text;
     juce::URL url;
+    bool standsOut = false;
+};
+
+/** The maker's plate: the plug-in's name, printed on the panel, that opens a small menu when clicked. */
+class MakerPlate : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit MakerPlate (const juce::String& name);
+
+    std::function<void()> onClick;
+
+    /** The width the name needs. */
+    int idealWidth() const;
+
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    juce::String name;
 };
 
 /** A printed label under or over a control, in the panel's legend lettering. */

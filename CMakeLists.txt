@@ -40,6 +40,15 @@ add_subdirectory(JUCE)
 # The vocal engine: text, flow, timing, voices and effects, in plain C++ without JUCE
 add_subdirectory(core)
 
+# The update check of the Lloyd Stellar plug-ins (MIT): asks lloydstellar.nl at most
+# once a day whether there is a newer version. What it sends: see its README.
+include(FetchContent)
+FetchContent_Declare(lloydstellar_update_check
+    GIT_REPOSITORY https://github.com/lloydstellar/update-check.git
+    GIT_TAG v1.0.0
+    GIT_SHALLOW ON)
+FetchContent_MakeAvailable(lloydstellar_update_check)
+
 juce_add_plugin("${PROJECT_NAME}"
     COMPANY_NAME "${COMPANY_NAME}"
     COMPANY_WEBSITE "https://lloydstellar.nl"
@@ -54,6 +63,7 @@ juce_add_plugin("${PROJECT_NAME}"
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS TRUE
     VST3_CATEGORIES Instrument Synth
+    NEEDS_CURL TRUE
     LV2URI "https://lloydstellar.nl/plugins/robot-vocal"
     PRODUCT_NAME "${PRODUCT_NAME}")
 
@@ -72,7 +82,6 @@ pamplejuce_add_assets()
 target_compile_definitions(SharedCode
     INTERFACE
     JUCE_WEB_BROWSER=0
-    JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
     CMAKE_BUILD_TYPE="${CMAKE_BUILD_TYPE}"
@@ -93,8 +102,14 @@ target_link_libraries(SharedCode
     juce::juce_recommended_warning_flags)
 
 target_link_libraries("${PROJECT_NAME}" PRIVATE SharedCode)
+lloydstellar_add_update_check("${PROJECT_NAME}")
 
 pamplejuce_add_tests()
+
+# The panel in the tests has no host, so it never checks for updates: on Linux the
+# tests build without libcurl
+lloydstellar_add_update_check(Tests)
+target_compile_definitions(Tests PRIVATE JUCE_USE_CURL=0)
 
 # Tests read the assets and the eSpeak NG data from the source tree
 target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}"

@@ -19,13 +19,15 @@ PanelView::PanelView (PluginProcessor& p)
     setLookAndFeel (&lookAndFeel);
     setOpaque (true);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &outKey, &site })
+    for (auto* c : std::initializer_list<juce::Component*> { &plate, &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
     for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &outPage })
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
-    site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
+    showUpdate ({});
+    plate.setTooltip ("Robot Vocal " VERSION " by Lloyd Stellar. Click to turn the daily check for a newer version on or off.");
+    plate.onClick = [this] { showPlateMenu(); };
     dragMidi.addMouseListener (this, false);
     preview.setTooltip ("Plays the song as the MIDI clip would, at Live's tempo and round and round, so a flow can be heard at once. While Live stands still.");
     preview.onClick = [this] { processor.setPreview (! processor.previewing()); };
@@ -105,12 +107,60 @@ PanelView::PanelView (PluginProcessor& p)
     refreshAll();
     showPage (PageId::words);
     startTimerHz (30);
+    startUpdateCheck();
 }
 
 PanelView::~PanelView()
 {
     processor.song().removeListener (this);
     setLookAndFeel (nullptr);
+}
+
+void PanelView::startUpdateCheck()
+{
+    updates = std::make_unique<lloydstellar::UpdateCheck> ("robot-vocal", VERSION);
+    if (processor.wrapperType != juce::AudioProcessor::wrapperType_Undefined)
+        updates->start ([this] (const juce::String& version) { showUpdate (version); });
+}
+
+void PanelView::showPlateMenu()
+{
+    const bool checking = lloydstellar::UpdateCheck::isEnabled();
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&lookAndFeel);
+    menu.addItem (2, "ROBOT VOCAL " VERSION, false);
+    menu.addItem (1, "CHECK FOR UPDATES", true, checking);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (plate.getScreenBounds()),
+                        [safe = juce::Component::SafePointer<PanelView> (this), checking] (int result) {
+                            if (result != 1 || safe == nullptr)
+                                return;
+                            /* turned on, it asks at once; turned off, the notice goes */
+                            lloydstellar::UpdateCheck::setEnabled (! checking);
+                            safe->showUpdate ({});
+                            safe->startUpdateCheck();
+                        });
+}
+
+void PanelView::showUpdate (const juce::String& version)
+{
+    if (version.isEmpty())
+    {
+        site.setLink ("lloydstellar.nl", juce::URL ("https://lloydstellar.nl"), false);
+        site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
+    }
+    else
+    {
+        site.setLink ("Update " + version + " on lloydstellar.nl", updates->downloadPage(), true);
+        site.setTooltip ("Robot Vocal " + version + " is out, this is " VERSION ". Opens its page on lloydstellar.nl, where the download is. Updates are free.");
+    }
+    placeSite();
+    repaint (getLocalBounds().removeFromBottom (36));
+}
+
+void PanelView::placeSite()
+{
+    /* clear of the corner the window is sized by */
+    site.setBounds (getLocalBounds().reduced (24, 0).removeFromBottom (36).withTrimmedTop (4).removeFromRight (site.idealWidth()).translated (-16, 0));
 }
 
 void PanelView::showPage (PageId id)
@@ -541,9 +591,6 @@ void PanelView::paint (juce::Graphics& g)
 
     /* the maker's plate and the render lamp; the tempo sits between them */
     auto header = area.removeFromTop (44).withTrimmedTop (14);
-    g.setFont (legend (17.0f, Weight::bold, 0.12f));
-    g.setColour (colour::legend);
-    g.drawText ("ROBOT VOCAL", header, juce::Justification::centredLeft, false);
     g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
     g.setColour (colour::legendDim);
     g.drawText ("BUSY", header.removeFromRight (34), juce::Justification::centredRight, false);
@@ -577,9 +624,10 @@ void PanelView::resized()
     auto area = getLocalBounds().reduced (24, 0);
 
     /* the tempo in the maker's plate, level with its name and left of the render lamp */
-    auto plate = area.removeFromTop (54).withTrimmedTop (14).withHeight (30).withTrimmedRight (34 + 28);
-    bpmDisplay.setBounds (plate.removeFromRight (88));
-    bpmLegend.setBounds (plate.removeFromRight (48).withTrimmedRight (8));
+    auto header = area.removeFromTop (54).withTrimmedTop (14).withHeight (30).withTrimmedRight (34 + 28);
+    plate.setBounds (header.withWidth (plate.idealWidth()));
+    bpmDisplay.setBounds (header.removeFromRight (88));
+    bpmLegend.setBounds (header.removeFromRight (48).withTrimmedRight (8));
 
     /* the main action and the preview, then the line that sounds; the step row's lamps show the step that plays */
     auto top = area.removeFromTop (44);
@@ -607,8 +655,7 @@ void PanelView::resized()
         tabs.removeFromLeft (6);
     }
 
-    /* in the help line, clear of the corner the window is sized by */
-    site.setBounds (getLocalBounds().reduced (24, 0).removeFromBottom (36).withTrimmedTop (4).removeFromRight (site.idealWidth()).translated (-16, 0));
+    placeSite();
 
     area.removeFromBottom (46);
     pageFrame = area;
