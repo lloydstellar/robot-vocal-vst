@@ -479,13 +479,13 @@ TEST_CASE ("the help line gives the next step while the mouse points at nothing"
     REQUIRE (editor != nullptr);
     auto* panel = findChild<PanelView> (*editor);
     REQUIRE (panel != nullptr);
-    runMessageLoop (200);
+    runMessageLoopUntil ([panel] { return panel->helpLine().startsWith ("To start"); });
     CHECK (panel->helpLine().startsWith ("To start: drag DRAG MIDI CLIP"));
     writeSnapshot (*editor, "panel-next-step");
 
     /* the clip in the host plays these lines */
     plugin.song().setProperty (songState::ids::draggedClip, liveClip::signature (*plugin.score(), plugin.song()[songState::ids::baseKey]), nullptr);
-    runMessageLoop (200);
+    runMessageLoopUntil ([panel] { return panel->helpLine().startsWith ("Point at any key"); });
     CHECK (panel->helpLine().startsWith ("Point at any key"));
 
     /* a clip dragged for other lines: the drag key asks for it again, at once */
@@ -498,7 +498,7 @@ TEST_CASE ("the help line gives the next step while the mouse points at nothing"
 
     /* dragged again */
     plugin.song().setProperty (songState::ids::draggedClip, liveClip::signature (*plugin.score(), plugin.song()[songState::ids::baseKey]), nullptr);
-    runMessageLoop (100);
+    runMessageLoopUntil ([&editor] { return findKey (*editor, "DRAG MIDI CLIP") != nullptr; });
     CHECK (findKey (*editor, "DRAG MIDI CLIP") != nullptr);
     plugin.editorBeingDeleted (editor.get());
 }
