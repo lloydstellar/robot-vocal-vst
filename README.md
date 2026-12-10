@@ -78,7 +78,7 @@ cmake --build Builds --config Release --target RobotVocal_VST3
 The plugin lands in `Builds/RobotVocal_artefacts/Release/VST3`.
 `tools/install.ps1` copies it to the system VST3 folder (with Live closed).
 `tools/package-windows.ps1` packs it into `dist/RobotVocal-<version>-Windows.zip`
-for the download page, with a README and the manual, and checks that the zip
+for the download page, with INSTALL.txt and the manual, and checks that the zip
 holds the whole bundle with the eSpeak NG data.
 
 Tests: build the `Tests` target and run `Builds/Release/Tests.exe`. The plugin
@@ -91,7 +91,7 @@ also passes [pluginval](https://github.com/Tracktion/pluginval) at strictness
 The macOS build is a VST3 and an Audio Unit for Apple Silicon and Intel, for
 macOS 11 and later. The `macOS` workflow on GitHub Actions builds it, runs the
 tests, pluginval and auval, and uploads a zip with `install.command` and a
-README for a Mac without developer tools (Actions > macOS > Run workflow).
+INSTALL.txt for a Mac without developer tools (Actions > macOS > Run workflow).
 To build on a Mac yourself, with Xcode's command line tools, CMake and Ninja:
 
 ```
@@ -106,7 +106,7 @@ install script takes the quarantine flag off the downloaded plug-ins.
 
 The Linux build is a VST3 and an LV2 for x86_64. The `Linux` workflow on
 GitHub Actions builds it on Ubuntu 22.04, runs the tests and pluginval, and
-uploads a tar.gz with `install.sh` and a README (Actions > Linux > Run
+uploads a tar.gz with `install.sh` and INSTALL.txt (Actions > Linux > Run
 workflow). It links the C++ runtime in, so it only needs glibc 2.35 or later
 (Ubuntu 22.04, Debian 12, Fedora 36 and newer) plus ALSA, FreeType,
 Fontconfig and X11. It loads libcurl only when the update check runs, so it

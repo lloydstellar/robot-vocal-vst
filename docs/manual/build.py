@@ -151,7 +151,7 @@ BODY = f"""
 <h3>Windows</h3>
 <ol class="steps">
   <li>Close Ableton Live.</li>
-  <li>Unzip the download.</li>
+  <li>Unzip the download. You get a folder with <code>Robot Vocal.vst3</code>, this manual and <code>INSTALL.txt</code>.</li>
   <li>Copy the folder <code>Robot Vocal.vst3</code> to <code>C:\\Program Files\\Common Files\\VST3</code>. Windows asks for permission to copy to this folder: click <b>Continue</b>.</li>
   <li>Start Live. Open <b>Settings</b> (Ctrl+,), go to <b>Plug-Ins</b> and turn on <b>Use VST3 Plug-In System Folders</b>.</li>
   <li>If Robot Vocal does not show up under <b>Plug-Ins</b> in Live's browser, click <b>Rescan</b> in the same settings.</li>
@@ -162,7 +162,7 @@ BODY = f"""
 <p>The download works on Apple Silicon and Intel Macs with macOS 11 or later. Robot Vocal is not yet signed by a registered Apple developer, so macOS blocks it until the install script has run. The script takes care of that.</p>
 <ol class="steps">
   <li>Close Ableton Live.</li>
-  <li>Unzip the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.component</code>, <code>install.command</code> and <code>README.txt</code>.</li>
+  <li>Unzip the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.component</code>, <code>install.command</code> and <code>INSTALL.txt</code>.</li>
   <li>Open <b>Terminal</b> (Applications &gt; Utilities &gt; Terminal).</li>
   <li>Type <code>bash</code> and a space, drag <code>install.command</code> from the folder into the Terminal window, and press Return.</li>
   <li>Start Live. Open <b>Settings</b> (Cmd+,), go to <b>Plug-Ins</b> and turn on <b>Use VST3 Plug-In System Folders</b> and, for the Audio Unit, <b>Use Audio Units</b>. Click <b>Rescan</b> if Robot Vocal does not show up.</li>
@@ -176,7 +176,7 @@ BODY = f"""
 <p>Live does not run on Linux. Robot Vocal works in DAWs that load VST3 plug-ins, such as Bitwig Studio, Reaper, Ardour, Renoise and Tracktion Waveform, or LV2 plug-ins, such as Ardour, Carla and Qtractor. Chapter 6 says what DRAG MIDI CLIP gives you there.</p>
 <ol class="steps">
   <li>Close your DAW.</li>
-  <li>Unpack the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.lv2</code>, <code>install.sh</code> and <code>README.txt</code>.</li>
+  <li>Unpack the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.lv2</code>, <code>install.sh</code> and <code>INSTALL.txt</code>.</li>
   <li>Open a terminal in that folder and type <code>bash install.sh</code>.</li>
   <li>Start your DAW. If Robot Vocal does not show up, let the DAW scan for new plug-ins.</li>
 </ol>

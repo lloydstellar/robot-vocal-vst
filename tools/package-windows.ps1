@@ -1,5 +1,5 @@
 # Packs the Release build into the zip for the download page: the whole Robot Vocal.vst3 bundle,
-# the README and the manual, in a folder named after the version, as the macOS and Linux
+# INSTALL.txt and the manual, in a folder named after the version, as the macOS and Linux
 # workflows pack theirs. The ESPEAK NG voices read their data from inside the bundle, so the
 # bundle is checked before it is packed and the zip after it: a zip without that data does not go out.
 param(
@@ -50,7 +50,7 @@ try {
     for ($i = 0; $i -lt $files.Count; $i++) {
         & $add $files[$i].FullName "Robot Vocal.vst3/$($relative[$i])"
     }
-    & $add "$root\packaging\windows\README.txt" "README.txt"
+    & $add "$root\packaging\windows\INSTALL.txt" "INSTALL.txt"
     & $add "$root\docs\manual\RobotVocal-Manual.pdf" "RobotVocal-Manual.pdf"
 }
 finally {

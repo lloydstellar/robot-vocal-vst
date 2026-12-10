@@ -73,7 +73,7 @@ jobs:
           folder="Robot Vocal $version Linux"
           mkdir -p "dist/$folder"
           cp -R "$ARTEFACTS/VST3/Robot Vocal.vst3" "$ARTEFACTS/LV2/Robot Vocal.lv2" "dist/$folder/"
-          cp packaging/linux/install.sh packaging/linux/README.txt docs/manual/RobotVocal-Manual.pdf "dist/$folder/"
+          cp packaging/linux/install.sh packaging/linux/INSTALL.txt docs/manual/RobotVocal-Manual.pdf "dist/$folder/"
           chmod +x "dist/$folder/install.sh"
           tar -czf "dist/RobotVocal-$version-Linux-x86_64.tar.gz" -C dist "$folder"
 
