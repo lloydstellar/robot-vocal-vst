@@ -90,8 +90,9 @@ also passes [pluginval](https://github.com/Tracktion/pluginval) at strictness
 
 The macOS build is a VST3 and an Audio Unit for Apple Silicon and Intel, for
 macOS 11 and later. The `macOS` workflow on GitHub Actions builds it, runs the
-tests, pluginval and auval, and uploads a zip with `install.command` and a
-INSTALL.txt for a Mac without developer tools (Actions > macOS > Run workflow).
+tests, packs `Install Robot Vocal.pkg` with INSTALL.txt and the manual in a
+zip (`tools/package-macos.sh`), installs that package on the runner and runs
+pluginval and auval on the installed plug-ins (Actions > macOS > Run workflow).
 To build on a Mac yourself, with Xcode's command line tools, CMake and Ninja:
 
 ```
@@ -99,8 +100,12 @@ cmake -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build Builds --target RobotVocal_VST3 RobotVocal_AU
 ```
 
-Until it is signed with a Developer ID, the build is signed ad hoc and the
-install script takes the quarantine flag off the downloaded plug-ins.
+The installer (`packaging/macos`) puts the VST3 and the Audio Unit in
+`/Library/Audio/Plug-Ins` and removes a copy that the install script of 0.1
+put in the user's own Library folder. The bundles are signed ad hoc; the installer
+is not signed with a Developer ID or notarized, so users open it once through
+System Settings > Privacy & Security (INSTALL.txt). Files that Installer writes
+carry no quarantine flag, so the plug-in then loads without further steps.
 
 ### Linux
 

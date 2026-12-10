@@ -159,17 +159,18 @@ BODY = f"""
 <p class="note"><code>Robot Vocal.vst3</code> is a folder, not a single file. Copy the whole folder: the ESPEAK NG voices read their data from inside it.</p>
 
 <h3>macOS</h3>
-<p>The download works on Apple Silicon and Intel Macs with macOS 11 or later. Robot Vocal is not yet signed by a registered Apple developer, so macOS blocks it until the install script has run. The script takes care of that.</p>
+<p>The download works on Apple Silicon and Intel Macs with macOS 11 or later. It holds an installer that puts the VST3 and the Audio Unit in the plug-in folders of your Mac, for every user.</p>
 <ol class="steps">
   <li>Close Ableton Live.</li>
-  <li>Unzip the download. You get a folder with <code>Robot Vocal.vst3</code>, <code>Robot Vocal.component</code>, <code>install.command</code> and <code>INSTALL.txt</code>.</li>
-  <li>Open <b>Terminal</b> (Applications &gt; Utilities &gt; Terminal).</li>
-  <li>Type <code>bash</code> and a space, drag <code>install.command</code> from the folder into the Terminal window, and press Return.</li>
-  <li>Start Live. Open <b>Settings</b> (Cmd+,), go to <b>Plug-Ins</b> and turn on <b>Use VST3 Plug-In System Folders</b> and, for the Audio Unit, <b>Use Audio Units</b>. Click <b>Rescan</b> if Robot Vocal does not show up.</li>
+  <li>Unzip the download. You get a folder with <code>Install Robot Vocal.pkg</code>, this manual and <code>INSTALL.txt</code>.</li>
+  <li>Double-click <code>Install Robot Vocal.pkg</code>. The installer is not registered with Apple, so the first time macOS stops it with a message such as &ldquo;Install Robot Vocal.pkg Not Opened&rdquo;. Click <b>Done</b> (or <b>OK</b>). How to open it anyway is in the box below.</li>
+  <li>Click <b>Continue</b> and <b>Install</b>, and enter the password you log in to your Mac with. Click <b>Close</b> when it is done.</li>
+  <li>Start Live. If Robot Vocal does not show up under <b>Plug-Ins</b>, open <b>Settings</b> (Cmd+,), go to <b>Plug-Ins</b>, turn on <b>Use VST3 Plug-In System Folders</b> and, for the Audio Unit, <b>Use Audio Units</b>, and click <b>Rescan</b>.</li>
 </ol>
-<div class="keep"><p>The script copies the plug-ins to these folders in your home folder. You can also copy them there yourself:</p>
-{table(["Plug-in", "Folder"], cls="keep", rows=[("Robot Vocal.vst3", "~/Library/Audio/Plug-Ins/VST3"), ("Robot Vocal.component", "~/Library/Audio/Plug-Ins/Components")])}</div>
-<p class="note">To open the Library folder in Finder, choose <b>Go &gt; Go to Folder</b> (Cmd+Shift+G) and type <code>~/Library/Audio/Plug-Ins</code>. If you copy the plug-ins yourself, run this in Terminal afterwards, or macOS will not load them:<br><code>xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Robot Vocal.vst3" ~/Library/Audio/Plug-Ins/Components/"Robot Vocal.component"</code></p>
+<div class="keep"><p><b>Opening the installer the first time.</b> On macOS 15 (Sequoia) or later: open the Apple menu &gt; <b>System Settings</b> &gt; <b>Privacy &amp; Security</b> and scroll down to Security. It says that &ldquo;Install Robot Vocal.pkg&rdquo; was blocked. Click <b>Open Anyway</b>, enter your password and click <b>Open Anyway</b> once more. On macOS 14 (Sonoma) or earlier: hold Control, click the installer, choose <b>Open</b> and click <b>Open</b> in the message.</p></div>
+<div class="keep"><p>The installer puts the plug-ins here:</p>
+{table(["Plug-in", "Folder"], cls="keep", rows=[("Robot Vocal.vst3", "/Library/Audio/Plug-Ins/VST3"), ("Robot Vocal.component", "/Library/Audio/Plug-Ins/Components")])}</div>
+<p class="note">Version 0.1 was installed with a script in the Library folder of your home folder (<code>~/Library/Audio/Plug-Ins</code>). The installer removes that copy, so Live does not see Robot Vocal twice. To update, run the installer of the new version. To uninstall, choose <b>Go &gt; Go to Folder</b> (Cmd+Shift+G) in the Finder, type <code>/Library/Audio/Plug-Ins</code> and drag <code>Robot Vocal.vst3</code> (in VST3) and <code>Robot Vocal.component</code> (in Components) to the Bin.</p>
 
 <h3>Linux</h3>
 <p>The download works on 64-bit Linux on an Intel or AMD processor, from 2022 or later: Ubuntu 22.04, Linux Mint 21, Debian 12, Fedora 36 or newer, or a rolling distribution such as Arch. ARM computers, such as a Raspberry Pi, cannot run it.</p>
@@ -415,7 +416,7 @@ BODY = f"""
 <section>
 <h2>16. When something does not work</h2>
 {table(["Problem", "What to do"], cls="keep", rows=[
-    ("Robot Vocal does not show up in Live", "Check that the plug-in is in the right folder (chapter 2). In Live's Settings, Plug-Ins, turn on the system folders and click Rescan. On a Mac, run the install script."),
+    ("Robot Vocal does not show up in Live", "Check that the plug-in is in the right folder (chapter 2). In Live's Settings, Plug-Ins, turn on the system folders and click Rescan. On a Mac, run the installer again."),
     ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole, and the VOICE page says so. Copy the whole Robot Vocal.vst3 or Robot Vocal.lv2 folder again. On Windows, if Robot Vocal.vst3 in the VST3 folder is a single file, delete it first."),
     ("Robot Vocal does not load on Linux", "It needs a Linux from 2022 or later (glibc 2.35). Type ldd --version in a terminal: the first line ends with the version."),
     ("The lines do not fall on their bars", "The clip in Live is older than the lyrics. When the drag key reads DRAG AGAIN, drag it onto the track again (chapter 6)."),
