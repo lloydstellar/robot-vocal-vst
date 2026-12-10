@@ -38,10 +38,11 @@ jobs:
           cmake --build Variant --parallel 4 --target RobotVocalCore flite espeak-ng > /dev/null
           { read -r cmd; read -r obj; } < <(python3 -c "import json; c = next(c for c in json.load(open('Variant/compile_commands.json')) if c['file'].endswith('voice/chip/Chip.cpp')); print(c['command']); print(c['output'])")
           echo "$cmd"
+          case "$obj" in /*) ;; *) obj="Variant/$obj" ;; esac
           libs="$(find Variant/core -name libRobotVocalCore.a) $(find Variant/core -name libflite.a) $(find Variant/core -name libespeak-ng.a)"
           run() {
             (cd Variant && eval "$cmd $1") 2> bisect.txt
-            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp "Variant/$obj" $libs -o chipdiag
+            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp "$obj" $libs -o chipdiag
             ./chipdiag | grep -E "^(speech|low|frame|out)" > out.txt
           }
           differs() { run "-mllvm -opt-bisect-limit=$1"; ! cmp -s out.txt ref.txt; }
