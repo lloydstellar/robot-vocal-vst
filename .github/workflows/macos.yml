@@ -47,14 +47,9 @@ jobs:
           }
           run "-O1"; cp out.txt ref.txt
           try() { run "$1"; cmp -s out.txt ref.txt && echo "$1: matches" || echo "$1: differs"; }
-          try ""
-          try "-fno-vectorize"
-          try "-fveclib=none"
-          try "-mllvm -enable-strict-reductions=false"
-          try "-fno-builtin-cos -fno-builtin-sin"
-          run "-Rpass=loop-vectorize -Rpass-missed=loop-vectorize"
-          grep -E "remark" bisect.txt | grep -v "missed" | cut -c1-300 || true
-          nm -u "$obj" | grep -iE "simd|cos|sin|exp|log|atan|hypot|sqrt" || true
+          run "-gline-tables-only -gcolumn-info -Rpass=loop-vectorize -Rpass-analysis=loop-vectorize"
+          grep -E "remark" bisect.txt | grep -E "Chip.cpp" | cut -c1-300 || true
+          grep -B2 -A6 "vectorized loop" bisect.txt | sed -E 's#^/Users/runner/work/robot-vocal-vst/robot-vocal-vst/##' | cut -c1-200 | head -150 || true
           exit 1
 
       - name: Configure
