@@ -38,6 +38,26 @@ jobs:
       - name: Build
         run: cmake --build "$BUILD" --config Release --parallel 4 --target RobotVocal_VST3 RobotVocal_AU Tests rv-render
 
+      - name: Speller diagnosis (temporary)
+        continue-on-error: true
+        run: |
+          variant() {
+            echo "=== $1"
+            if [ -n "$2" ]; then
+              cmake -B "Variant$1" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_CXX_FLAGS="$2" -DCMAKE_C_FLAGS="$2" -DCMAKE_CXX_FLAGS_RELEASE="$3" -DCMAKE_C_FLAGS_RELEASE="$3" > /dev/null
+              cmake --build "Variant$1" --parallel 4 --target RobotVocalCore flite espeak-ng > /dev/null
+              dir="Variant$1"
+            else
+              dir="$BUILD"
+            fi
+            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp $(find "$dir/core" -name libRobotVocalCore.a) $(find "$dir/core" -name libflite.a) $(find "$dir/core" -name libespeak-ng.a) -o chipdiag
+            ./chipdiag
+          }
+          variant baseline "" ""
+          variant O1 " " "-O1 -DNDEBUG"
+          variant pattern "-ftrivial-auto-var-init=pattern" "-O3 -DNDEBUG"
+          variant nosimd "-fno-vectorize -fno-slp-vectorize" "-O3 -DNDEBUG"
+
       - name: Unit tests
         run: ./"$BUILD"/Tests --reporter compact
 

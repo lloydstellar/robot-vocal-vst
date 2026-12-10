@@ -1,3 +1,5 @@
+#include <cstdio>
+#include <algorithm>
 #include "../helpers/TestData.h"
 
 #include "dsp/Effect.h"
@@ -215,6 +217,7 @@ TEST_CASE ("a song saved with version 0.1 sounds as it did in 0.1.1", "[compat]"
                 if (std::abs (a - b) > 2e-3 + 0.02 * std::max (a, b))
                     ++off;
             }
+            if (song.name.find ("speller") != std::string::npos) { std::vector<double> r; for (std::size_t i = 0; i + 1 < count; ++i) { const double a = now[t].loudness[i], b = was.loudness[i]; if (std::max (a, b) > 1e-3) r.push_back (a / std::max (b, 1e-9)); } std::sort (r.begin(), r.end()); if (! r.empty()) std::printf ("DIAG take %zu off %d/%zu ratio min %.3f p10 %.3f med %.3f p90 %.3f max %.3f\n", t, off, count, r.front(), r[r.size() / 10], r[r.size() / 2], r[r.size() * 9 / 10], r.back()); }
             CHECK (off == 0);
         }
     }
