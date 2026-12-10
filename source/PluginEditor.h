@@ -32,7 +32,7 @@ public:
     /** What the help line at the bottom says now. */
     const juce::String& helpLine() const { return help; }
 
-    /** The address in the help line: a notice of a newer [version] that opens its page, or with none the maker's site. */
+    /** A notice of a newer [version] next to the maker's name, which opens its page; none hides it. */
     void showUpdate (const juce::String& version);
 
 private:
@@ -69,8 +69,8 @@ private:
     void startUpdateCheck();
     /** The menu of the maker's plate: the version, and the update check on or off. */
     void showPlateMenu();
-    /** The address at the right of the help line, as wide as its text. */
-    void placeSite();
+    /** The update notice in the maker's plate, after the name, as wide as its text and clear of the tempo. */
+    void placeUpdateNotice();
 
     PluginProcessor& processor;
     PanelLookAndFeel lookAndFeel;
@@ -84,6 +84,7 @@ private:
     KeyButton dragMidi { "DRAG MIDI CLIP", KeyButton::Style::amber, KeyButton::Lamp::onCap };
     KeyButton preview { "PREVIEW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
     SiteLink site { "lloydstellar.nl", juce::URL ("https://lloydstellar.nl") };
+    SiteLink updateNotice { {}, {}, SiteLink::Look::notice };
     StepRow steps;
     KeyButton rowBack { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::back };
     KeyButton rowNext { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };

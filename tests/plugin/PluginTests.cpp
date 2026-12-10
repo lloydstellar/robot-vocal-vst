@@ -693,7 +693,7 @@ TEST_CASE ("FOLLOW starts on and its switch keeps its place in the song", "[plug
     plugin.editorBeingDeleted (editor.get());
 }
 
-TEST_CASE ("a newer version on lloydstellar.nl turns the address in the help line into a notice", "[plugin][editor]")
+TEST_CASE ("a newer version on lloydstellar.nl shows as a notice next to the maker's name", "[plugin][editor]")
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
@@ -701,26 +701,37 @@ TEST_CASE ("a newer version on lloydstellar.nl turns the address in the help lin
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
     auto* panel = findChild<PanelView> (*editor);
-    auto* site = findChild<SiteLink> (*editor);
     auto* plate = findChild<MakerPlate> (*editor);
+    std::vector<SiteLink*> links;
+    findAll<SiteLink> (*editor, links);
     REQUIRE (panel != nullptr);
-    REQUIRE (site != nullptr);
     REQUIRE (plate != nullptr);
+    REQUIRE (links.size() == 2);
+    auto* site = links[0]->isVisible() ? links[0] : links[1];
+    auto* notice = links[0]->isVisible() ? links[1] : links[0];
     CHECK (plate->getTooltip().startsWith ("Robot Vocal " VERSION " by Lloyd Stellar."));
     CHECK (site->getTooltip().contains ("Opens lloydstellar.nl"));
-    const int addressWidth = site->getWidth();
+    CHECK_FALSE (notice->isVisible());
 
     panel->showUpdate ("0.9.1");
     runMessageLoop (100);
-    CHECK (site->getTooltip().startsWith ("Robot Vocal 0.9.1 is out, this is " VERSION "."));
-    CHECK (site->getWidth() > addressWidth);
-    CHECK (site->getRight() == panel->getWidth() - 40);
+    CHECK (notice->isVisible());
+    CHECK (notice->getTooltip().startsWith ("Robot Vocal 0.9.1 is out. You have " VERSION "."));
+    /* in the maker's plate, after the name, the whole text clear of the tempo */
+    CHECK (notice->getY() == plate->getY());
+    CHECK (notice->getX() > plate->getRight());
+    CHECK (notice->getWidth() == notice->idealWidth());
+    std::vector<Legend*> legends;
+    findAll<Legend> (*editor, legends);
+    for (auto* legend : legends)
+        if (legend->getY() == plate->getY())
+            CHECK (notice->getRight() < legend->getX());
+    CHECK (site->getTooltip().contains ("Opens lloydstellar.nl"));
     writeSnapshot (*editor, "panel-update");
 
     /* the check turned off */
     panel->showUpdate ({});
-    CHECK (site->getTooltip().contains ("Opens lloydstellar.nl"));
-    CHECK (site->getWidth() == addressWidth);
+    CHECK_FALSE (notice->isVisible());
     plugin.editorBeingDeleted (editor.get());
 }
 

@@ -107,13 +107,14 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     findAll<MakerPlate> (*editor, plates);
     parts->setProperty ("plate", area (*editor, *plates.front()));
 
-    /* the notice of a newer version, at the right of the help line */
+    /* the notice of a newer version, next to the maker's name */
     std::vector<PanelView*> panels;
     findAll<PanelView> (*editor, panels);
     panels.front()->showUpdate ("0.2.1");
     runMessageLoop (100);
-    const auto notice = editor->getLocalArea (links.front(), links.front()->getLocalBounds());
-    save (snap().getClippedImage (notice.withLeft (notice.getX() - 150).expanded (16, 12).getIntersection (editor->getLocalBounds())), "update");
+    const auto plate = editor->getLocalArea (plates.front(), plates.front()->getLocalBounds());
+    const auto notice = editor->getLocalArea (links.back(), links.back()->getLocalBounds());
+    save (snap().getClippedImage (plate.getUnion (notice).expanded (20, 12).getIntersection (editor->getLocalBounds())), "update");
     panels.front()->showUpdate ({});
     runMessageLoop (100);
 

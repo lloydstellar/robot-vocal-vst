@@ -34,8 +34,8 @@ first pickup: loop the clip from its second bar. DRAG KEY NAMES only works in
 Live.
 
 Robot Vocal asks lloydstellar.nl at most once a day whether there is a newer
-version. If there is, the address at the bottom right of its panel says
-"Update" with the new version number: click it to open the download page.
+version. If there is, the top of its panel says NEW VERSION, next to ROBOT
+VOCAL: click it to open the download page.
 The request carries no ID and nothing about your music, and Robot Vocal
 never downloads anything by itself. To turn the check off, click ROBOT VOCAL at the
 top left of the panel and untick CHECK FOR UPDATES. The manual has the details.

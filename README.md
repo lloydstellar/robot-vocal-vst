@@ -56,8 +56,8 @@ prints the PDF with Edge or Chrome.
 
 When its panel opens, Robot Vocal asks <https://lloydstellar.nl/updates.json>
 whether there is a newer version, at most once a day for all Lloyd Stellar
-plug-ins together, and if so shows "Update 0.x.y on lloydstellar.nl" in the
-help line. The code is [lloydstellar/update-check](https://github.com/lloydstellar/update-check)
+plug-ins together, and if so shows "NEW VERSION 0.x.y AVAILABLE" next to
+ROBOT VOCAL at the top. The code is [lloydstellar/update-check](https://github.com/lloydstellar/update-check)
 (MIT), which CMake fetches at a fixed tag; its README says exactly what is
 sent and kept. Users turn it off by clicking ROBOT VOCAL at the top left.
 `LLOYDSTELLAR_NO_UPDATE_CHECK=1` turns it off too: the workflows set it, so

@@ -95,16 +95,21 @@ private:
     float position = 1.0f;
 };
 
-/** The maker's web address, printed small on the panel; a click opens it in the browser. */
+/**
+ * Text that opens a web page when clicked: the maker's address, printed small
+ * and dim on the panel, or a notice in the panel's bright legend lettering.
+ */
 class SiteLink : public juce::Component, public juce::SettableTooltipClient
 {
 public:
-    SiteLink (const juce::String& text, const juce::URL& url);
+    enum class Look { address, notice };
 
-    /** Shows [text] and opens [url]; [standsOut] draws it bright, as a notice, rather than only under the mouse. */
-    void setLink (const juce::String& text, const juce::URL& url, bool standsOut);
+    SiteLink (const juce::String& text, const juce::URL& url, Look look = Look::address);
 
-    /** The width the address needs. */
+    /** Shows [text] and opens [url]. */
+    void setLink (const juce::String& text, const juce::URL& url);
+
+    /** The width the text needs. */
     int idealWidth() const;
 
     void paint (juce::Graphics&) override;
@@ -117,7 +122,7 @@ private:
 
     juce::String text;
     juce::URL url;
-    bool standsOut = false;
+    Look look;
 };
 
 /** The maker's plate: the plug-in's name, printed on the panel, that opens a small menu when clicked. */

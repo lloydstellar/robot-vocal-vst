@@ -297,28 +297,40 @@ void SlideSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
     }
 }
 
-SiteLink::SiteLink (const juce::String& t, const juce::URL& u) : text (t), url (u)
+SiteLink::SiteLink (const juce::String& t, const juce::URL& u, Look l) : text (t), url (u), look (l)
 {
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
 }
 
-void SiteLink::setLink (const juce::String& t, const juce::URL& u, bool out)
+void SiteLink::setLink (const juce::String& t, const juce::URL& u)
 {
     text = t;
     url = u;
-    standsOut = out;
     repaint();
 }
 
-juce::Font SiteLink::font() const { return body (13.0f, standsOut ? Weight::semiBold : Weight::medium); }
+juce::Font SiteLink::font() const { return look == Look::notice ? legend (12.5f, Weight::bold, 0.1f) : body (13.0f, Weight::medium); }
 
 int SiteLink::idealWidth() const { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font(), text)) + 4; }
 
 void SiteLink::paint (juce::Graphics& g)
 {
-    g.setFont (font());
-    g.setColour (standsOut || isMouseOver() ? colour::legend : colour::legendDim);
-    g.drawText (text, getLocalBounds(), juce::Justification::centredRight, false);
+    const auto f = font();
+    g.setFont (f);
+    if (look == Look::address)
+    {
+        g.setColour (isMouseOver() ? colour::legend : colour::legendDim);
+        g.drawText (text, getLocalBounds(), juce::Justification::centredRight, false);
+        return;
+    }
+    /* a notice is always bright; under the mouse it is underlined, as a link */
+    g.setColour (colour::legend);
+    g.drawText (text, getLocalBounds(), juce::Justification::centredLeft, false);
+    if (isMouseOver())
+    {
+        const float baseline = (static_cast<float> (getHeight()) + f.getAscent() - f.getDescent()) / 2.0f;
+        g.fillRect (0.0f, baseline + 2.0f, juce::GlyphArrangement::getStringWidth (f, text), 1.0f);
+    }
 }
 
 void SiteLink::mouseEnter (const juce::MouseEvent&) { repaint(); }

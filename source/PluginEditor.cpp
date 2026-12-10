@@ -21,11 +21,11 @@ PanelView::PanelView (PluginProcessor& p)
 
     for (auto* c : std::initializer_list<juce::Component*> { &plate, &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &outKey, &site })
         addAndMakeVisible (c);
-    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &outPage })
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &outPage, &updateNotice })
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
-    showUpdate ({});
+    site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
     plate.setTooltip ("Robot Vocal " VERSION " by Lloyd Stellar. Click to turn the daily check for a newer version on or off.");
     plate.onClick = [this] { showPlateMenu(); };
     dragMidi.addMouseListener (this, false);
@@ -143,24 +143,18 @@ void PanelView::showPlateMenu()
 
 void PanelView::showUpdate (const juce::String& version)
 {
+    updateNotice.setVisible (version.isNotEmpty());
     if (version.isEmpty())
-    {
-        site.setLink ("lloydstellar.nl", juce::URL ("https://lloydstellar.nl"), false);
-        site.setTooltip ("Robot Vocal is made by Lloyd Stellar. Opens lloydstellar.nl in the browser.");
-    }
-    else
-    {
-        site.setLink ("Update " + version + " on lloydstellar.nl", updates->downloadPage(), true);
-        site.setTooltip ("Robot Vocal " + version + " is out, this is " VERSION ". Opens its page on lloydstellar.nl, where the download is. Updates are free.");
-    }
-    placeSite();
-    repaint (getLocalBounds().removeFromBottom (36));
+        return;
+    updateNotice.setLink ("NEW VERSION " + version + " AVAILABLE (YOU HAVE " VERSION "). GET IT AT LLOYDSTELLAR.NL", updates->downloadPage());
+    updateNotice.setTooltip ("Robot Vocal " + version + " is out. You have " VERSION ". Opens its page on lloydstellar.nl, where you download it. Updates are free.");
+    placeUpdateNotice();
 }
 
-void PanelView::placeSite()
+void PanelView::placeUpdateNotice()
 {
-    /* clear of the corner the window is sized by */
-    site.setBounds (getLocalBounds().reduced (24, 0).removeFromBottom (36).withTrimmedTop (4).removeFromRight (site.idealWidth()).translated (-16, 0));
+    const auto room = plate.getBounds().withLeft (plate.getRight() + 28).withRight (bpmLegend.getX() - 16);
+    updateNotice.setBounds (room.withWidth (juce::jmin (room.getWidth(), updateNotice.idealWidth())));
 }
 
 void PanelView::showPage (PageId id)
@@ -628,6 +622,7 @@ void PanelView::resized()
     plate.setBounds (header.withWidth (plate.idealWidth()));
     bpmDisplay.setBounds (header.removeFromRight (88));
     bpmLegend.setBounds (header.removeFromRight (48).withTrimmedRight (8));
+    placeUpdateNotice();
 
     /* the main action and the preview, then the line that sounds; the step row's lamps show the step that plays */
     auto top = area.removeFromTop (44);
@@ -655,7 +650,8 @@ void PanelView::resized()
         tabs.removeFromLeft (6);
     }
 
-    placeSite();
+    /* in the help line, clear of the corner the window is sized by */
+    site.setBounds (getLocalBounds().reduced (24, 0).removeFromBottom (36).withTrimmedTop (4).removeFromRight (site.idealWidth()).translated (-16, 0));
 
     area.removeFromBottom (46);
     pageFrame = area;

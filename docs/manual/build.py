@@ -41,7 +41,7 @@ GROUP_ORDER = ["UNDER 100 BPM", "100-120 BPM", "120-145 BPM", "145+ BPM"]
 a share of its width and height, so it lands on an edge clear of its text), its
 name and what it does."""
 CALLOUTS = [
-    ("plate", (1.12, 0.5), "ROBOT VOCAL", "Click it for the version number and to turn the update check on or off (chapter 2)."),
+    ("plate", (1.12, 0.5), "ROBOT VOCAL", "Click it for the version number and to turn the update check on or off. A newer version is announced next to it (chapter 2)."),
     ("line", (0.5, 0.0), "Line display", "The line that plays, or the line you edit, with its key and its pickup."),
     ("tempo", (1.15, 0.5), "BPM", "Live's tempo, which the lines are rendered at."),
     ("drag", (0.0, 0.5), "DRAG MIDI CLIP", "Drag the song into Live as a clip with one note per line. It reads DRAG AGAIN when the clip in Live no longer fits the lines."),
@@ -52,7 +52,7 @@ CALLOUTS = [
     ("follow", (0.84, -0.75), "FOLLOW", "The step row follows what plays, or stays on the line you edit."),
     ("pages", (0.0, 0.6), "Page tabs", "WORDS, STEPS, FLOW, VOICE, EFFECT and OUT: click a tab to open its page."),
     ("help", (0.0, 0.5), "Help line", "Point at a control and this line says what it does. Point at nothing and it gives the next step."),
-    ("site", (-0.3, 0.5), "lloydstellar.nl", "The maker's website. Click it to open it in your browser. When there is a newer Robot Vocal, it says so here (chapter 2)."),
+    ("site", (-0.3, 0.5), "lloydstellar.nl", "The maker's website. Click it to open it in your browser."),
 ]
 
 """Flows whose echoes in the code are notes on the style more than names to think of."""
@@ -185,8 +185,8 @@ BODY = f"""
 <p class="note">Robot Vocal needs ALSA, FreeType, Fontconfig and the X11 libraries. Every Linux desktop has them. On Wayland, its window opens through XWayland, which most desktops start on their own. Both plug-ins are folders: copy them whole, as the ESPEAK NG voices read their data from inside them. In a DAW that loads both formats, such as Ardour, use one of the two.</p>
 
 <h3>Updates</h3>
-<p>When you open its panel, Robot Vocal asks lloydstellar.nl whether there is a newer version. It asks at most once a day, for all Lloyd Stellar plug-ins on your computer together. If there is one, the address at the bottom right of the panel turns into a notice. Click it to open the Robot Vocal page, where the download is. Updates are free. Robot Vocal never downloads or installs anything by itself.</p>
-{shot("update", "The notice of a newer version, at the right of the help line.", width="55%")}
+<p>When you open its panel, Robot Vocal asks lloydstellar.nl whether there is a newer version. It asks at most once a day, for all Lloyd Stellar plug-ins on your computer together. If there is one, a notice at the top of the panel, next to ROBOT VOCAL, names the new version and the one you have. Click it to open the Robot Vocal page, where the download is. Updates are free. Robot Vocal never downloads or installs anything by itself.</p>
+{shot("update", "The notice of a newer version, next to ROBOT VOCAL.", width="70%")}
 <p>The request carries no ID, no settings and nothing about your music, only what every web request carries: your IP address and the name of the program that asks. lloydstellar.nl does not log it. Without an internet connection nothing happens, and Robot Vocal tries again an hour later. On your computer it keeps one small file with your setting, the time of the next check and the versions it found:</p>
 {table(["System", "File"], cls="keep", rows=UPDATE_CHECK_FILES)}
 <p>To turn the check off, click <b>ROBOT VOCAL</b> at the top left of the panel and untick <b>CHECK FOR UPDATES</b>. The setting counts for all Lloyd Stellar plug-ins. Setting the environment variable <code>LLOYDSTELLAR_NO_UPDATE_CHECK</code> to 1 turns it off as well.</p>
