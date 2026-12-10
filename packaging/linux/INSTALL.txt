@@ -35,10 +35,10 @@ Live.
 
 Robot Vocal asks lloydstellar.nl at most once a day whether there is a newer
 version. If there is, the top of its panel says NEW VERSION, next to ROBOT
-VOCAL: click it to open the download page.
-The request carries no ID and nothing about your music, and Robot Vocal
-never downloads anything by itself. To turn the check off, click ROBOT VOCAL at the
-top left of the panel and untick CHECK FOR UPDATES. The manual has the details.
+VOCAL: click it to open the download page. The request carries no ID and
+nothing about your music, and Robot Vocal never downloads anything by itself.
+To turn the check off, click ROBOT VOCAL at the top left of the panel and
+untick CHECK FOR UPDATES. The manual has the details.
 
 RobotVocal-Manual.pdf explains every page of the plug-in.
 
