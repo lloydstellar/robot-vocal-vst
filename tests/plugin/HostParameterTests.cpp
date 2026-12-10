@@ -13,6 +13,15 @@ namespace
 
     void runMessageLoop (int milliseconds) { juce::MessageManager::getInstance()->runDispatchLoopUntil (milliseconds); }
 
+    /** Runs the message loop until [done] holds, for at most [milliseconds]: on a busy machine the message thread can lag behind. */
+    template <typename Condition>
+    bool runMessageLoopUntil (Condition done, int milliseconds = 2'000)
+    {
+        for (int waited = 0; waited < milliseconds && ! done(); waited += 20)
+            runMessageLoop (20);
+        return done();
+    }
+
     juce::RangedAudioParameter& parameter (PluginProcessor& plugin, const char* id)
     {
         auto* p = plugin.parameters.getParameter (id);
@@ -73,7 +82,7 @@ TEST_CASE ("what the host sets goes into the song, and what the panel sets reach
     hostSets (gate, choice (gate, "60 %"));
     hostSets (parameter (plugin, "spaceTime"), 200.0f);
     hostSets (parameter (plugin, "robotMix"), 30.0f);
-    runMessageLoop (200);
+    runMessageLoopUntil ([&song] { return static_cast<double> (song[ids::robotMix]) == 0.3; });
     CHECK (song[ids::effect].toString() == "jet");
     CHECK (static_cast<int> (song[ids::note]) == 48);
     CHECK (static_cast<double> (song[ids::gate]) == 0.6);

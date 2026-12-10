@@ -15,6 +15,15 @@ namespace
     /** Lets the message thread run, so the processor's timer asks for a render and the render lands. */
     void runMessageLoop (int milliseconds) { juce::MessageManager::getInstance()->runDispatchLoopUntil (milliseconds); }
 
+    /** Runs the message loop until [done] holds, for at most [milliseconds]: on a busy machine the message thread can lag behind. */
+    template <typename Condition>
+    bool runMessageLoopUntil (Condition done, int milliseconds = 2'000)
+    {
+        for (int waited = 0; waited < milliseconds && ! done(); waited += 20)
+            runMessageLoop (20);
+        return done();
+    }
+
     bool waitForScore (PluginProcessor& plugin, int milliseconds = 10'000)
     {
         for (int waited = 0; waited < milliseconds; waited += 50)
@@ -481,8 +490,7 @@ TEST_CASE ("the help line gives the next step while the mouse points at nothing"
 
     /* a clip dragged for other lines: the drag key asks for it again, at once */
     plugin.song().setProperty (songState::ids::draggedClip, "4-20 36:3-4", nullptr);
-    for (int waited = 0; waited < 2'000 && findKey (*editor, "DRAG AGAIN") == nullptr; waited += 50)
-        runMessageLoop (50);
+    runMessageLoopUntil ([&editor] { return findKey (*editor, "DRAG AGAIN") != nullptr; });
     runMessageLoop (100);
     CHECK (panel->helpLine().startsWith ("The lines changed"));
     CHECK (findKey (*editor, "DRAG AGAIN") != nullptr);
@@ -655,16 +663,16 @@ TEST_CASE ("the keys over the step row page through the lines, and through the b
     CHECK (row->barLabelText() == "LINE 1 OF 2   BAR 1 OF 2");
     CHECK_FALSE (back->isEnabled());
     next->triggerClick();
-    runMessageLoop (100);
+    runMessageLoopUntil ([row] { return row->barLabelText() != "LINE 1 OF 2   BAR 1 OF 2"; });
     CHECK (row->barLabelText() == "LINE 1 OF 2   BAR 2 OF 2");
     next->triggerClick();
-    runMessageLoop (100);
+    runMessageLoopUntil ([row] { return row->barLabelText() != "LINE 1 OF 2   BAR 2 OF 2"; });
     CHECK (row->barLabelText() == "LINE 2 OF 2");
     CHECK_FALSE (next->isEnabled());
     checkInside (*editor);
     writeSnapshot (*editor, "panel-row-paged");
     back->triggerClick();
-    runMessageLoop (100);
+    runMessageLoopUntil ([row] { return row->barLabelText() != "LINE 2 OF 2"; });
     CHECK (row->barLabelText() == "LINE 1 OF 2   BAR 2 OF 2");
     CHECK (back->isEnabled());
     plugin.editorBeingDeleted (editor.get());
