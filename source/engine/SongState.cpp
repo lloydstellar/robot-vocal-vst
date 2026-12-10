@@ -1,5 +1,7 @@
 #include "SongState.h"
 
+#include "LineEdit.h"
+
 namespace songState
 {
     namespace
@@ -48,11 +50,49 @@ namespace songState
             line.holds = mapFromString (child[ids::holds].toString());
             return line;
         }
+
+        void writeEdits (juce::ValueTree& child, const rv::SongLine& edits)
+        {
+            const auto set = [&child] (const juce::Identifier& id, const juce::var& value, bool keep) {
+                if (keep)
+                    child.setProperty (id, value, nullptr);
+                else
+                    child.removeProperty (id, nullptr);
+            };
+            set (ids::lineFlow, juce::String (edits.flow.value_or ("")), edits.flow.has_value());
+            set (ids::bars, edits.bars.value_or (0), edits.bars.has_value());
+            set (ids::locks, mapToString (edits.locks), ! edits.locks.empty());
+            set (ids::notes, mapToString (edits.notes), ! edits.notes.empty());
+            set (ids::stutters, mapToString (edits.stutters), ! edits.stutters.empty());
+            set (ids::holds, mapToString (edits.holds), ! edits.holds.empty());
+        }
+
+        bool hasEdits (const juce::ValueTree& child)
+        {
+            for (const auto* id : { &ids::lineFlow, &ids::bars, &ids::locks, &ids::notes, &ids::stutters, &ids::holds })
+                if (child.hasProperty (*id))
+                    return true;
+            return false;
+        }
+
+        /** The syllables of a line as they sound, so a change of case or punctuation changes none. */
+        std::vector<std::string> syllableKeys (const rv::Lyrics& lyrics, const std::string& text)
+        {
+            std::vector<std::string> out;
+            for (const auto& syllable : lyrics.line (text).syllables())
+            {
+                std::string key;
+                for (const auto& phone : syllable.phones)
+                    key += phone.toString() + " ";
+                out.push_back (std::move (key));
+            }
+            return out;
+        }
     }
 
     juce::String defaultLyrics()
     {
-        return "I am the voice of the machine\n"
+        return "Hear the voice of the machine\n"
                "Every word right on the beat\n"
                "Turn the dial, push the key\n"
                "Robot vocal, talk to me";
@@ -61,6 +101,7 @@ namespace songState
     juce::ValueTree createDefault()
     {
         juce::ValueTree state (ids::root);
+        state.setProperty (ids::version, currentVersion, nullptr);
         repair (state);
         return state;
     }
@@ -79,11 +120,18 @@ namespace songState
         ensure (ids::effect, "dry");
         ensure (ids::motion, "none");
         ensure (ids::space, "none");
+        ensure (ids::robotMix, 1.0);
+        ensure (ids::motionDepth, 1.0);
+        ensure (ids::spaceMix, 1.0);
+        ensure (ids::spaceTime, 1.0);
+        ensure (ids::keyNotes, 0);
         ensure (ids::feel, 0.0);
         ensure (ids::gate, -1.0);
         ensure (ids::note, -1);
         ensure (ids::baseKey, 36);
-        ensure (ids::editorWidth, 1000);
+        /* 0.1 had pickups only; from version 2 a song starts without them */
+        ensure (ids::pickup, static_cast<int> (state[ids::version]) < 2);
+        ensure (ids::editorWidth, 0);
         ensure (ids::follow, true);
         if (! state.getChildWithName (ids::memory).isValid())
             state.appendChild (juce::ValueTree (ids::memory), nullptr);
@@ -92,7 +140,7 @@ namespace songState
         matchLines (state);
     }
 
-    void matchLines (juce::ValueTree& state)
+    void matchLines (juce::ValueTree& state, const rv::Lyrics* lyrics)
     {
         const auto texts = lineTexts (state);
         auto lines = state.getOrCreateChildWithName (ids::lines, nullptr);
@@ -117,6 +165,39 @@ namespace songState
                     next[i] = old[j];
                     used[j] = true;
                 }
+        if (lyrics != nullptr)
+        {
+            std::vector<std::optional<std::vector<std::string>>> oldKeys (old.size());
+            for (std::size_t i = 0; i < texts.size(); ++i)
+            {
+                if (next[i].isValid())
+                    continue;
+                const auto now = syllableKeys (*lyrics, texts[i]);
+                std::optional<std::size_t> from;
+                int mostShared = 0;
+                for (std::size_t j = 0; j < old.size(); ++j)
+                {
+                    if (used[j] || ! hasEdits (old[j]))
+                        continue;
+                    if (! oldKeys[j])
+                        oldKeys[j] = syllableKeys (*lyrics, textOf (old[j]));
+                    const int shared = lineEdit::sharedSyllables (*oldKeys[j], now);
+                    if (shared == 0 || shared * 2 < static_cast<int> (std::min (oldKeys[j]->size(), now.size())))
+                        continue;
+                    const auto distance = [i] (std::size_t k) { return k > i ? k - i : i - k; };
+                    if (shared > mostShared || (shared == mostShared && distance (j) < distance (*from)))
+                    {
+                        from = j;
+                        mostShared = shared;
+                    }
+                }
+                if (! from)
+                    continue;
+                used[*from] = true;
+                next[i] = juce::ValueTree (ids::line, { { ids::text, juce::String (texts[i]) } });
+                writeEdits (next[i], lineEdit::carry (editsOf (old[*from], textOf (old[*from])), *oldKeys[*from], now));
+            }
+        }
         for (std::size_t i = 0; i < texts.size(); ++i)
             if (! next[i].isValid())
                 next[i] = juce::ValueTree (ids::line, { { ids::text, juce::String (texts[i]) } });
@@ -144,20 +225,8 @@ namespace songState
             return;
         matchLines (state);
         auto child = lineChild (state, index, texts[static_cast<std::size_t> (index)]);
-        if (! child.isValid())
-            return;
-        const auto set = [&child] (const juce::Identifier& id, const juce::var& value, bool keep) {
-            if (keep)
-                child.setProperty (id, value, nullptr);
-            else
-                child.removeProperty (id, nullptr);
-        };
-        set (ids::lineFlow, juce::String (edits.flow.value_or ("")), edits.flow.has_value());
-        set (ids::bars, edits.bars.value_or (0), edits.bars.has_value());
-        set (ids::locks, mapToString (edits.locks), ! edits.locks.empty());
-        set (ids::notes, mapToString (edits.notes), ! edits.notes.empty());
-        set (ids::stutters, mapToString (edits.stutters), ! edits.stutters.empty());
-        set (ids::holds, mapToString (edits.holds), ! edits.holds.empty());
+        if (child.isValid())
+            writeEdits (child, edits);
     }
 
     void clearPlacements (juce::ValueTree& state)
@@ -182,6 +251,11 @@ namespace songState
         song.motion = state[ids::motion].toString().toStdString();
         song.space = state[ids::space].toString().toStdString();
         song.feel = static_cast<double> (state[ids::feel]);
+        song.robotMix = static_cast<double> (state[ids::robotMix]);
+        song.motionDepth = static_cast<double> (state[ids::motionDepth]);
+        song.spaceMix = static_cast<double> (state[ids::spaceMix]);
+        song.spaceTime = static_cast<double> (state[ids::spaceTime]);
+        song.key = static_cast<int> (state[ids::keyNotes]);
         if (const double gate = state[ids::gate]; gate > 0.0)
             song.gate = gate;
         if (const int note = state[ids::note]; note >= 0)
@@ -192,6 +266,9 @@ namespace songState
             song.lines.push_back (editsOf (lineChild (state, static_cast<int> (i), texts[i]), texts[i]));
         request.bpm = bpm;
         request.sampleRate = sampleRate;
+        request.pickups = state[ids::pickup];
+        /* a song of 0.1 keeps the bars its lines had and its stutters as they sounded */
+        request.oneBarLines = request.stuttersFit = static_cast<int> (state[ids::version]) >= 2;
         return request;
     }
 

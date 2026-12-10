@@ -285,33 +285,81 @@ namespace rv::flowPlacer
         const int n = static_cast<int> (syllables.size());
         const int lowest = std::max (1, static_cast<int> (std::ceil (n / static_cast<double> (preset.syllablesMax))));
         const int highest = std::max (lowest, std::min (4, static_cast<int> (std::ceil (n / static_cast<double> (preset.syllablesMin)))));
-        int lockedBars = 1;
-        if (! locks.empty())
-        {
-            int maxSlot = INT_MIN;
-            for (const auto& [syllable, slot] : locks)
-                maxSlot = std::max (maxSlot, slot);
-            lockedBars = maxSlot / s + 1;
-        }
-        std::vector<int> candidates;
-        if (bars)
-            candidates.push_back (*bars);
-        else
-            for (int count = std::max (lowest, lockedBars); count <= std::max (highest, lockedBars); ++count)
-                candidates.push_back (count);
 
-        std::optional<LinePlacement> best;
-        double bestTotal = inf;
-        for (const int count : candidates)
-        {
-            auto placement = solve (syllables, preset, bpm, count, locks, firstFreeSlot);
-            if (! placement)
-                continue;
-            const double total = placement->cost + 1.0 * (count - lowest) + (count == 3 ? 1.5 : 0.0) + 2.5 * sparseBars (*placement);
-            if (total < bestTotal)
+        const auto placeWith = [&] (const std::map<int, int>& kept) -> std::optional<LinePlacement> {
+            int lockedBars = 1;
+            if (! kept.empty())
             {
-                bestTotal = total;
-                best = std::move (placement);
+                int maxSlot = INT_MIN;
+                for (const auto& [syllable, slot] : kept)
+                    maxSlot = std::max (maxSlot, slot);
+                lockedBars = maxSlot / s + 1;
+            }
+            std::vector<int> candidates;
+            if (bars)
+                candidates.push_back (*bars);
+            else
+                for (int count = std::max (lowest, lockedBars); count <= std::max (highest, lockedBars); ++count)
+                    candidates.push_back (count);
+
+            std::optional<LinePlacement> best;
+            double bestTotal = inf;
+            for (const int count : candidates)
+            {
+                auto placement = solve (syllables, preset, bpm, count, kept, firstFreeSlot);
+                if (! placement)
+                    continue;
+                const double total = placement->cost + 1.0 * (count - lowest) + (count == 3 ? 1.5 : 0.0) + 2.5 * sparseBars (*placement);
+                if (total < bestTotal)
+                {
+                    bestTotal = total;
+                    best = std::move (placement);
+                }
+            }
+            return best;
+        };
+
+        auto best = placeWith (locks);
+        /*
+         * Some syllables locked and some not: a line edited by hand whose text
+         * changed. When the new syllables do not fit between the ones that
+         * kept their step, a locked syllable next to a free one gives way, one
+         * at a time: the one that leaves the most room around the free ones
+         * (the later one of two). A line locked whole stays as it always was.
+         */
+        if (! best && ! locks.empty() && static_cast<int> (locks.size()) < n)
+        {
+            auto kept = locks;
+            const int firstSlot = std::max (-preset.maxPickup, firstFreeSlot);
+            while (! best && ! kept.empty())
+            {
+                int lastBar = 1;
+                for (const auto& [syllable, slot] : kept)
+                    lastBar = std::max (lastBar, slot / s + 1);
+                const int endSlot = bars.value_or (std::max (highest, lastBar)) * s;
+                const auto isFree = [&] (int i) { return i >= 0 && i < n && ! kept.contains (i); };
+                auto givesWay = kept.end();
+                int mostRoom = INT_MIN;
+                for (auto lock = kept.begin(); lock != kept.end(); ++lock)
+                {
+                    if (! isFree (lock->first - 1) && ! isFree (lock->first + 1))
+                        continue;
+                    /* the locks on either side of it, or the ends of the line */
+                    auto before = std::pair { -1, firstSlot - 1 };
+                    auto after = std::pair { n, endSlot };
+                    if (lock != kept.begin())
+                        before = *std::prev (lock);
+                    if (std::next (lock) != kept.end())
+                        after = *std::next (lock);
+                    const int room = (after.second - before.second - 1) - (after.first - before.first - 1);
+                    if (room >= mostRoom)
+                    {
+                        mostRoom = room;
+                        givesWay = lock;
+                    }
+                }
+                kept.erase (givesWay != kept.end() ? givesWay : std::prev (kept.end()));
+                best = placeWith (kept);
             }
         }
         if (best)

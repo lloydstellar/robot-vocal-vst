@@ -38,11 +38,15 @@ namespace lineEdit
     /** The syllable that starts on [slot], or -1. */
     int syllableOn (const rv::SongLine& edits, const rv::LineTake& take, int slot);
 
-    /** The first and last slot the syllable on [slot] may move to: after the syllable before it, before the one after it. */
-    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot);
+    /**
+     * The first and last slot the syllable on [slot] may move to: after the
+     * syllable before it, before the one after it. The first syllable may move
+     * into the pickup when the song has [pickups], else no earlier than the bar line.
+     */
+    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot, bool pickups = true);
 
     /** Moves the syllable on [slot] to [target], or nothing when it does not fit there. */
-    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target);
+    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target, bool pickups = true);
 
     /** The steps from syllable [syllable] to the next one (or the end of the line): the longest it can sound. */
     int stepsFree (const rv::SongLine& edits, const rv::LineTake& take, int syllable);
@@ -59,12 +63,28 @@ namespace lineEdit
     /** Off, two, four and eight repeats of the start of syllable [syllable], and round again. */
     rv::SongLine cycleStutter (rv::SongLine edits, int syllable);
 
-    /** The line over [bars] bars (1 to 4), placed by the flow. */
-    rv::SongLine setBars (rv::SongLine edits, int bars);
-
     /** Lets the flow place the line again: no moved syllables, no set bars. */
     rv::SongLine reflow (rv::SongLine edits);
 
     /** The line's own flow, or the song's (nothing); the line is placed again. */
     rv::SongLine setFlow (rv::SongLine edits, std::optional<std::string> flow);
+
+    /**
+     * Which syllable of a line's old text each syllable of its new text is:
+     * first the syllables both share in the same order (as many as can be),
+     * then, between two of those, changed syllables one for one where as many
+     * changed on both sides. -1: a new syllable.
+     */
+    std::vector<int> alignSyllables (const std::vector<std::string>& before, const std::vector<std::string>& after);
+
+    /** How many syllables [before] and [after] share in the same order. */
+    int sharedSyllables (const std::vector<std::string>& before, const std::vector<std::string>& after);
+
+    /**
+     * The edits of a line whose syllables went from [before] to [after]: a
+     * syllable that stays keeps its step, note, length and stutter; a new one
+     * is unlocked, so the flow places it between the others. The line keeps its
+     * own flow and bars.
+     */
+    rv::SongLine carry (const rv::SongLine& edits, const std::vector<std::string>& before, const std::vector<std::string>& after);
 }

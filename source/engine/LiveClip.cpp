@@ -37,7 +37,7 @@ namespace liveClip
             value (c, "LomIdView", 0);
             value (c, "CurrentStart", 0);
             value (c, "CurrentEnd", layout.loopEnd);
-            /* the start marker a bar before the loop: the silence and the first pickup play once */
+            /* the start marker at the clip's start, a bar before the loop for a song with pickups: the silence and the first pickup play once */
             auto& loop = add (c, "Loop");
             value (loop, "LoopStart", layout.loopStart);
             value (loop, "LoopEnd", layout.loopEnd);
@@ -142,16 +142,16 @@ namespace liveClip
         const auto loop = midiExport::arrange (score, baseKey);
         if (loop.empty())
             return out;
-        out.loopStart = beatsPerBar;
-        out.loopEnd = beatsPerBar + midiExport::clipLength (loop);
+        out.loopStart = score.pickups ? beatsPerBar : 0.0;
+        out.loopEnd = out.loopStart + midiExport::clipLength (loop);
         /* in the bar of silence: the first line's pickup, a beat before the loop; its own note strikes again on the loop's start */
         if (score.lines.front().withPickup->pickupSlots > 0)
             out.notes.push_back ({ baseKey, beatsPerBar - 1.0, beatsPerBar, 0, beatsPerBar });
         for (auto n : loop)
         {
-            n.start += beatsPerBar;
-            n.end += beatsPerBar;
-            n.bar += beatsPerBar;
+            n.start += out.loopStart;
+            n.end += out.loopStart;
+            n.bar += out.loopStart;
             out.notes.push_back (n);
         }
         return out;

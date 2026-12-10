@@ -27,6 +27,8 @@ namespace rv
         /** Part of the first syllable of its line: where a reverse swell leads in. */
         bool lineStart = false;
         bool vowel = false;
+        /** The song's key (rv::scale), 0 for none: a voice that sings a melody of its own keeps it in the key. */
+        int key = 0;
     };
 
     using TimedPhones = std::vector<TimedPhone>;

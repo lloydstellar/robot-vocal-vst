@@ -1,0 +1,84 @@
+Robot Vocal for macOS (Apple Silicon and Intel, macOS 11 or later)
+
+Install
+-------
+
+1. Close Ableton Live.
+2. Unzip the download. You get a folder with "Install Robot Vocal.pkg", the
+   manual, the licences and this file.
+3. Double-click "Install Robot Vocal.pkg".
+
+   The installer is not registered with Apple, so the first time macOS stops
+   it with a message such as "Install Robot Vocal.pkg Not Opened". That is
+   expected. Click Done (or OK), then:
+
+   macOS 15 (Sequoia) or later:
+     a. Open the Apple menu > System Settings > Privacy & Security.
+     b. Scroll down to Security. It says that "Install Robot Vocal.pkg" was
+        blocked. Click Open Anyway and enter your Mac password (or use
+        Touch ID). The button stays there for about an hour.
+     c. Click Open Anyway once more. The installer starts.
+
+   macOS 14 (Sonoma) or earlier:
+     Hold Control and click "Install Robot Vocal.pkg", choose Open, and
+     click Open in the message. The installer starts.
+
+4. Click Continue and Install, and enter your Mac password: the one you log
+   in with. When it says the installation was successful, click Close.
+
+   Robot Vocal is now in /Library/Audio/Plug-Ins/VST3 (VST3) and
+   /Library/Audio/Plug-Ins/Components (Audio Unit), for every user of this
+   Mac. You do not have to open those folders.
+
+5. Start Ableton Live 12. If Robot Vocal does not show up under Plug-Ins,
+   open Settings > Plug-Ins, turn on "Use VST3 Plug-In System Folders" and,
+   for the Audio Unit, "Use Audio Units", and click Rescan.
+
+Updating
+--------
+
+Close Live and run the installer of the new version. It replaces the old
+one. Version 0.1 was installed with a script in the Library folder of your
+own home folder; the installer removes that copy too, so Live does not see
+Robot Vocal twice.
+
+Update check
+------------
+
+Robot Vocal asks lloydstellar.nl at most once a day whether there is a newer
+version. If there is, the top of its panel says NEW VERSION, next to ROBOT
+VOCAL: click it to open the download page. The request carries no ID and
+nothing about your music, and Robot Vocal never downloads anything by itself.
+To turn the check off, click ROBOT VOCAL at the top left of the panel and
+untick CHECK FOR UPDATES. The manual has the details.
+
+RobotVocal-Manual.pdf explains every page of the plug-in.
+
+To check that it works in Live 12
+---------------------------------
+
+1. Put Robot Vocal on a MIDI track. The panel opens with four lines of lyrics.
+2. Press PREVIEW while Live stands still: the lyrics rap over an example beat.
+3. Drag the amber DRAG MIDI CLIP key into the arrangement and play: every line
+   comes on its bar line.
+4. On the VOICE page, choose the ESPEAK NG bank and a voice: it has to sound,
+   since those voices read their data from inside the plug-in.
+5. Drag DRAG AUDIO (OUT page) onto an audio track: a WAV of the song.
+
+Uninstall
+---------
+
+In the Finder, choose Go > Go to Folder, type /Library/Audio/Plug-Ins/VST3
+and press Return. Drag "Robot Vocal.vst3" to the Bin and enter your
+password. Do the same for "Robot Vocal.component" in
+/Library/Audio/Plug-Ins/Components.
+
+Licence and source code
+-----------------------
+
+Robot Vocal is free software under the GNU General Public License, version
+3 (LICENSE.txt). The source code is at
+https://github.com/lloydstellar/robot-vocal-vst. The folder licenses holds
+the licences of what it is built with: eSpeak NG, Flite, CMUdict, the MAME
+speech chip tables, whackintalk, the JUCE framework (AGPL-3.0), the update
+check and the Barlow and DSEG fonts.

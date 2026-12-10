@@ -1,6 +1,9 @@
 #include "dsp/Oscillators.h"
 
+#include "score/Scale.h"
+
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 
 namespace rv
@@ -51,10 +54,13 @@ namespace rv
                 return sum / 3.0;
             }
             case Carrier::chord:
-                /* a minor triad of two saws per note, as in the Brazen Head's choir */
-                return (saw (0, hz) + saw (1, hz * 1.003) + saw (2, hz * std::pow (semi, 3)) + saw (3, hz * std::pow (semi, 3) * 0.997)
-                           + saw (4, hz * std::pow (semi, 7)) + saw (5, hz * std::pow (semi, 7) * 1.002))
+            {
+                /* a minor triad of two saws per note, as in the Brazen Head's choir; in a key, the triad of the key */
+                const auto [third, fifth] = chordOver (hz);
+                return (saw (0, hz) + saw (1, hz * 1.003) + saw (2, hz * std::pow (semi, third)) + saw (3, hz * std::pow (semi, third) * 0.997)
+                           + saw (4, hz * std::pow (semi, fifth)) + saw (5, hz * std::pow (semi, fifth) * 1.002))
                      / 3.0;
+            }
             case Carrier::sub:
                 sinePhase = std::fmod (sinePhase + hz / 4 / rate, 1.0);
                 return pulse (0, hz / 2, 0.5) * 0.5 + saw (1, hz / 2) * 0.5 + std::sin (2 * std::numbers::pi * sinePhase) * 0.9;
@@ -62,6 +68,32 @@ namespace rv
                 return noise.next();
         }
         return 0.0;
+    }
+
+    void CarrierOsc::setKey (int k)
+    {
+        key = k;
+        chordHz = 0.0;
+        chord = { 3, 7 };
+    }
+
+    std::pair<int, int> CarrierOsc::chordOver (double hz)
+    {
+        if (key == 0 || hz <= 0.0)
+            return { 3, 7 };
+        if (std::abs (hz - chordHz) > 1e-9)
+        {
+            chordHz = hz;
+            const int root = static_cast<int> (std::lround (69.0 + 12.0 * std::log2 (hz / 440.0)));
+            const auto pick = [this, root] (std::initializer_list<int> intervals) {
+                for (const int i : intervals)
+                    if (scale::contains (key, root + i))
+                        return i;
+                return *intervals.begin();
+            };
+            chord = { pick ({ 3, 4 }), pick ({ 7, 6, 8 }) };
+        }
+        return chord;
     }
 
     double CarrierOsc::saw (int k, double hz)

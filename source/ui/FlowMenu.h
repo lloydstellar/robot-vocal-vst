@@ -16,7 +16,7 @@ struct FlowMenu
     /** The group of every choice; empty for a choice outside the groups. */
     std::vector<juce::String> groups;
 
-    /** [withSongFlow]: a first choice "SONG FLOW" (id empty) for a line that follows the song's flow. */
+    /** [withSongFlow]: a first choice "SAME AS SONG" (id empty) for a line that follows the song's flow. */
     static FlowMenu make (bool withSongFlow);
 
     /** The tempo group a flow is in, after the middle of its tempo range. */

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Removes an earlier Robot Vocal VST3, so no stale files stay inside the bundle and Live
+# does not see two: the one in the system folder, and the one that the install script of
+# version 0.1 put in the Library folder of the logged-in user.
+rm -rf "/Library/Audio/Plug-Ins/VST3/Robot Vocal.vst3"
+user=$(stat -f %Su /dev/console)
+home=$(dscl . -read "/Users/$user" NFSHomeDirectory 2>/dev/null | sed 's/^NFSHomeDirectory: //')
+if [ "$user" != root ] && [ "$user" != loginwindow ] && [ -n "$home" ]; then
+    rm -rf "$home/Library/Audio/Plug-Ins/VST3/Robot Vocal.vst3"
+fi
+exit 0

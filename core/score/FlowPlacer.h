@@ -46,7 +46,9 @@ namespace rv
      * weights there are starting values to tune by ear.
      *
      * Syllables in [locks] (syllable index to slot) stay where the user put them
-     * and the rest flows around them.
+     * and the rest flows around them. When the rest does not fit, locked
+     * syllables next to free ones give way one by one; a line locked whole
+     * that does not fit is spread evenly.
      */
     namespace flowPlacer
     {

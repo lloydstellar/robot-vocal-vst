@@ -14,6 +14,39 @@ namespace lineEdit
                     return i;
             return -1;
         }
+
+        /** The pairs (old, new) of the longest run of syllables both share in the same order. */
+        std::vector<std::pair<int, int>> sharedRun (const std::vector<std::string>& before, const std::vector<std::string>& after)
+        {
+            const auto n = before.size(), m = after.size();
+            /* longest[i][j]: what before[i..] and after[j..] share */
+            std::vector<std::vector<int>> longest (n + 1, std::vector<int> (m + 1, 0));
+            for (auto i = n; i-- > 0;)
+                for (auto j = m; j-- > 0;)
+                    longest[i][j] = before[i] == after[j] ? longest[i + 1][j + 1] + 1 : std::max (longest[i + 1][j], longest[i][j + 1]);
+            std::vector<std::pair<int, int>> out;
+            for (std::size_t i = 0, j = 0; i < n && j < m;)
+            {
+                if (before[i] == after[j])
+                {
+                    out.emplace_back (static_cast<int> (i++), static_cast<int> (j++));
+                }
+                else if (longest[i + 1][j] >= longest[i][j + 1])
+                    ++i;
+                else
+                    ++j;
+            }
+            return out;
+        }
+
+        std::map<int, int> carried (const std::map<int, int>& map, const std::vector<int>& was)
+        {
+            std::map<int, int> out;
+            for (int i = 0; i < static_cast<int> (was.size()); ++i)
+                if (const auto found = map.find (was[static_cast<std::size_t> (i)]); found != map.end())
+                    out[i] = found->second;
+            return out;
+        }
     }
 
     std::vector<Spot> spots (const rv::SongLine& edits, const rv::LineTake& take)
@@ -42,24 +75,24 @@ namespace lineEdit
         return i >= 0 ? all[static_cast<std::size_t> (i)].syllable : -1;
     }
 
-    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot)
+    std::pair<int, int> room (const rv::SongLine& edits, const rv::LineTake& take, int slot, bool pickups)
     {
         const auto all = spots (edits, take);
         const int i = indexOn (all, slot);
         if (i < 0)
             return { slot, slot };
-        const int lowest = i > 0 ? all[static_cast<std::size_t> (i - 1)].slot + 1 : -pickupSteps;
+        const int lowest = i > 0 ? all[static_cast<std::size_t> (i - 1)].slot + 1 : (pickups ? -pickupSteps : 0);
         const int highest = i + 1 < static_cast<int> (all.size()) ? all[static_cast<std::size_t> (i + 1)].slot - 1 : bars (edits, take) * take.slotsPerBar - 1;
         return { lowest, highest };
     }
 
-    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target)
+    std::optional<rv::SongLine> move (const rv::SongLine& edits, const rv::LineTake& take, int slot, int target, bool pickups)
     {
         const auto all = spots (edits, take);
         const int i = indexOn (all, slot);
         if (i < 0)
             return std::nullopt;
-        const auto [lowest, highest] = room (edits, take, slot);
+        const auto [lowest, highest] = room (edits, take, slot, pickups);
         if (target < lowest || target > highest)
             return std::nullopt;
         auto out = edits;
@@ -126,13 +159,6 @@ namespace lineEdit
         return edits;
     }
 
-    rv::SongLine setBars (rv::SongLine edits, int bars)
-    {
-        edits.bars = std::clamp (bars, 1, 4);
-        edits.locks.clear();
-        return edits;
-    }
-
     rv::SongLine reflow (rv::SongLine edits)
     {
         edits.bars.reset();
@@ -144,5 +170,43 @@ namespace lineEdit
     {
         edits.flow = std::move (flow);
         return reflow (std::move (edits));
+    }
+
+    std::vector<int> alignSyllables (const std::vector<std::string>& before, const std::vector<std::string>& after)
+    {
+        std::vector<int> out (after.size(), -1);
+        auto run = sharedRun (before, after);
+        /* the ends of the lines count as shared, so changed syllables at the start or the end pair up too */
+        run.insert (run.begin(), { -1, -1 });
+        run.emplace_back (static_cast<int> (before.size()), static_cast<int> (after.size()));
+        for (std::size_t k = 1; k < run.size(); ++k)
+        {
+            const auto [oldFrom, newFrom] = run[k - 1];
+            const auto [oldTo, newTo] = run[k];
+            if (k + 1 < run.size())
+                out[static_cast<std::size_t> (newTo)] = oldTo;
+            if (oldTo - oldFrom == newTo - newFrom)
+                for (int i = 1; i < newTo - newFrom; ++i)
+                    out[static_cast<std::size_t> (newFrom + i)] = oldFrom + i;
+        }
+        return out;
+    }
+
+    int sharedSyllables (const std::vector<std::string>& before, const std::vector<std::string>& after)
+    {
+        return static_cast<int> (sharedRun (before, after).size());
+    }
+
+    rv::SongLine carry (const rv::SongLine& edits, const std::vector<std::string>& before, const std::vector<std::string>& after)
+    {
+        const auto was = alignSyllables (before, after);
+        rv::SongLine out { edits.text };
+        out.flow = edits.flow;
+        out.bars = edits.bars;
+        out.locks = carried (edits.locks, was);
+        out.notes = carried (edits.notes, was);
+        out.stutters = carried (edits.stutters, was);
+        out.holds = carried (edits.holds, was);
+        return out;
     }
 }

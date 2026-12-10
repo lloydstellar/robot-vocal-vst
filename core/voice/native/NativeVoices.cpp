@@ -7,8 +7,19 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <mutex>
+
+#ifdef _WIN32
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #ifndef WIN32_LEAN_AND_MEAN
+  #define WIN32_LEAN_AND_MEAN
+ #endif
+ #include <windows.h>
+#endif
 
 namespace rv
 {
@@ -38,13 +49,65 @@ namespace rv
                     out[static_cast<std::size_t> (i)] = pcm[i] / 32768.0f;
                 return out;
             }
+
+            bool ascii (const std::string& text)
+            {
+                return std::all_of (text.begin(), text.end(), [] (char c) { return static_cast<unsigned char> (c) < 0x80; });
+            }
+
+            /** [path] as eSpeak NG can open it: on Windows by its short name when it has other letters than ASCII, if its drive keeps short names. */
+            std::string openable (const std::string& path)
+            {
+               #ifdef _WIN32
+                if (ascii (path))
+                    return path;
+                const int length = MultiByteToWideChar (CP_UTF8, 0, path.c_str(), -1, nullptr, 0);
+                if (length <= 0)
+                    return path;
+                std::wstring wide (static_cast<std::size_t> (length), L'\0');
+                MultiByteToWideChar (CP_UTF8, 0, path.c_str(), -1, wide.data(), length);
+                const DWORD needed = GetShortPathNameW (wide.c_str(), nullptr, 0);
+                if (needed == 0)
+                    return path;
+                std::wstring shortName (needed, L'\0');
+                const DWORD written = GetShortPathNameW (wide.c_str(), shortName.data(), needed);
+                if (written == 0 || written >= needed)
+                    return path;
+                std::string out;
+                for (DWORD i = 0; i < written; ++i)
+                {
+                    if (shortName[i] >= 0x80)
+                        return path;
+                    out += static_cast<char> (shortName[i]);
+                }
+                return out;
+               #else
+                return path;
+               #endif
+            }
         }
 
         void setEspeakDataPath (const std::string& path)
         {
             const std::scoped_lock guard (lock());
             if (! espeakTried)
-                espeakPath() = path;
+                espeakPath() = openable (path);
+        }
+
+        bool espeakDataReadable (const std::string& path)
+        {
+            const auto found = openable (path);
+           #ifdef _WIN32
+            if (! ascii (found))
+                return false;
+           #endif
+            namespace fs = std::filesystem;
+            const fs::path folder (found);
+            std::error_code error;
+            for (const char* file : { "phondata", "phontab", "phonindex", "intonations", "en_dict" })
+                if (! fs::is_regular_file (folder / file, error))
+                    return false;
+            return fs::is_directory (folder / "voices" / "!v", error) && ! fs::is_empty (folder / "voices" / "!v", error);
         }
 
         int fliteRate()

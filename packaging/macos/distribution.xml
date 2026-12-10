@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The macOS installer of Robot Vocal, built by tools/package-macos.sh with productbuild.
+     @VERSION@ is replaced by the version from the VERSION file. -->
+<installer-gui-script minSpecVersion="2">
+    <title>Robot Vocal @VERSION@</title>
+    <organization>com.lloydstellar</organization>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <!-- native on Apple Silicon and Intel: without hostArchitectures an Apple Silicon Mac asks for Rosetta first -->
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <allowed-os-versions>
+        <os-version min="11.0"/>
+    </allowed-os-versions>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.lloydstellar.robotvocal.vst3"/>
+            <line choice="com.lloydstellar.robotvocal.au"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.lloydstellar.robotvocal.vst3" visible="false">
+        <pkg-ref id="com.lloydstellar.robotvocal.vst3"/>
+    </choice>
+    <choice id="com.lloydstellar.robotvocal.au" visible="false">
+        <pkg-ref id="com.lloydstellar.robotvocal.au"/>
+    </choice>
+    <pkg-ref id="com.lloydstellar.robotvocal.vst3" version="@VERSION@" onConclusion="none">RobotVocal-vst3.pkg</pkg-ref>
+    <pkg-ref id="com.lloydstellar.robotvocal.au" version="@VERSION@" onConclusion="none">RobotVocal-au.pkg</pkg-ref>
+</installer-gui-script>

@@ -36,7 +36,7 @@ namespace midiExport
             const rv::LineTake* take = line.withPickup.get();
             const double lineBar = bar * beatsPerBar;
             double start = lineBar - 1.0;
-            if (i == 0)
+            if (i == 0 || ! score.pickups)
                 start = lineBar;
             else if (take->pickupSlots > 0 && ! leavesRoom (*before, *take))
             {

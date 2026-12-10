@@ -2,6 +2,7 @@
 
 #include "render/Clarity.h"
 #include "render/Renderer.h"
+#include "score/Scale.h"
 #include "text/TextUtil.h"
 
 #include <algorithm>
@@ -74,8 +75,9 @@ namespace rv
         {
             if (song.note)
                 return *song.note;
+            /* the voice's own note goes into the key; a note chosen for the song stays */
             if (const auto* info = voices.info (song.voice))
-                return info->note;
+                return scale::nearest (info->note, song.key);
             return 48;
         }
 
@@ -97,10 +99,12 @@ namespace rv
             const int note = pitchNote (song, voices);
             const std::map<int, int> notes = line.overrides != nullptr ? line.overrides->notes : std::map<int, int> {};
             const TimingPlanner planner (rate);
-            const auto phones = planner.plan (line.syllables, placement, 0, line.settings, 0, 0, noFrame, nextStarts, [&] (int syllable) {
+            auto phones = planner.plan (line.syllables, placement, 0, line.settings, 0, 0, noFrame, nextStarts, [&] (int syllable) {
                 const auto found = notes.find (syllable);
                 return renderer::hz (note + (found != notes.end() ? found->second : 0));
             });
+            for (auto& p : phones)
+                p.key = song.key;
             if (phones.empty())
             {
                 take.channels = { {} };
@@ -110,7 +114,7 @@ namespace rv
             const auto rendered = voices.engineFor (song.voice).render (phones, song.voice, rate, seed);
             const auto r = static_cast<std::int64_t> (rate);
             const std::int64_t lead = song.space != "none" || song.motion != "none" ? r : 0;
-            const std::int64_t ringOut = song.space != "none" ? r * 4 : r / 2;
+            const std::int64_t ringOut = song.space != "none" ? static_cast<std::int64_t> (static_cast<double> (r * 4) * std::max (1.0, song.spaceTime)) : r / 2;
             std::vector<float> dry (static_cast<std::size_t> (lead) + rendered.samples.size() + static_cast<std::size_t> (ringOut), 0.0f);
             std::copy (rendered.samples.begin(), rendered.samples.end(), dry.begin() + lead);
             const auto start = rendered.origin - lead;
@@ -121,7 +125,7 @@ namespace rv
             if (line.overrides != nullptr && ! line.overrides->stutters.empty())
             {
                 std::vector<std::pair<int, int>> stutters (line.overrides->stutters.begin(), line.overrides->stutters.end());
-                renderer::stutter (dry, origin, phones, stutters, request.bpm, rate);
+                renderer::stutter (dry, origin, phones, stutters, request.bpm, rate, request.stuttersFit);
             }
 
             FxContext ctx;
@@ -133,9 +137,7 @@ namespace rv
             ctx.lineStarts = renderer::syllableRanges (phones, false);
             ctx.noise = renderer::noiseTrack (phones, rate);
             ctx.pitch = [phones] (std::int64_t frame) { return renderer::pitchAt (phones, frame); };
-            Channels channels { std::move (dry) };
-            for (const auto* preset : { &robotPresets::robot (song.effect), &robotPresets::motion (song.motion), &robotPresets::space (song.space) })
-                channels = preset->apply (channels, ctx);
+            auto channels = renderer::effects ({ std::move (dry) }, ctx, song);
 
             /* the end of a ring-out is mostly silence; keep what can be heard */
             std::size_t used = 0;
@@ -200,24 +202,26 @@ namespace rv
             p.settings = { request.bpm, song.swing.value_or (p.preset->swing), p.preset->offsetMs, song.gate.value_or (p.preset->gate), song.feel, {} };
             if (p.overrides != nullptr)
                 p.settings.holds = p.overrides->holds;
-            const std::optional<int> bars = p.overrides != nullptr ? p.overrides->bars : std::nullopt;
+            const std::optional<int> bars = request.oneBarLines ? std::optional<int> (1) : p.overrides != nullptr ? p.overrides->bars : std::nullopt;
             const std::map<int, int> locks = p.overrides != nullptr ? p.overrides->locks : std::map<int, int> {};
+            /*
+             * The line on its bar line. Syllables moved into the pickup leave the
+             * flow no room before the bar line, so the moves give way first; more
+             * bars only when the syllables do not fit.
+             */
+            const auto onTheBar = [&] (std::optional<int> barsWanted) {
+                auto placed = flowPlacer::place (p.syllables, *p.preset, request.bpm, barsWanted, locks, 0);
+                if (placed.cost > 1e300 && ! locks.empty())
+                    placed = flowPlacer::place (p.syllables, *p.preset, request.bpm, barsWanted, {}, 0);
+                if (placed.cost > 1e300)
+                    placed = flowPlacer::place (p.syllables, *p.preset, request.bpm, std::nullopt, {}, 0);
+                return placed;
+            };
             p.withPickup = flowPlacer::place (p.syllables, *p.preset, request.bpm, bars, locks, INT_MIN);
-            if (p.hasPickup())
-            {
-                /*
-                 * The same bars without the pickup. Syllables moved into the pickup
-                 * leave the flow no room before the bar line, so the moves give way
-                 * first; more bars only when the syllables do not fit.
-                 */
-                p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, p.withPickup.bars, locks, 0);
-                if (p.onBar.cost > 1e300 && ! locks.empty())
-                    p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, p.withPickup.bars, {}, 0);
-                if (p.onBar.cost > 1e300)
-                    p.onBar = flowPlacer::place (p.syllables, *p.preset, request.bpm, std::nullopt, {}, 0);
-            }
-            else
-                p.onBar = p.withPickup;
+            /* the same bars without the pickup; a song without pickups has only this take */
+            p.onBar = p.hasPickup() ? onTheBar (p.withPickup.bars) : p.withPickup;
+            if (! request.pickups)
+                p.withPickup = p.onBar;
         }
 
         auto nextOf = [&] (std::size_t i) -> int {
@@ -287,6 +291,7 @@ namespace rv
         auto score = std::make_shared<LineScore>();
         score->bpm = request.bpm;
         score->sampleRate = request.sampleRate;
+        score->pickups = request.pickups;
         score->lines.resize (count);
         float peak = 0.0f;
         for (std::size_t i = 0; i < count; ++i)

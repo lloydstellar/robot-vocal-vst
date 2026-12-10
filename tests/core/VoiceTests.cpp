@@ -7,6 +7,7 @@
 #include "voice/chip/Chip.h"
 #include "voice/formant/FormantEngine.h"
 #include "voice/native/NativeVoices.h"
+#include "score/Scale.h"
 #include "voice/retro/Retro.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -28,7 +29,7 @@ namespace
     constexpr int rate = analysis::rate;
 
     /** Sounds of 300 ms with 100 ms between them, each its own syllable. */
-    std::pair<Rendered, TimedPhones> sustained (const VoiceEngine& engine, const std::string& voice, std::vector<Ph> phs, double hz, std::set<int> lineStarts = { 0 })
+    std::pair<Rendered, TimedPhones> sustained (const VoiceEngine& engine, const std::string& voice, std::vector<Ph> phs, double hz, std::set<int> lineStarts = { 0 }, int key = 0)
     {
         std::int64_t t = 0;
         TimedPhones phones;
@@ -44,6 +45,7 @@ namespace
             p.word = i;
             p.lineStart = lineStarts.contains (i);
             p.vowel = isVowel (p.ph);
+            p.key = key;
             phones.push_back (p);
             t += rate * 4 / 10;
         }
@@ -179,6 +181,23 @@ TEST_CASE ("a singing voice puts its tune over the notes, from the start of ever
         const double hz = 110.0 * std::pow (2.0, semitones[i] / 12.0);
         CHECK_THAT (analysis::pitch (out.samples, middle (out, phones[i])), WithinAbs (hz, hz * 0.004));
     }
+}
+
+TEST_CASE ("in a key a singing voice moves its tune into the key, and keeps the song's own note", "[voices][key]")
+{
+    const RetroEngine engine;
+    /* ARPEGGIO sings 0, 4, 7, 12 over A: in A minor the major third C# goes down to C, the lower of C and D */
+    const auto [out, phones] = sustained (engine, "retro/arpeggio", { Ph::AA, Ph::AA, Ph::AA, Ph::AA }, 110.0, { 0 }, scale::minor (9));
+    const int semitones[] { 0, 3, 7, 12 };
+    for (std::size_t i = 0; i < phones.size(); ++i)
+    {
+        const double hz = 110.0 * std::pow (2.0, semitones[i] / 12.0);
+        CHECK_THAT (analysis::pitch (out.samples, middle (out, phones[i])), WithinAbs (hz, hz * 0.004));
+    }
+
+    /* over a note outside the key, where the tune rests on the song's note, that note stays */
+    const auto [off, offPhones] = sustained (engine, "retro/arpeggio", { Ph::AA, Ph::AA }, 116.54, { 0 }, scale::minor (9));
+    CHECK_THAT (analysis::pitch (off.samples, middle (off, offPhones[0])), WithinAbs (116.54, 116.54 * 0.004));
 }
 
 TEST_CASE ("home computer vowels have the first two formants of the table", "[voices]")
@@ -361,7 +380,54 @@ TEST_CASE ("eSpeak NG renders a word the same whatever it spoke before", "[voice
         REQUIRE (first.has_value());
         REQUIRE (again.has_value());
         CHECK (first->samples == again->samples);
+        /* a word that ends in a voiced fricative left a trace in the next one */
+        native::espeakRender (voice, "[[D@]]", 190, 50, 0);
+        const auto afterThe = native::espeakRender (voice, "[[m@S'i:n]]", 190, 50, 0);
+        native::espeakRender (voice, "[[@v]]", 190, 50, 0);
+        const auto afterOf = native::espeakRender (voice, "[[m@S'i:n]]", 190, 50, 0);
+        REQUIRE (afterThe.has_value());
+        REQUIRE (afterOf.has_value());
+        CHECK (afterThe->samples == afterOf->samples);
     }
+}
+
+TEST_CASE ("every eSpeak NG voice sounds different from the others", "[voices]")
+{
+    /* a variant eSpeak cannot read falls back to its plain voice without a word */
+    native::setEspeakDataPath (RV_ESPEAK_DATA);
+    REQUIRE (native::espeakRate() > 0);
+    const EspeakEngine engine;
+    std::set<std::vector<float>> takes;
+    for (const auto& voice : engine.voices())
+    {
+        INFO (voice.id);
+        const auto take = native::espeakRender ("en-us+" + voice.id.substr (voice.id.find ('/') + 1), "[[h@l'oU m@S'i:n]]", 190, 50, 0);
+        REQUIRE (take.has_value());
+        CHECK (takes.insert (take->samples).second);
+    }
+}
+
+TEST_CASE ("eSpeak NG reads its data where it finds its voice variants, also in a folder with an accent", "[voices]")
+{
+    namespace fs = std::filesystem;
+    const auto utf8 = [] (const fs::path& path) {
+        const auto text = path.u8string();
+        return std::string (text.begin(), text.end());
+    };
+    CHECK (native::espeakDataReadable (RV_ESPEAK_DATA));
+    const auto folder = fs::temp_directory_path() / "rv-espeak-data";
+    fs::remove_all (folder);
+    CHECK_FALSE (native::espeakDataReadable (utf8 (folder / "espeak-ng-data")));
+
+    /* on Windows eSpeak gets this folder by its short name */
+    const auto accented = folder / u8"Donn\u00e9es" / "espeak-ng-data";
+    fs::create_directories (accented);
+    fs::copy (RV_ESPEAK_DATA, accented, fs::copy_options::recursive);
+    CHECK (native::espeakDataReadable (utf8 (accented)));
+
+    fs::remove_all (accented / "voices" / "!v");
+    CHECK_FALSE (native::espeakDataReadable (utf8 (accented)));
+    fs::remove_all (folder);
 }
 
 TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and keeps its rests", "[voices][slow]")

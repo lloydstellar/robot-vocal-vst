@@ -1,0 +1,10 @@
+#!/bin/sh
+# Removes an earlier Robot Vocal Audio Unit, from the system folder and from the Library
+# folder of the logged-in user, where the install script of version 0.1 put it.
+rm -rf "/Library/Audio/Plug-Ins/Components/Robot Vocal.component"
+user=$(stat -f %Su /dev/console)
+home=$(dscl . -read "/Users/$user" NFSHomeDirectory 2>/dev/null | sed 's/^NFSHomeDirectory: //')
+if [ "$user" != root ] && [ "$user" != loginwindow ] && [ -n "$home" ]; then
+    rm -rf "$home/Library/Audio/Plug-Ins/Components/Robot Vocal.component"
+fi
+exit 0

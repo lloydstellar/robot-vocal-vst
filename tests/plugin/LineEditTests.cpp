@@ -62,6 +62,9 @@ TEST_CASE ("a moved syllable locks its line and stays between its neighbours", "
     CHECK (lineEdit::room (edits, take, 4) == std::pair { 3, 15 });
     CHECK (lineEdit::move (edits, take, -1, -4).has_value());
     CHECK_FALSE (lineEdit::move (edits, take, -1, -5).has_value());
+    /* without pickups the first syllable goes no earlier than the bar line */
+    CHECK (lineEdit::room (edits, take, -1, false) == std::pair { 0, -1 });
+    CHECK_FALSE (lineEdit::move (edits, take, -1, -2, false).has_value());
 }
 
 TEST_CASE ("a second move before the render lands starts from the first", "[steps]")
@@ -94,10 +97,7 @@ TEST_CASE ("notes stay within two octaves, stutters go round, bars and flow plac
     }
     CHECK (repeats == std::vector { 2, 4, 8, 0 });
 
-    edits.locks = { { 0, 1 } };
-    edits = lineEdit::setBars (edits, 6);
-    CHECK (edits.bars == 4);
-    CHECK (edits.locks.empty());
+    edits.bars = 2;
     edits.locks = { { 0, 1 } };
     edits = lineEdit::setFlow (edits, "boombap");
     CHECK (edits.flow == "boombap");
@@ -126,6 +126,81 @@ TEST_CASE ("a line keeps its edits while its text stays, wherever it moves", "[s
     state.setProperty (songState::ids::lyrics, "a new first line\none two three\n\nfour five seven", nullptr);
     songState::matchLines (state);
     CHECK (songState::lineEdits (state, 2).stutters.empty());
+}
+
+TEST_CASE ("the syllables of a changed line pair up with the ones it had", "[steps]")
+{
+    const std::vector<std::string> was { "a", "b", "c", "d" };
+    CHECK (lineEdit::alignSyllables (was, { "a", "b", "x", "c", "d" }) == std::vector { 0, 1, -1, 2, 3 });
+    CHECK (lineEdit::alignSyllables (was, { "z", "a", "b", "c", "d" }) == std::vector { -1, 0, 1, 2, 3 });
+    CHECK (lineEdit::alignSyllables (was, { "a", "b", "c", "d", "e" }) == std::vector { 0, 1, 2, 3, -1 });
+    CHECK (lineEdit::alignSyllables (was, { "a", "c", "d" }) == std::vector { 0, 2, 3 });
+    /* changed one for one: "robot" to "robots" */
+    CHECK (lineEdit::alignSyllables (was, { "a", "x", "c", "y" }) == std::vector { 0, 1, 2, 3 });
+    /* one changed into two: both are new */
+    CHECK (lineEdit::alignSyllables (was, { "a", "x", "y", "c", "d" }) == std::vector { 0, -1, -1, 2, 3 });
+    CHECK (lineEdit::alignSyllables ({}, { "a" }) == std::vector { -1 });
+    CHECK (lineEdit::alignSyllables (was, {}).empty());
+    CHECK (lineEdit::sharedSyllables (was, { "d", "a", "c" }) == 2);
+}
+
+TEST_CASE ("a syllable that stays keeps its step, note, length and stutter; a new one is free", "[steps]")
+{
+    rv::SongLine edits { "old" };
+    edits.flow = "boombap";
+    edits.bars = 2;
+    edits.locks = { { 0, -1 }, { 1, 0 }, { 2, 2 }, { 3, 4 } };
+    edits.notes = { { 2, 5 } };
+    edits.stutters = { { 3, 4 } };
+    edits.holds = { { 1, 2 } };
+    const auto carried = lineEdit::carry (edits, { "a", "b", "c", "d" }, { "a", "b", "new", "c", "d" });
+    CHECK (carried.flow == edits.flow);
+    CHECK (carried.bars == edits.bars);
+    CHECK (carried.locks == std::map<int, int> { { 0, -1 }, { 1, 0 }, { 3, 2 }, { 4, 4 } });
+    CHECK (carried.notes == std::map<int, int> { { 3, 5 } });
+    CHECK (carried.stutters == std::map<int, int> { { 4, 4 } });
+    CHECK (carried.holds == std::map<int, int> { { 1, 2 } });
+}
+
+TEST_CASE ("a word added to a line edited by hand leaves the other syllables where they were", "[steps][plugin]")
+{
+    PluginProcessor plugin;
+    plugin.prepareToPlay (48'000.0, 512);
+    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+    plugin.song().setProperty (songState::ids::flow, "boombap", nullptr);
+    plugin.song().setProperty (songState::ids::lyrics, "I am the voice of the machine\nEvery word right on the beat", nullptr);
+    rv::SongLine edits { "I am the voice of the machine" };
+    edits.bars = 1;
+    edits.locks = { { 0, -1 }, { 1, 0 }, { 2, 2 }, { 3, 4 }, { 4, 6 }, { 5, 7 }, { 6, 8 }, { 7, 12 } };
+    edits.notes = { { 7, 3 } };
+    songState::setLineEdits (plugin.song(), 0, edits);
+
+    /* typed in the lyrics, a letter at a time */
+    for (const auto* text : { "I am the l voice of the machine", "I am the lo voice of the machine", "I am the lou voice of the machine",
+             "I am the loud voice of the machine" })
+        plugin.song().setProperty (songState::ids::lyrics, juce::String (text) + "\nEvery word right on the beat", nullptr);
+
+    const auto now = songState::lineEdits (plugin.song(), 0);
+    CHECK (now.locks == std::map<int, int> { { 0, -1 }, { 1, 0 }, { 2, 2 }, { 4, 4 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 12 } });
+    CHECK (now.notes == std::map<int, int> { { 8, 3 } });
+
+    const auto score = renderedScore (plugin);
+    REQUIRE (score != nullptr);
+    std::vector<int> slots;
+    for (const auto& s : score->lines[0].withPickup->syllables)
+        slots.push_back (s.slot);
+    CHECK (slots == std::vector { -1, 0, 2, 3, 4, 6, 7, 8, 12 });
+}
+
+TEST_CASE ("a line typed anew starts without edits", "[steps][plugin]")
+{
+    PluginProcessor plugin;
+    plugin.song().setProperty (songState::ids::lyrics, "I am the voice of the machine", nullptr);
+    rv::SongLine edits { "I am the voice of the machine" };
+    edits.stutters = { { 3, 2 } };
+    songState::setLineEdits (plugin.song(), 0, edits);
+    plugin.song().setProperty (songState::ids::lyrics, "Turn the dial, push the key", nullptr);
+    CHECK (songState::lineEdits (plugin.song(), 0).stutters.empty());
 }
 
 TEST_CASE ("a syllable moved into the pickup plays there, and the line still plays from its bar line", "[steps][plugin]")
@@ -177,6 +252,7 @@ TEST_CASE ("a syllable sounds the gate's share of its steps until set by hand, n
 TEST_CASE ("a hold set by hand ends the syllable on that step", "[steps][plugin]")
 {
     PluginProcessor plugin;
+    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     const auto first = renderedScore (plugin);
     REQUIRE (first != nullptr);

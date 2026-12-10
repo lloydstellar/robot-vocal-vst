@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/HostParameters.h"
 #include "engine/RenderWorker.h"
 #include "engine/SongState.h"
 #include "beats/Beats.h"
@@ -75,6 +76,9 @@ public:
 
     const rv::Lyrics& lyrics() const { return *lyricsParser; }
 
+    /** Whether eSpeak NG can read its data inside the plug-in: without it the ESPEAK NG voices are silent. */
+    bool espeakReady() const { return espeakFound; }
+
     static constexpr double latencySeconds = 0.150;
 
 private:
@@ -87,9 +91,12 @@ private:
     std::vector<rv::NoteMemory::Entry> memorySnapshot() const;
 
     std::shared_ptr<const rv::Lyrics> lyricsParser;
+    bool espeakFound = false;
     juce::ValueTree state;
     ScoreStore scores;
     RenderWorker worker;
+    /* the song's settings as the host's parameters */
+    hostParameters::Link hostLink;
     rv::LinePlayer player;
     std::vector<rv::MidiNote> notes;
     std::atomic<float>* level = nullptr;
@@ -110,7 +117,11 @@ private:
     std::atomic<double> preparedRate { 0.0 };
     std::atomic<int> baseKeyCache { 36 };
     bool renderWanted = true;
+    /* a loaded state changes the song without the user changing it */
+    bool loadingState = false;
     double changedAt = 0.0;
+    /* how long to wait after the last change before rendering it */
+    double settleMs = 0.0;
     double lastSeenBpm = 0.0;
     std::mutex requestMutex;
     std::optional<rv::ScoreRequest> lastRequest;
