@@ -32,31 +32,32 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
+      - name: Speller diagnosis (temporary)
+        run: |
+          variant() {
+            echo "=== $1"
+            git checkout -q core/CMakeLists.txt
+            if [ -n "$4" ]; then echo "set_source_files_properties(\${CMAKE_CURRENT_SOURCE_DIR}/voice/chip/Chip.cpp PROPERTIES COMPILE_OPTIONS \"$4\")" >> core/CMakeLists.txt; fi
+            rm -rf Variant
+            cmake -B Variant -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_CXX_FLAGS="$2" -DCMAKE_C_FLAGS="$2" -DCMAKE_CXX_FLAGS_RELEASE="$3" -DCMAKE_C_FLAGS_RELEASE="$3" > /dev/null
+            cmake --build Variant --parallel 4 --target RobotVocalCore flite espeak-ng > /dev/null
+            grep -A8 "voice/chip/Chip.cpp.o:" Variant/build.ninja | grep -m1 "FLAGS =" | grep -oE " -O[0-3s]| -fno-builtin[a-z-]*" | tr -d "\n" || true; echo
+            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp $(find Variant/core -name libRobotVocalCore.a) $(find Variant/core -name libflite.a) $(find Variant/core -name libespeak-ng.a) -o chipdiag
+            ./chipdiag
+          }
+          variant O3 " " "-O3 -DNDEBUG"
+          variant chipO1 " " "-O3 -DNDEBUG" "-O1"
+          variant chipO3 " " "-O1 -DNDEBUG" "-O3"
+          variant nosincos "-fno-builtin-sin -fno-builtin-cos" "-O3 -DNDEBUG"
+          variant chipO2 " " "-O3 -DNDEBUG" "-O2"
+          git checkout -q core/CMakeLists.txt
+          exit 1
+
       - name: Configure
         run: cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 
       - name: Build
         run: cmake --build "$BUILD" --config Release --parallel 4 --target RobotVocal_VST3 RobotVocal_AU Tests rv-render
-
-      - name: Speller diagnosis (temporary)
-        continue-on-error: true
-        run: |
-          variant() {
-            echo "=== $1"
-            if [ -n "$2" ]; then
-              cmake -B "Variant$1" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_CXX_FLAGS="$2" -DCMAKE_C_FLAGS="$2" -DCMAKE_CXX_FLAGS_RELEASE="$3" -DCMAKE_C_FLAGS_RELEASE="$3" > /dev/null
-              cmake --build "Variant$1" --parallel 4 --target RobotVocalCore flite espeak-ng > /dev/null
-              dir="Variant$1"
-            else
-              dir="$BUILD"
-            fi
-            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp $(find "$dir/core" -name libRobotVocalCore.a) $(find "$dir/core" -name libflite.a) $(find "$dir/core" -name libespeak-ng.a) -o chipdiag
-            ./chipdiag
-          }
-          variant baseline "" ""
-          variant O1 " " "-O1 -DNDEBUG"
-          variant pattern "-ftrivial-auto-var-init=pattern" "-O3 -DNDEBUG"
-          variant nosimd "-fno-vectorize -fno-slp-vectorize" "-O3 -DNDEBUG"
 
       - name: Unit tests
         run: ./"$BUILD"/Tests --reporter compact
