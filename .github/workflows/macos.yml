@@ -45,20 +45,16 @@ jobs:
             clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp "$obj" $libs -o chipdiag
             ./chipdiag | grep -E "^(speech|low|frame|out)" > out.txt
           }
-          differs() { run "-mllvm -opt-bisect-limit=$1"; ! cmp -s out.txt ref.txt; }
           run "-O1"; cp out.txt ref.txt
-          run ""; cmp -s out.txt ref.txt && echo "O3 now matches O1" || echo "O3 differs from O1"
-          run "-mllvm -opt-bisect-limit=-1"; total=$(grep -c "BISECT: running" bisect.txt || true); echo "passes: $total"
-          differs 0 && echo "limit 0 differs too" || echo "limit 0 matches"
-          lo=0; hi=$total
-          while [ $((hi - lo)) -gt 1 ]; do
-            mid=$(((lo + hi) / 2))
-            if differs $mid; then hi=$mid; else lo=$mid; fi
-            echo "lo $lo hi $hi"
-          done
-          differs $hi && echo "confirmed at $hi"
-          grep -E "\(($((hi - 3))|$((hi - 2))|$((hi - 1))|$hi|$((hi + 1)))\)" bisect.txt || true
-          diff ref.txt out.txt | head -8
+          try() { run "$1"; cmp -s out.txt ref.txt && echo "$1: matches" || echo "$1: differs"; }
+          try ""
+          try "-fno-vectorize"
+          try "-fveclib=none"
+          try "-mllvm -enable-strict-reductions=false"
+          try "-fno-builtin-cos -fno-builtin-sin"
+          run "-Rpass=loop-vectorize -Rpass-missed=loop-vectorize"
+          grep -E "remark" bisect.txt | grep -v "missed" | cut -c1-300 || true
+          nm -u "$obj" | grep -iE "simd|cos|sin|exp|log|atan|hypot|sqrt" || true
           exit 1
 
       - name: Configure
