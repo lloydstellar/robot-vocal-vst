@@ -32,26 +32,6 @@ jobs:
       - name: Install Ninja
         run: brew install ninja
 
-      - name: Speller diagnosis (temporary)
-        run: |
-          cmake -B Variant -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON > /dev/null
-          cmake --build Variant --parallel 4 --target RobotVocalCore flite espeak-ng > /dev/null
-          { read -r cmd; read -r obj; } < <(python3 -c "import json; c = next(c for c in json.load(open('Variant/compile_commands.json')) if c['file'].endswith('voice/chip/Chip.cpp')); print(c['command']); print(c['output'])")
-          echo "$cmd"
-          case "$obj" in /*) ;; *) obj="Variant/$obj" ;; esac
-          libs="$(find Variant/core -name libRobotVocalCore.a) $(find Variant/core -name libflite.a) $(find Variant/core -name libespeak-ng.a)"
-          run() {
-            (cd Variant && eval "$cmd $1") 2> bisect.txt
-            clang++ -std=c++20 -O2 -arch arm64 -Icore tools/chipdiag.cpp "$obj" $libs -o chipdiag
-            ./chipdiag | grep -E "^(speech|low|frame|out)" > out.txt
-          }
-          run "-O1"; cp out.txt ref.txt
-          try() { run "$1"; cmp -s out.txt ref.txt && echo "$1: matches" || echo "$1: differs"; }
-          run "-gline-tables-only -gcolumn-info -Rpass=loop-vectorize -Rpass-analysis=loop-vectorize"
-          grep -E "remark" bisect.txt | grep -E "Chip.cpp" | cut -c1-300 || true
-          grep -B2 -A6 "vectorized loop" bisect.txt | sed -E 's#^/Users/runner/work/robot-vocal-vst/robot-vocal-vst/##' | cut -c1-200 | head -150 || true
-          exit 1
-
       - name: Configure
         run: cmake -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 

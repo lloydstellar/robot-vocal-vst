@@ -70,6 +70,14 @@ else ()
     foreach (target RobotVocalCore flite espeak-ng)
         target_compile_options(${target} PRIVATE -ffp-contract=off)
     endforeach ()
+    # No loop vectoriser with clang: on Apple Silicon it turns sums such as the speech
+    # chip's correlations into vector code whose last bits differ from the plain loop,
+    # enough to move the SPELLER voice's codes (only -O1 or -fno-vectorize matched Windows)
+    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        foreach (target RobotVocalCore flite espeak-ng)
+            target_compile_options(${target} PRIVATE -fno-vectorize)
+        endforeach ()
+    endif ()
 endif ()
 
 # eSpeak NG reads its English data and voice variants from files
