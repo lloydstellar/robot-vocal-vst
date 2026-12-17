@@ -8,28 +8,29 @@
 #include <vector>
 
 /**
- * A demo film of Robot Vocal, made from the plugin itself: the processor plays
- * PREVIEW at a tempo the film sets and its output is the sound track, while its
- * editor is painted into every frame. A script puts actions, cursor and camera
- * moves and captions on the timeline, in seconds of film. Every action lands
- * on the frame at or after its time; an action that changes the song can hold
- * the film still until the plugin has rendered it.
+ * A demo film of Robot Vocal for a phone, upright, made from the plugin
+ * itself: the processor plays PREVIEW at a tempo the film sets and its output
+ * is the sound track, while parts of its editor are painted into every frame,
+ * enlarged, as tiles under the captions. A script puts actions, cursor and
+ * camera moves and captions on the timeline, in seconds of film. Every action
+ * lands on the frame at or after its time; an action that changes the song can
+ * hold the film still until the plugin has rendered it.
  */
 class Film
 {
 public:
-    static constexpr int width = 1920, height = 1080, fps = 30;
+    static constexpr int width = 1080, height = 1920, fps = 30;
     static constexpr int sampleRate = 48'000;
 
-    /** Where the panel is in the frame, and which part of the panel shows there (the same shape). */
-    struct Shot
+    /** Where a tile is in the frame, and which part of the panel shows in it (the same shape). */
+    struct Tile
     {
         juce::Rectangle<float> view;
         juce::Rectangle<float> camera;
     };
 
-    /** Captions go in a column left of the panel, or in a band under it. */
-    enum class Place { column, band };
+    /** The tiles a frame shows. A move between two shots of as many tiles glides; any other is a cut. */
+    using Shot = std::vector<Tile>;
 
     /** A point on the panel, found when it is needed: controls on a page only get their place when the page shows them. */
     using Target = std::function<juce::Point<float>()>;
@@ -45,7 +46,8 @@ public:
 
     void at (double time, std::function<void()> action, bool waitForRender = false);
     void shot (double time, double duration, Shot target);
-    void caption (double start, double end, Place place, juce::String kicker, juce::String title, juce::String body);
+    /** A caption over the tiles: a kicker in amber over a title, and an optional smaller line under it. */
+    void caption (double start, double end, juce::String kicker, juce::String title, juce::String body = {});
     void cursorTo (double time, double duration, Target target);
     void cursorTo (double time, double duration, juce::Component& c);
     void showCursor (double time, bool visible);
@@ -53,21 +55,41 @@ public:
     /** The cursor presses [button] at [time] and lets go a moment later, which clicks it. */
     void click (double time, juce::Button& button, bool waitForRender = false);
 
-    /** The cursor clicks at [target], which does [action]. */
-    void clickAt (double time, Target target, std::function<void()> action, bool waitForRender = false);
+    /** The mouse goes down and up at [target], as a click there: for controls that act on the mouse themselves. */
+    void press (double time, Target target, bool waitForRender = false);
 
-    /** Types [text] at the end of the lyrics, about [charsPerSecond]; returns when it is done. */
-    double type (double start, double charsPerSecond, const juce::String& text);
+    /** The mouse goes down at [from], moves with the cursor to [to] over [duration] and lets go there. */
+    void drag (double time, double duration, Target from, Target to, bool waitForRender = false);
+
+    /** The mouse wheel turns [notches] at [target], one notch every [spacing] seconds: up counts up. */
+    void wheel (double time, Target target, int notches, double spacing, bool waitForRender = false);
+
+    /**
+     * [old] in the lyrics is selected at [start], then typed over with [text]
+     * at about [charsPerSecond]; no [old]: [text] is typed at the end. Returns
+     * when it is typed.
+     */
+    double typeOver (double start, double charsPerSecond, const juce::String& old, const juce::String& text);
+
+    /** Where [text] is in the lyrics, on the panel; no [text]: the end of the lyrics. */
+    juce::Rectangle<float> lyricsArea (const juce::String& text);
+
+    /** From [start] to [end] the cursor carries a MIDI clip, as when the clip is dragged out of the panel. */
+    void carryClip (double start, double end);
 
     /**
      * A cut to [bpm]: PREVIEW stops and its sound dies away off the film, [setup]
-     * changes the song, the film holds until it is rendered, and with
-     * [startPreview] PREVIEW starts on the cut's frame.
+     * changes the song, the film holds until it is rendered, and PREVIEW plays
+     * on so that the cut's frame is the bar line of the first line, or with
+     * [barsIn] that many bars later.
      */
-    void cut (double time, double bpm, std::function<void()> setup, bool startPreview = true);
+    void cut (double time, double bpm, std::function<void()> setup, int barsIn = 0);
 
+    /** How long before that bar line the cut's frame comes, so the consonants before the beat are heard. */
+    static constexpr double leadIn = 0.04;
+
+    /** From [time] to the end the captions make way for the name, the price, the systems and the site. */
     void endCard (double time);
-    void fadeOut (double time, double duration);
 
     /** A key on the panel by its legend, or nullptr. */
     juce::Button* key (const juce::String& text, juce::Component* within = nullptr);
@@ -128,7 +150,6 @@ private:
     struct Caption
     {
         double start, end;
-        Place place;
         juce::String kicker, title, body;
     };
 
@@ -143,17 +164,23 @@ private:
         }
     }
 
+    LyricsEditor& lyrics();
     void process (int frames, float* left, float* right);
     void pump (int milliseconds);
     void waitForRender();
-    void moveMouse (juce::Point<float> onPanel);
+    /** The mouse over the panel, held down or not, in JUCE's own events. */
+    void mouseAt (juce::Point<float> onPanel, bool down);
     Shot shotAt (double time) const;
     juce::Point<float> cursorAt (double time) const;
     float cursorAlpha (double time) const;
     float gainAt (double time) const;
+    /** Where [onPanel] is in the frame, in the first tile that shows it; nothing when none does. */
+    std::optional<juce::Point<float>> toFrame (juce::Point<float> onPanel, const Shot&) const;
     void paintFrame (juce::Image& frame, double time);
-    void paintCaption (juce::Graphics&, const Caption&, double time, const Shot&) const;
+    void paintTile (juce::Graphics&, const Tile&, double time);
+    void paintCaption (juce::Graphics&, const Caption&, double time) const;
     void paintEndCard (juce::Graphics&, double time) const;
+    void paintClip (juce::Graphics&, juce::Point<float> at, float alpha) const;
     void paintCursor (juce::Graphics&, juce::Point<float> at, float alpha) const;
 
     Head head;
@@ -171,8 +198,10 @@ private:
     std::vector<Click> clicks;
     std::vector<Caption> captions;
     std::vector<double> cuts;
-    double endCardTime = -1.0, fadeStart = -1.0, fadeLength = 1.0;
-    double typingFrom = -1.0, typingTo = -1.0;
+    /* when the lyrics are typed, and when the cursor carries the clip */
+    std::vector<std::pair<double, double>> typing, carrying;
+    bool mouseDown = false;
+    double endCardTime = -1.0;
     juce::Random random { 1978 };
 
     static constexpr int blockSize = 400;

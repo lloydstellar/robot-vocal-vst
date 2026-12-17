@@ -1,45 +1,112 @@
 #include "Script.h"
 
 #include "dsp/Effect.h"
-#include "ui/FlowMenu.h"
+#include "engine/LiveClip.h"
 #include "voice/VoiceEngine.h"
+
+#include <iostream>
 
 namespace script
 {
     namespace
     {
         namespace ids = songState::ids;
-        using Place = Film::Place;
+        using Rect = juce::Rectangle<float>;
 
-        /** The whole panel, with the captions in a column at its left. */
-        const Film::Shot full { { 440.0f, 70.0f, 1424.0f, 940.0f }, { 0.0f, 0.0f, 1000.0f, 660.0f } };
+        /** Typed over the first lyrics on camera, line by line: robot lines of seven syllables, a bar each. Then a fifth line is added. */
+        const char* const typedLines[] { "Plug me in and count to four", "Chrome and wire, I never tire", "Feed the beat into my core",
+            "Robot vocal, rap some more" };
+        const char* const addedLine = "Boot me up and lock the door";
+        /** Lines of their own for the flows at other tempos, a bar each. */
+        const char* const boomBapLine = "Copper veins and a neon brain";
+        const char* const oldSchoolLine = "Lights go low, my circuits glow";
+        const char* const halfTimeLines = "Signal strong, I am online\nZero and one, I keep the time";
 
-        /** The displays, the main keys and the step row across the frame, with the captions under them. */
-        const Film::Shot top { { 48.0f, 150.0f, 1824.0f, 1824.0f * 0.282f }, { 0.0f, 16.0f, 1000.0f, 282.0f } };
+        /** The typed lyrics with the added line. */
+        juce::String typedLyrics()
+        {
+            juce::StringArray lines (typedLines, static_cast<int> (std::size (typedLines)));
+            lines.add (addedLine);
+            return lines.joinIntoString ("\n");
+        }
 
         /**
-         * Heard time at a tempo. Beat 0 is the bar line of the first line: PREVIEW
-         * starts a beat before it, and the plugin is heard a latency after it plays.
-         * A line's note comes a beat before its bar line, and takes the score
-         * rendered by then: a change for the line on beat B must be rendered by
-         * beat B - 1.34 (at 135 BPM).
+         * Heard time at a tempo, from a cut: the bar line of the line the cut
+         * starts on comes a lead-in after it. A line's note comes a beat before
+         * its bar line, heard a latency later, and takes the score rendered by
+         * then: a change for the line on bar N lands in time by before (N).
          */
         struct Clock
         {
             double start = 0.0, bpm = 135.0;
-            double beat (double b) const { return start + (b + 1.0) * 60.0 / bpm + PluginProcessor::latencySeconds; }
+            double beat (double b) const { return start + Film::leadIn + b * 60.0 / bpm; }
+            double bar (double n) const { return beat (4.0 * n); }
+            double before (double n) const { return beat (4.0 * n - 1.5); }
         };
 
-        std::string voiceId (const juce::String& name)
+        /** Says so when an edit for a line is done after [deadline]: the line would play without it. */
+        void check (double done, double deadline, const char* what)
+        {
+            if (done > deadline)
+                std::cerr << "warning: " << what << " is done at " << done << " s, after " << deadline << " s" << std::endl;
+        }
+
+        /*
+         * The parts of the panel the tiles show, in the panel's own units (1000
+         * by 660). The tiles are as wide as the frame allows, one under the other.
+         */
+        /** The line that sounds, on the display, with its number and key under it. */
+        const Rect lineDisplay { 334.0f, 50.0f, 470.0f, 72.0f };
+        /** The step row's labels, lamps, keys and numbers: the first eight steps of the bar, and the last eight with FOLLOW. */
+        const Rect firstSteps { 218.0f, 124.0f, 388.0f, 112.0f }, lastSteps { 594.0f, 124.0f, 388.0f, 112.0f };
+        /** The first five lines of the lyrics, and the keys of five lines. */
+        const Rect lyrics { 44.0f, 318.0f, 300.0f, 108.0f };
+        const Rect keyList { 575.0f, 318.0f, 390.0f, 132.0f };
+        /** A browser's folders and its first column. */
+        const Rect browser { 28.0f, 312.0f, 417.0f, 166.0f };
+        const Rect flowBrowser { 28.0f, 312.0f, 417.0f, 160.0f };
+        /** ROBOT MIX and MOTION DEPTH. */
+        const Rect amounts { 36.0f, 538.0f, 460.0f, 70.0f };
+        /** The keyboard of the STEPS page from D2 to B2, the notes "rap" goes through. */
+        const Rect keyboard { 394.0f, 398.0f, 258.0f, 104.0f };
+        /** The tempo, and the lamp that lights while the plugin renders. */
+        const Rect tempo { 770.0f, 8.0f, 212.0f, 42.0f };
+        /** DRAG MIDI CLIP and PREVIEW, and the notice under them. */
+        const Rect mainKeys { 20.0f, 48.0f, 310.0f, 74.0f };
+
+        constexpr float tilesTop = 640.0f, tileGap = 32.0f, tileWidth = 1000.0f;
+
+        Film::Shot stack (std::initializer_list<Rect> cameras)
+        {
+            Film::Shot shot;
+            float y = tilesTop;
+            for (const auto& camera : cameras)
+            {
+                const float h = camera.getHeight() * tileWidth / camera.getWidth();
+                shot.push_back ({ { (Film::width - tileWidth) / 2.0f, y, tileWidth, h }, camera });
+                y += h + tileGap;
+            }
+            return shot;
+        }
+
+        /** [camera] moved to the right as far as it takes to show [area]. */
+        Rect showing (Rect camera, Rect area) { return camera.withX (juce::jmax (camera.getX(), area.getRight() + 16.0f - camera.getWidth())); }
+
+        struct Voice
+        {
+            juce::String bank, id;
+        };
+
+        Voice voice (const juce::String& name)
         {
             for (const auto& v : rv::VoiceRegistry::standard()->all())
                 if (name == juce::String (v.name))
-                    return v.id;
+                    return { v.engine, v.id };
             jassertfalse;
             return {};
         }
 
-        std::string presetId (const std::vector<rv::RobotPreset>& list, const juce::String& name)
+        juce::String presetId (const std::vector<rv::RobotPreset>& list, const juce::String& name)
         {
             for (const auto& p : list)
                 if (name == juce::String (p.name))
@@ -48,202 +115,259 @@ namespace script
             return {};
         }
 
-        int indexOf (const std::vector<rv::RobotPreset>& list, const juce::String& name)
+        /** An item of the EFFECT page's browser: its folder and the preset's id. */
+        juce::String effectItem (const char* folder, const std::vector<rv::RobotPreset>& list, const juce::String& name)
         {
-            for (std::size_t i = 0; i < list.size(); ++i)
-                if (name == juce::String (list[i].name))
-                    return static_cast<int> (i);
-            jassertfalse;
-            return 0;
-        }
-
-        /**
-         * Steps a selector from one preset to another with its arrow keys, the short
-         * way round (the list wraps), one click per step; the last click lands on [last].
-         */
-        void stepTo (Film& film, Selector& s, const std::vector<rv::RobotPreset>& list, const juce::String& from, const juce::String& to, double last)
-        {
-            const int n = static_cast<int> (list.size());
-            const int a = indexOf (list, from), b = indexOf (list, to);
-            const int forward = (b - a + n) % n, backward = (a - b + n) % n;
-            const auto [back, next] = film.arrows (s);
-            auto* arrow = forward <= backward ? next : back;
-            const int clicks = juce::jmin (forward, backward);
-            const double spacing = 0.2;
-            const double first = last - spacing * (clicks - 1);
-            film.cursorTo (first - 0.45, 0.35, *arrow);
-            for (int i = 0; i < clicks; ++i)
-                film.click (first + spacing * i, *arrow, i == clicks - 1);
-        }
-
-        /** The middle of a key on the step row: 0 to 3 the pickup, then the 16 steps of the bar (StepRow::keyArea). */
-        Film::Target stepKey (Film& film, int index)
-        {
-            return [&film, index] {
-                auto* row = film.all<StepRow>().front();
-                auto area = film.areaOf (*row).reduced (3.0f, 0.0f);
-                constexpr int keys = 20;
-                const float keyWidth = (area.getWidth() - 18.0f - 6.0f * (keys - 2)) / keys;
-                area.removeFromTop (22.0f);
-                const float x = area.getX() + static_cast<float> (index) * (keyWidth + 6.0f) + (index >= 4 ? 12.0f : 0.0f);
-                return juce::Point<float> { x + keyWidth / 2.0f, area.getY() + 30.0f };
-            };
+            return juce::String (folder) + "/" + presetId (list, name);
         }
 
         /** Sets the song for a part of the film: flow, voice and effects. */
-        void setSong (juce::ValueTree song, const char* flow, const char* voice, const char* robot, const char* motion, const char* space)
+        void setSound (juce::ValueTree song, const char* flow, const char* voiceName, const char* robot, const char* motion, const char* space)
         {
             songState::clearPlacements (song);
             song.setProperty (ids::flow, flow, nullptr);
-            song.setProperty (ids::voice, juce::String (voiceId (voice)), nullptr);
-            song.setProperty (ids::effect, juce::String (presetId (rv::robotPresets::robots(), robot)), nullptr);
-            song.setProperty (ids::motion, juce::String (presetId (rv::robotPresets::motions(), motion)), nullptr);
-            song.setProperty (ids::space, juce::String (presetId (rv::robotPresets::spaces(), space)), nullptr);
+            song.setProperty (ids::voice, voice (voiceName).id, nullptr);
+            song.setProperty (ids::effect, presetId (rv::robotPresets::robots(), robot), nullptr);
+            song.setProperty (ids::motion, presetId (rv::robotPresets::motions(), motion), nullptr);
+            song.setProperty (ids::space, presetId (rv::robotPresets::spaces(), space), nullptr);
+        }
+
+        Film::Target itemOf (Film& film, Browser& b, const juce::String& id)
+        {
+            return [&film, &b, id] { return film.panel().getLocalArea (&b, b.itemArea (id)).toFloat().getCentre(); };
+        }
+
+        Film::Target folderOf (Film& film, Browser& b, const juce::String& folder)
+        {
+            return [&film, &b, folder] { return film.panel().getLocalArea (&b, b.folderArea (folder)).toFloat().getCentre(); };
+        }
+
+        /** Where an item of [b] shows while its folder is open; the folder open before opens again. */
+        Rect itemArea (Film& film, Browser& b, const juce::String& folder, const juce::String& id)
+        {
+            const auto opened = b.openedFolder();
+            b.openFolder (folder);
+            const auto area = film.panel().getLocalArea (&b, b.itemArea (id)).toFloat();
+            b.openFolder (opened);
+            return area;
+        }
+
+        /** A point on the key of step [slot] of the bar, [along] its width: the step row has no pickup in this song. */
+        Film::Target stepKey (Film& film, int slot, float along = 0.5f)
+        {
+            return [&film, slot, along] {
+                auto& row = *film.all<StepRow>().front();
+                const auto key = row.keyArea (4 + slot);
+                return film.panel().getLocalPoint (&row, juce::Point<float> (key.getX() + key.getWidth() * along, key.getCentreY()));
+            };
         }
     }
 
-    std::vector<std::pair<double, std::string>> flowsAndTempos()
+    std::vector<Part> parts()
     {
-        return { { 135.0, "robot8" }, { 90.0, "boombap" }, { 112.0, "couplet" }, { 150.0, "halftime" } };
+        return { { 135.0, "robot8", typedLyrics() }, { 90.0, "boombap", boomBapLine }, { 112.0, "couplet", oldSchoolLine },
+            { 150.0, "halftime", halfTimeLines } };
     }
 
     double write (Film& film)
     {
-        auto& plugin = film.plugin();
-        auto song = plugin.song();
-        auto& previewKey = *film.key ("PREVIEW");
-        auto& wordsKey = *film.key ("WORDS");
-        auto& voiceKey = *film.key ("VOICE");
-        auto& effectKey = *film.key ("EFFECT");
-        auto& outKey = *film.key ("OUT");
-        auto& page = *film.all<EffectPage>().front();
-        auto& robot = *film.selector ("The robot", &page);
-        auto& motion = *film.selector ("Movement after", &page);
-        auto& space = *film.selector ("Room around", &page);
+        auto song = film.plugin().song();
+        const auto firstLines = juce::StringArray::fromLines (songState::defaultLyrics());
+        auto& voices = *film.all<Browser> (film.all<VoicePage>().front()).front();
+        auto& effects = *film.all<Browser> (film.all<EffectPage>().front()).front();
+        auto& flows = *film.all<Browser> (film.all<FlowPage>().front()).front();
+        auto& robotMix = *film.selector ("ROBOT MIX", film.all<EffectPage>().front());
+        auto& dragKey = *film.key ("DRAG MIDI CLIP");
+        auto& follow = *film.key ("FOLLOW");
+        const auto showPage = [&film] (double time, const char* tab) { film.at (time, [&film, tab] { film.key (tab)->triggerClick(); }); };
 
-        /* ---- typing the lyrics, then PREVIEW at 135 BPM ---- */
-        film.shot (0.0, 0.0, full);
-        film.cut (0.0, 135.0, [song] () mutable {
-            setSong (song, "robot8", "UNIT ONE", "DRY", "NONE", "NONE");
-            song.setProperty (ids::lyrics, juce::String(), nullptr);
-        }, false);
-        const auto typed = film.type (0.4, 48.0, songState::defaultLyrics());
-        film.at (typed, [] {}, true);
-        film.showCursor (typed + 0.05, true);
-        film.cursorTo (typed + 0.1, 0.5, previewKey);
-        const auto press = typed + 0.75;
-        film.click (press, previewKey);
-        const Clock robot8 { Film::frameTime (press + 0.12), 135.0 };
-        const auto b = [&robot8] (double beat) { return robot8.beat (beat); };
+        /* the lyrics over the line that sounds and the step row, and the same with the keyboard of the STEPS page instead */
+        using ShotOfHalf = std::function<Film::Shot (bool lastHalf)>;
+        const ShotOfHalf wordsShot = [] (bool lastHalf) { return stack ({ lyrics, lineDisplay, lastHalf ? lastSteps : firstSteps }); };
+        const ShotOfHalf stepsShot = [] (bool lastHalf) { return stack ({ lineDisplay, lastHalf ? lastSteps : firstSteps, keyboard }); };
+        /* the step row goes from its first half to its last half as the lamp does, and back on the bar line */
+        const auto followLamp = [&film] (const Clock& c, int fromBar, int toBar, const ShotOfHalf& shotOf) {
+            for (int n = fromBar; n < toBar; ++n)
+            {
+                film.shot (c.bar (n) - Film::leadIn, 0.0, shotOf (false));
+                film.shot (c.beat (4 * n + 1.5), 0.4, shotOf (true));
+            }
+        };
 
-        film.caption (0.0, robot8.start - 0.1, Place::column, "VST3 INSTRUMENT", "ROBOT VOCAL", "Type your lyrics, one rap line per line.");
-        film.showCursor (robot8.start + 0.5, false);
-        film.shot (robot8.start + 0.1, 0.8, top);
-        film.caption (robot8.start + 0.6, b (3.9), Place::band, "135 BPM", "PREVIEW",
-            "Press PREVIEW to hear your lyrics on an example beat, at the tempo of your set.");
-        film.caption (b (4.0), b (10.4), Place::band, "135 BPM", "ROBOT 8THS",
-            "One of 17 flows: a syllable on every 8th note, flat and even. Each sits on a step of the bar.");
+        /* ---- the hook: UNIT ONE raps the first line from the first frame ---- */
+        film.cut (0.0, 135.0, [song] { setSound (song, "robot8", "UNIT ONE", "DRY", "NONE", "NONE"); });
+        const Clock robot { 0.0, 135.0 };
+        followLamp (robot, 0, 2, wordsShot);
+        film.caption (0.0, 2.6, "SOUND ON", "Type lyrics. It raps them.", "Robot Vocal 0.2 for your DAW");
 
-        /* ---- four voices, one per line ---- */
-        film.shot (b (10.0), 0.8, full);
-        film.showCursor (b (10.4), true);
-        film.cursorTo (b (10.4), 0.45, voiceKey);
-        film.click (b (11.2), voiceKey);
-        film.caption (b (11.0), b (27.4), Place::column, "VOICE", "49 VOICES", "Six banks: formant, 8-bit, Whackintalk, Flite, LPC chip and eSpeak NG.");
-        const std::pair<const char*, const char*> voices[] { { "8-BIT", "HOME MICRO" }, { "WHACKINTALK", "DESKTOP" }, { "ESPEAK NG", "ROBOSOFT" }, { "FORMANT", "UNIT ONE" } };
-        for (int k = 0; k < 4; ++k)
+        /* ---- WORDS: new lines typed over the old, each in time for its bar on the next round ---- */
+        film.shot (robot.bar (2) - Film::leadIn, 0.0, wordsShot (false));
+        film.caption (2.6, 5.0, "WORDS", "Type your own lines");
+        film.caption (5.0, robot.bar (4), "WORDS", "Each line fits the beat");
+        film.caption (robot.bar (4), 9.8, "WORDS", "Next loop, it raps them");
+        film.caption (9.8, robot.bar (7), "WORDS", "Change a line while it plays");
+        film.showCursor (2.7, true);
+        double t = 2.9;
+        for (int i = 0; i < 4; ++i)
         {
-            const double bar = 16.0 + 4.0 * k;
-            auto& bank = *film.key (voices[k].first);
-            auto& voice = *film.key (voices[k].second);
-            film.cursorTo (b (bar - 4.0), 0.3, bank);
-            film.click (b (bar - 3.3), bank);
-            film.cursorTo (b (bar - 2.9), 0.3, voice);
-            film.click (b (bar - 2.4), voice, true);
+            const auto old = firstLines[i];
+            film.cursorTo (t - 0.25, 0.22, [&film, old] { return film.lyricsArea (old).getCentre(); });
+            film.cursorTo (t + 0.25, 0.3, [&film, old] { return film.lyricsArea (old).getBottomRight().translated (24.0f, 14.0f); });
+            const auto done = film.typeOver (t, 21.0, old, typedLines[i]);
+            film.at (done, [] {}, true);
+            check (done, robot.before (4 + i), "a typed line");
+            t = done + 0.15;
         }
 
-        /* ---- effects, one or two at a time: a vocoder choir, a delay, then a chorus instead of the vocoder ---- */
-        film.cursorTo (b (26.9), 0.4, effectKey);
-        film.click (b (27.6), effectKey);
-        film.caption (b (27.8), b (43.6), Place::column, "EFFECT", "ROBOT, MOTION, SPACE",
-            "A vocoder on a choir first, then a dotted 8th delay with a wide chorus.");
+        /* ---- VOICE: a voice for every line of a round ---- */
+        showPage (robot.bar (7) - 0.1, "VOICE");
+        film.shot (robot.bar (7), 0.0, stack ({ lineDisplay, browser, firstSteps }));
+        film.caption (robot.bar (7), 14.8, "VOICE", "Pick from 49 voices");
+        film.caption (14.8, 17.2, "VOICE", "Click one for the next line");
+        film.caption (17.2, robot.bar (11), "VOICE", "Old computer voices");
+        const char* const voiceNames[] { "HOME MICRO", "DESKTOP", "ROBOSOFT", "UNIT ONE" };
+        for (int k = 0; k < 4; ++k)
+        {
+            const auto v = voice (voiceNames[k]);
+            const auto due = robot.before (8 + k);
+            film.cursorTo (due - 1.45, 0.35, folderOf (film, voices, v.bank));
+            film.press (due - 1.0, folderOf (film, voices, v.bank));
+            film.cursorTo (due - 0.85, 0.3, itemOf (film, voices, v.id));
+            film.press (due - 0.45, itemOf (film, voices, v.id), true);
+        }
+
+        /* ---- EFFECT: a vocoder, a delay with it, less of the vocoder, then the delay alone ---- */
         const auto& robots = rv::robotPresets::robots();
-        const auto& motions = rv::robotPresets::motions();
         const auto& spaces = rv::robotPresets::spaces();
-        stepTo (film, robot, robots, "DRY", "BRAZEN HEAD II", b (29.6));
-        stepTo (film, space, spaces, "NONE", "DELAY 3/16", b (33.6));
-        stepTo (film, robot, robots, "BRAZEN HEAD II", "DRY", b (37.6));
-        stepTo (film, motion, motions, "NONE", "WIDE CHORUS", b (41.6));
+        const auto brazen = effectItem ("ROBOT", robots, "BRAZEN HEAD II");
+        const auto dry = effectItem ("ROBOT", robots, "DRY");
+        const auto delay = effectItem ("SPACE", spaces, "DELAY 3/16");
+        const auto effectCamera = showing (showing (browser, itemArea (film, effects, "ROBOT", brazen)), itemArea (film, effects, "SPACE", delay));
+        showPage (robot.bar (11) - 0.1, "EFFECT");
+        film.shot (robot.bar (11), 0.0, stack ({ lineDisplay, effectCamera, amounts }));
+        film.caption (robot.bar (11), 21.9, "EFFECT", "Add a robot choir");
+        film.caption (21.9, 24.2, "EFFECT", "Add an echo");
+        film.caption (24.2, robot.bar (15), "EFFECT", "Turn the effect down");
+        auto due = robot.before (12);
+        film.cursorTo (due - 0.9, 0.35, itemOf (film, effects, brazen));
+        film.press (due - 0.45, itemOf (film, effects, brazen), true);
+        due = robot.before (13);
+        film.cursorTo (due - 1.45, 0.35, folderOf (film, effects, "SPACE"));
+        film.press (due - 1.0, folderOf (film, effects, "SPACE"));
+        film.cursorTo (due - 0.85, 0.3, itemOf (film, effects, delay));
+        film.press (due - 0.45, itemOf (film, effects, delay), true);
+        due = robot.before (14);
+        auto& mixDown = *film.arrows (robotMix).first;
+        film.cursorTo (due - 1.6, 0.35, mixDown);
+        for (int i = 0; i < 5; ++i)
+            film.click (due - 1.15 + 0.18 * i, mixDown, i == 4);
+        due = robot.before (15);
+        film.cursorTo (due - 1.45, 0.35, folderOf (film, effects, "ROBOT"));
+        film.press (due - 1.0, folderOf (film, effects, "ROBOT"));
+        film.cursorTo (due - 0.85, 0.3, itemOf (film, effects, dry));
+        film.press (due - 0.45, itemOf (film, effects, dry), true);
 
-        /* ---- STEPS: "Ro" of the fourth line stutters the next time round ---- */
-        film.cursorTo (b (43.4), 0.45, stepKey (film, 4));
-        film.clickAt (b (44.5), stepKey (film, 4), [&film] { film.all<StepRow>().front()->onStep (0, false); });
-        film.caption (b (44.8), b (51.6), Place::column, "STEPS", "STUTTER",
-            "Click a syllable to move it, stretch it, give it a note or stutter it: ro-ro-ro-robot.");
-        auto& stutter = *film.key ("STUTTER");
-        film.cursorTo (b (45.1), 0.35, stutter);
-        film.click (b (45.9), stutter);
-        film.click (b (46.5), stutter, true);
-        film.showCursor (b (50.5), false);
-        film.shot (b (51.4), 0.8, top);
-        film.caption (b (52.2), b (63.8), Place::band, "STEPS", "STUTTER",
-            "Click a syllable to move it, stretch it, give it a note or stutter it: ro-ro-ro-robot.");
+        /* ---- STEPS: the fourth line, "Robot vocal, rap some more", worked on the step row itself ---- */
+        showPage (robot.bar (15) - 0.1, "STEPS");
+        film.shot (robot.bar (15), 0.0, stepsShot (true));
+        film.caption (robot.bar (15), 29.3, "STEPS", "Drag to make a word longer");
+        film.caption (29.3, 31.2, "STEPS", "Scroll to change the note");
+        film.caption (31.2, robot.bar (19), "STEPS", "Drag a step to move it");
+        film.caption (robot.bar (19), robot.bar (20), "STEPS", "Hear it on the next loop");
+        /* the row stays on the line being edited, the fourth */
+        film.cursorTo (robot.bar (15) + 0.1, 0.4, follow);
+        film.click (robot.bar (15) + 0.65, follow);
+        /* "more" sounds to the end of the bar */
+        film.cursorTo (27.85, 0.35, stepKey (film, 12, 0.93f));
+        film.drag (28.3, 0.6, stepKey (film, 12, 0.93f), stepKey (film, 15, 0.8f), true);
+        /* "rap" five semitones up */
+        film.cursorTo (29.2, 0.35, stepKey (film, 8));
+        film.wheel (29.7, stepKey (film, 8), 5, 0.12, true);
+        film.shot (30.7, 0.45, stepsShot (false));
+        /* "vo" a step later */
+        film.cursorTo (31.0, 0.35, stepKey (film, 4));
+        film.drag (31.6, 0.45, stepKey (film, 4), stepKey (film, 5), true);
+        check (32.4, robot.before (19), "the step edits");
+        followLamp (robot, 19, 20, stepsShot);
+        /* the row follows what plays again */
+        film.cursorTo (robot.beat (77.0), 0.35, follow);
+        film.click (robot.beat (77.9), follow);
+        film.showCursor (robot.beat (79.0), false);
 
-        /* ---- other tempos and flows, as cuts ---- */
+        /* ---- MIDI: the clip dragged out, then a fifth line: the clip needs a note more, DRAG AGAIN ---- */
+        showPage (robot.bar (20) - 0.1, "WORDS");
+        const auto midiShot = stack ({ mainKeys, keyList, lyrics });
+        film.shot (robot.bar (20), 0.0, midiShot);
+        film.caption (robot.bar (20), 37.5, "MIDI", "Drag the clip into your DAW");
+        film.caption (37.5, 39.3, "MIDI", "Each line has its own note");
+        film.caption (39.3, robot.bar (24), "MIDI", "Add a line? Drag it again.");
+        film.showCursor (robot.bar (20) + 0.05, true);
+        film.cursorTo (robot.bar (20) + 0.1, 0.3, dragKey);
+        film.at (35.95, [&dragKey] { dragKey.setState (juce::Button::buttonDown); });
+        film.carryClip (36.0, 37.2);
+        /* out of the frame on the right, as if into the DAW */
+        film.cursorTo (36.05, 1.1, [] { return juce::Point<float> (420.0f, 120.0f); });
+        film.at (37.2, [&dragKey, &film, song] () mutable {
+            dragKey.setState (juce::Button::buttonNormal);
+            song.setProperty (ids::draggedClip, liveClip::signature (*film.plugin().score(), song[ids::baseKey]), nullptr);
+        });
+        film.showCursor (37.2, false);
+        film.showCursor (39.3, true);
+        film.cursorTo (39.32, 0.25, [&film] { return film.lyricsArea ({}).getCentre(); });
+        film.cursorTo (39.85, 0.3, [&film] { return film.lyricsArea ({}).getBottomRight().translated (40.0f, 30.0f); });
+        const auto added = film.typeOver (39.6, 21.0, {}, juce::String ("\n") + addedLine);
+        film.at (added, [] {}, true);
+        check (added, robot.before (24), "the fifth line");
+        film.showCursor (added + 0.1, false);
+
+        /* ---- FLOW: the flows by tempo, then three of them at their tempos ---- */
+        showPage (robot.bar (24) - 0.1, "FLOW");
+        film.shot (robot.bar (24), 0.0, stack ({ tempo, lineDisplay, flowBrowser }));
+        film.caption (robot.bar (24), robot.bar (25), "FLOW", "17 flows, sorted by tempo", "The tempo comes from your DAW");
+        film.cursorTo (robot.bar (24) + 0.1, 0.35, folderOf (film, flows, "UNDER 100 BPM"));
+        film.press (robot.bar (24) + 0.6, folderOf (film, flows, "UNDER 100 BPM"));
+        film.cursorTo (robot.bar (24) + 0.8, 0.3, itemOf (film, flows, "boombap"));
+        film.press (robot.bar (24) + 1.2, itemOf (film, flows, "boombap"), true);
+        film.showCursor (robot.bar (25) - 0.3, false);
+
         struct Tempo
         {
             double bpm;
             const char* flow;
             const char* title;
-            const char* body;
-            double beats;
+            int bars;
             const char* voice;
             const char* robot;
             const char* space;
+            const char* lyrics;
         };
         const Tempo tempos[] {
-            { 90.0, "boombap", "BOOM BAP LAID BACK", "Dense, with swing, a little behind the beat. Here the last word of a line echoes.", 8.0, "DESKTOP", "DRY", "ECHO THROW" },
-            { 112.0, "couplet", "OLD-SCHOOL COUPLET", "Even lines with the rhyme on beat 4, the way early rap did it.", 8.0, "HOME MICRO", "TIGHT DELAY", "NONE" },
-            { 150.0, "halftime", "HALF-TIME TRAP", "A half-time feel over two bars. The tempo always comes from your DAW.", 12.0, "ROBOSOFT", "DRY", "REVERSE SWELL" },
+            { 90.0, "boombap", "Boom bap at 90 BPM", 1, "DESKTOP", "DRY", "ECHO THROW", boomBapLine },
+            { 112.0, "couplet", "Old school at 112 BPM", 1, "HOME MICRO", "TIGHT DELAY", "NONE", oldSchoolLine },
+            { 150.0, "halftime", "Half-time trap at 150 BPM", 2, "ROBOSOFT", "DRY", "REVERSE SWELL", halfTimeLines },
         };
-        auto cutAt = Film::frameTime (b (64.0) - 0.06);
-        for (const auto& t : tempos)
+        auto cutAt = robot.bar (25) - Film::leadIn;
+        for (const auto& tempoPart : tempos)
         {
-            film.cut (cutAt, t.bpm, [song, t] {
-                setSong (song, t.flow, t.voice, t.robot, "NONE", t.space);
+            film.cut (cutAt, tempoPart.bpm, [song, tempoPart] () mutable {
+                setSound (song, tempoPart.flow, tempoPart.voice, tempoPart.robot, "NONE", tempoPart.space);
+                song.setProperty (ids::lyrics, juce::String (tempoPart.lyrics), nullptr);
             });
-            const Clock clock { cutAt, t.bpm };
-            const auto next = Film::frameTime (clock.beat (t.beats) - 0.06);
-            film.caption (cutAt + 0.1, next - 0.05, Place::band, juce::String (static_cast<int> (t.bpm)) + " BPM", t.title, t.body);
+            const Clock clock { Film::frameTime (cutAt), tempoPart.bpm };
+            const auto next = clock.bar (tempoPart.bars) - Film::leadIn;
+            film.caption (clock.start, next, "FLOW", tempoPart.title);
             cutAt = next;
         }
 
-        /* ---- back at 135: the MIDI clip and the audio out ---- */
+        /* ---- the end: the last two lines at 135 as on the first frame, leading back into it ---- */
         film.cut (cutAt, 135.0, [song] () mutable {
-            setSong (song, "robot8", "UNIT ONE", "DRY", "ENSEMBLE", "DELAY 3/16");
-            /* the fourth line without its stutter again */
-            auto edits = songState::lineEdits (song, 3);
-            edits.stutters.clear();
-            songState::setLineEdits (song, 3, edits);
-        });
-        film.shot (cutAt, 0.0, full);
-        const Clock last { cutAt, 135.0 };
-        const auto l = [&last] (double beat) { return last.beat (beat); };
-        film.showCursor (cutAt + 0.1, true);
-        film.cursorTo (cutAt + 0.1, 0.45, wordsKey);
-        film.click (l (0.6), wordsKey);
-        film.caption (cutAt + 0.2, l (7.8), Place::column, "135 BPM", "ONE NOTE PER LINE",
-            "Drag the MIDI clip into your DAW. Line 1 plays on C1, line 2 on C#1, and so on.");
-        film.cursorTo (l (2.2), 0.6, *film.key ("DRAG MIDI CLIP"));
-        film.cursorTo (l (7.0), 0.4, outKey);
-        film.click (l (7.8), outKey);
-        film.cursorTo (l (8.4), 0.45, *film.key ("DRAG AUDIO"));
-        film.caption (l (8.2), l (15.4), Place::column, "OUT", "DRAG AUDIO", "Or drag the vocal out as a WAV file at the tempo of your set.");
-
-        /* ---- the end card over the next round ---- */
-        film.showCursor (l (15.0), false);
-        film.endCard (l (15.6));
-        film.fadeOut (l (20.0), 3.0);
-        return l (20.0) + 3.2;
+            setSound (song, "robot8", "UNIT ONE", "DRY", "NONE", "NONE");
+            song.setProperty (ids::lyrics, typedLyrics(), nullptr);
+        }, 3);
+        showPage (cutAt, "WORDS");
+        const Clock last { Film::frameTime (cutAt), 135.0 };
+        followLamp (last, 0, 2, wordsShot);
+        film.endCard (last.start);
+        return last.bar (2) - Film::leadIn;
     }
 }

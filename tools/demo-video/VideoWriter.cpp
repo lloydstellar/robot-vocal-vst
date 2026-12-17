@@ -13,6 +13,7 @@
 #include "VideoWriter.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -241,10 +242,14 @@ juce::Image readVideoFrame (const juce::File& file, double seconds)
     reader->GetCurrentMediaType (stream, &current);
     UINT32 w = 0, h = 0;
     MFGetAttributeSize (current.Get(), MF_MT_FRAME_SIZE, &w, &h);
-    /* H.264 codes whole macroblocks: the picture itself may be smaller than the frame */
+    const auto frameHeight = h;
+    /* H.264 codes whole macroblocks: the picture itself may be smaller than the frame, and its rows longer */
     MFVideoArea aperture {};
     if (SUCCEEDED (current->GetBlob (MF_MT_MINIMUM_DISPLAY_APERTURE, reinterpret_cast<UINT8*> (&aperture), sizeof (aperture), nullptr)))
+    {
+        w = std::min (w, static_cast<UINT32> (aperture.Area.cx));
         h = std::min (h, static_cast<UINT32> (aperture.Area.cy));
+    }
 
     PROPVARIANT position;
     InitPropVariantFromInt64 (static_cast<LONGLONG> (seconds * unitsPerSecond), &position);
@@ -263,18 +268,24 @@ juce::Image readVideoFrame (const juce::File& file, double seconds)
             continue;
         ComPtr<IMFMediaBuffer> buffer;
         sample->ConvertToContiguousBuffer (&buffer);
-        BYTE* data = nullptr;
+        BYTE* first = nullptr;
         DWORD length = 0;
-        buffer->Lock (&data, nullptr, &length);
+        if (FAILED (buffer->Lock (&first, nullptr, &length)) || length < frameHeight * w * 4)
+            return {};
+        /* the rows may be longer than the picture is wide: the buffer holds the frame's rows, top down */
+        const auto pitch = static_cast<LONG> (length / frameHeight);
         juce::Image image (juce::Image::RGB, static_cast<int> (w), static_cast<int> (h), false, juce::SoftwareImageType());
         {
             const juce::Image::BitmapData pixels (image, juce::Image::BitmapData::writeOnly);
-            for (UINT32 y = 0; y < h && (y + 1) * w * 4 <= length; ++y)
+            for (UINT32 y = 0; y < h; ++y)
+            {
+                const auto* row = first + static_cast<std::ptrdiff_t> (y) * pitch;
                 for (UINT32 x = 0; x < w; ++x)
                 {
-                    const auto* p = data + (y * w + x) * 4;
+                    const auto* p = row + x * 4;
                     pixels.setPixelColour (static_cast<int> (x), static_cast<int> (y), juce::Colour (p[2], p[1], p[0]));
                 }
+            }
         }
         buffer->Unlock();
         return image;

@@ -23,32 +23,47 @@ namespace
     }
 
     /** Lays out wrapped text from [x, y] and draws it; returns its height. */
-    float drawWrapped (juce::Graphics& g, const juce::String& text, const juce::Font& font, juce::Colour colour, float x, float y, float width,
-        juce::Justification justification = juce::Justification::left)
+    float drawWrapped (juce::Graphics& g, const juce::String& text, const juce::Font& font, juce::Colour colour, float x, float y, float width)
     {
         if (text.isEmpty())
             return 0.0f;
         juce::AttributedString s;
         s.append (text, font, colour);
         s.setWordWrap (juce::AttributedString::byWord);
-        s.setJustification (justification);
-        s.setLineSpacing (font.getHeight() * 0.12f);
+        s.setLineSpacing (font.getHeight() * 0.04f);
         juce::TextLayout layout;
         layout.createLayout (s, width);
         layout.draw (g, { x, y, width, layout.getHeight() });
         return layout.getHeight();
     }
 
-    /** Fades in over [in] seconds from [start] and out over [out] seconds before [end]. */
+    /** Fades in over [in] seconds from [start] (at once from the first frame) and out over [out] seconds before [end]. */
     float fadeWindow (double t, double start, double end, double in, double out)
     {
         if (t < start || t >= end)
             return 0.0f;
-        return static_cast<float> (juce::jmin (1.0, (t - start) / in, (end - t) / out));
+        const auto rise = start <= 0.0 ? 1.0 : (t - start) / in;
+        return static_cast<float> (juce::jmin (1.0, rise, (end - t) / out));
+    }
+
+    juce::AffineTransform tileTransform (const Film::Tile& tile)
+    {
+        const float scale = tile.view.getWidth() / tile.camera.getWidth();
+        return juce::AffineTransform::translation (-tile.camera.getX(), -tile.camera.getY()).scaled (scale).translated (tile.view.getX(), tile.view.getY());
+    }
+
+    void stopFocusOnClick (juce::Component& c)
+    {
+        c.setMouseClickGrabsKeyboardFocus (false);
+        for (auto* child : c.getChildren())
+            stopFocusOnClick (*child);
     }
 
     const juce::Colour background { 0xff0b0b0a };
-    const juce::Colour bodyText = colour::legend.interpolatedWith (colour::legendDim, 0.3f);
+    const juce::Colour bodyText = colour::legend.interpolatedWith (colour::legendDim, 0.25f);
+
+    /* the captions: a column clear of the app's buttons at the right and of its text at the top */
+    constexpr float captionX = 110.0f, captionWidth = 830.0f, captionTop = 300.0f;
 }
 
 juce::Optional<juce::AudioPlayHead::PositionInfo> Film::Head::getPosition() const
@@ -73,17 +88,19 @@ Film::Film()
     editor.reset (processor.createEditorAndMakeActive());
 
     /*
-     * The panel's help line says what the control under the mouse does. To let
-     * the film's cursor point at controls, the editor gets a window far off the
-     * screen that never takes the focus, and the film moves a mouse over it in
-     * JUCE's own events; the real mouse is never touched.
+     * The panel's help line says what the control under the mouse does, and
+     * some controls act on the mouse themselves. To let the film's cursor work
+     * them, the editor gets a window far off the screen that never takes the
+     * focus, and the film moves a mouse over it in JUCE's own events; the real
+     * mouse is never touched. A click there takes no keyboard focus either.
      */
     editor->setTopLeftPosition (-20'000, -20'000);
     editor->addToDesktop (juce::ComponentPeer::windowIsTemporary | juce::ComponentPeer::windowIgnoresKeyPresses);
     editor->setVisible (true);
+    stopFocusOnClick (*editor);
     pump (300);
 
-    firstShot = { { 440.0f, 70.0f, 1424.0f, 940.0f }, { 0.0f, 0.0f, 1000.0f, 660.0f } };
+    firstShot = { { { 40.0f, 700.0f, 1000.0f, 660.0f }, { 0.0f, 0.0f, 1000.0f, 660.0f } } };
 }
 
 Film::~Film()
@@ -96,11 +113,11 @@ double Film::frameTime (double time) { return std::ceil (time * fps - 1e-6) / fp
 
 void Film::at (double time, std::function<void()> action, bool wait) { events.push_back ({ time, std::move (action), wait }); }
 
-void Film::shot (double time, double duration, Shot target) { shots.push_back ({ time, duration, target }); }
+void Film::shot (double time, double duration, Shot target) { shots.push_back ({ time, duration, std::move (target) }); }
 
-void Film::caption (double start, double end, Place place, juce::String kicker, juce::String title, juce::String body)
+void Film::caption (double start, double end, juce::String kicker, juce::String title, juce::String body)
 {
-    captions.push_back ({ start, end, place, std::move (kicker), std::move (title), std::move (body) });
+    captions.push_back ({ start, end, std::move (kicker), std::move (title), std::move (body) });
 }
 
 void Film::cursorTo (double time, double duration, Target target) { cursorMoves.push_back ({ time, duration, std::move (target), {} }); }
@@ -129,32 +146,91 @@ void Film::click (double time, juce::Button& button, bool wait)
     }, wait);
 }
 
-void Film::clickAt (double time, Target target, std::function<void()> action, bool wait)
+void Film::press (double time, Target target, bool wait)
 {
-    clicks.push_back ({ time, std::move (target), {} });
-    at (time + 0.1, std::move (action), wait);
+    auto point = std::make_shared<juce::Point<float>>();
+    clicks.push_back ({ time, target, {} });
+    at (time, [this, target, point] {
+        *point = target();
+        mouseAt (*point, true);
+        pump (5);
+    });
+    at (time + 0.1, [this, point] {
+        mouseAt (*point, false);
+        pump (5);
+    }, wait);
 }
 
-double Film::type (double start, double charsPerSecond, const juce::String& text)
+void Film::drag (double time, double duration, Target from, Target to, bool wait)
 {
-    auto t = start;
-    typingFrom = start;
+    clicks.push_back ({ time, from, {} });
+    at (time, [this, from] {
+        mouseAt (from(), true);
+        pump (5);
+    });
+    cursorTo (time, duration, to);
+    at (time + duration + 1.0 / fps, [this, to] {
+        mouseAt (to(), false);
+        pump (5);
+    }, wait);
+}
+
+void Film::wheel (double time, Target target, int notches, double spacing, bool wait)
+{
+    for (int i = 0; i < std::abs (notches); ++i)
+        at (time + spacing * i, [this, target, up = notches > 0] {
+            if (auto* peer = editor->getPeer())
+            {
+                juce::MouseWheelDetails details;
+                details.deltaX = 0.0f;
+                details.deltaY = up ? 0.25f : -0.25f;
+                details.isReversed = false;
+                details.isSmooth = false;
+                details.isInertial = false;
+                peer->handleMouseWheel (juce::MouseInputSource::InputSourceType::mouse, target(), juce::Time::currentTimeMillis(), details);
+            }
+            pump (5);
+        }, wait && i == std::abs (notches) - 1);
+}
+
+LyricsEditor& Film::lyrics() { return *all<LyricsEditor>().front(); }
+
+juce::Rectangle<float> Film::lyricsArea (const juce::String& text)
+{
+    auto& l = lyrics();
+    if (text.isEmpty())
+        return editor->getLocalArea (&l, l.getCaretRectangleForCharIndex (l.getTotalNumChars())).toFloat();
+    const int from = l.getText().indexOf (text);
+    if (from < 0)
+        return areaOf (l).withSizeKeepingCentre (2.0f, 2.0f);
+    const auto bounds = l.getTextBounds ({ from, from + text.length() }).getBounds();
+    return editor->getLocalArea (&l, bounds).toFloat();
+}
+
+double Film::typeOver (double start, double charsPerSecond, const juce::String& old, const juce::String& text)
+{
+    clicks.push_back ({ start, [this, old] { return lyricsArea (old).getCentre(); }, {} });
+    at (start, [this, old] {
+        auto& l = lyrics();
+        const int from = old.isEmpty() ? l.getTotalNumChars() : l.getText().indexOf (old);
+        if (from >= 0)
+            l.setHighlightedRegion ({ from, from + old.length() });
+        else
+            std::cerr << "warning: no \"" << old << "\" in the lyrics" << std::endl;
+    });
+    auto t = start + 0.35;
     for (const auto c : text)
     {
-        const auto s = juce::String::charToString (c);
-        at (t, [this, s] {
-            auto* page = all<WordsPage>().front();
-            auto* lyrics = all<juce::TextEditor> (page).front();
-            lyrics->moveCaretToEnd();
-            lyrics->insertTextAtCaret (s);
-        });
-        t += (0.55 + 0.9 * random.nextDouble()) / charsPerSecond * (c == '\n' ? 3.0 : 1.0);
+        at (t, [this, s = juce::String::charToString (c)] { lyrics().insertTextAtCaret (s); });
+        t += (0.55 + 0.9 * random.nextDouble()) / charsPerSecond * (c == ' ' ? 1.6 : 1.0);
     }
-    typingTo = t;
+    typing.emplace_back (start, t);
     return t;
 }
 
-void Film::cut (double time, double bpm, std::function<void()> setup, bool startPreview)
+void Film::carryClip (double start, double end) { carrying.emplace_back (start, end); }
+
+void Film::cut (double time, double bpm, std::function<void()> setup, int barsIn)
 {
     const auto t = frameTime (time);
     cuts.push_back (t);
@@ -167,17 +243,18 @@ void Film::cut (double time, double bpm, std::function<void()> setup, bool start
         /* the processor reads the tempo from the play head */
         process (blockSize, nullptr, nullptr);
     }, true);
-    if (startPreview)
-        at (t, [this] { processor.setPreview (true); });
+    at (t, [this, bpm, barsIn] {
+        /* PREVIEW starts a beat before the first line's bar line, and is heard a latency after it plays */
+        processor.setPreview (true);
+        const auto beat = 60.0 / bpm;
+        const auto preroll = beat * (1 + 4 * barsIn) + PluginProcessor::latencySeconds - leadIn;
+        process (static_cast<int> (std::lround (preroll * sampleRate)), nullptr, nullptr);
+        /* the panel's lamps and display catch up with what plays */
+        pump (60);
+    });
 }
 
 void Film::endCard (double time) { endCardTime = time; }
-
-void Film::fadeOut (double time, double duration)
-{
-    fadeStart = time;
-    fadeLength = duration;
-}
 
 juce::Button* Film::key (const juce::String& text, juce::Component* within)
 {
@@ -242,10 +319,12 @@ void Film::waitForRender()
     }
 }
 
-void Film::moveMouse (juce::Point<float> onPanel)
+void Film::mouseAt (juce::Point<float> onPanel, bool down)
 {
+    mouseDown = down;
     if (auto* peer = editor->getPeer())
-        peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, onPanel, juce::ModifierKeys(), juce::MouseInputSource::defaultPressure,
+        peer->handleMouseEvent (juce::MouseInputSource::InputSourceType::mouse, onPanel,
+            down ? juce::ModifierKeys (juce::ModifierKeys::leftButtonModifier) : juce::ModifierKeys(), juce::MouseInputSource::defaultPressure,
             juce::MouseInputSource::defaultOrientation, juce::Time::currentTimeMillis());
 }
 
@@ -258,8 +337,13 @@ Film::Shot Film::shotAt (double t) const
             current = m.to;
         else if (t >= m.start)
         {
+            if (m.to.size() != current.size())
+                return m.to;
             const auto k = easeInOut (static_cast<float> ((t - m.start) / m.duration));
-            return { mix (current.view, m.to.view, k), mix (current.camera, m.to.camera, k) };
+            Shot between;
+            for (std::size_t i = 0; i < current.size(); ++i)
+                between.push_back ({ mix (current[i].view, m.to[i].view, k), mix (current[i].camera, m.to[i].camera, k) });
+            return between;
         }
         else
             break;
@@ -295,7 +379,7 @@ float Film::cursorAlpha (double t) const
     {
         if (t < time)
             break;
-        const auto k = static_cast<float> (juce::jmin (1.0, (t - time) / 0.25));
+        const auto k = static_cast<float> (juce::jmin (1.0, (t - time) / 0.2));
         alpha = visible ? juce::jmax (alpha, k) : juce::jmin (alpha, 1.0f - k);
     }
     return alpha;
@@ -312,12 +396,15 @@ float Film::gainAt (double t) const
         else if (t >= c && t < c + 0.004)
             gain *= static_cast<float> ((t - c) / 0.004);
     }
-    if (fadeStart >= 0.0 && t > fadeStart)
-    {
-        const auto k = static_cast<float> (juce::jmax (0.0, 1.0 - (t - fadeStart) / fadeLength));
-        gain *= k * k;
-    }
     return gain;
+}
+
+std::optional<juce::Point<float>> Film::toFrame (juce::Point<float> onPanel, const Shot& s) const
+{
+    for (const auto& tile : s)
+        if (tile.camera.contains (onPanel))
+            return onPanel.transformedBy (tileTransform (tile));
+    return std::nullopt;
 }
 
 bool Film::render (const juce::File& out, double length, const std::vector<double>& stills)
@@ -340,7 +427,7 @@ bool Film::render (const juce::File& out, double length, const std::vector<doubl
         }
     }
 
-    const int frames = static_cast<int> (std::ceil (length * fps));
+    const int frames = static_cast<int> (std::ceil (length * fps - 1e-6));
     const auto totalSamples = static_cast<int> (std::llround (static_cast<double> (frames) * sampleRate / fps));
     juce::AudioBuffer<float> track (2, totalSamples);
     track.clear();
@@ -376,11 +463,11 @@ bool Film::render (const juce::File& out, double length, const std::vector<doubl
             writer->addAudio (left, right, count);
         produced = target;
 
-        /* the mouse over the panel, for its help line; then the panel's timer reads what plays */
+        /* the mouse over the panel, for its help line and for a drag; then the panel's timer reads what plays */
         const auto mouse = cursorAt (t);
         if (cursorAlpha (t) > 0.0f && mouse != lastMouse)
         {
-            moveMouse (mouse);
+            mouseAt (mouse, mouseDown);
             lastMouse = mouse;
         }
         pump (36);
@@ -432,126 +519,117 @@ void Film::paintFrame (juce::Image& frame, double t)
     const auto s = shotAt (t);
 
     g.fillAll (background);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1c1c1a), s.view.getCentre(), background, s.view.getCentre() + juce::Point<float> (1100.0f, 0.0f), true));
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1d1c19), width / 2.0f, 1000.0f, background, width / 2.0f, 2000.0f, true));
     g.fillAll();
-    juce::DropShadow (juce::Colours::black.withAlpha (0.7f), 60, { 0, 20 }).drawForRectangle (g, s.view.toNearestInt());
-
-    const float scale = s.view.getWidth() / s.camera.getWidth();
-    const auto toFrame = juce::AffineTransform::translation (-s.camera.getX(), -s.camera.getY()).scaled (scale).translated (s.view.getX(), s.view.getY());
-    {
-        juce::Graphics::ScopedSaveState save (g);
-        juce::Path clip;
-        clip.addRoundedRectangle (s.view, 10.0f);
-        g.reduceClipRegion (clip);
-        g.addTransform (toFrame);
-        editor->paintEntireComponent (g, true);
-
-        /* the caret while the lyrics are typed: the window never has the focus, so the text field does not draw its own */
-        if (t >= typingFrom && t < typingTo + 0.8)
-        {
-            auto* page = all<WordsPage>().front();
-            auto* lyrics = all<juce::TextEditor> (page).front();
-            if (lyrics->isShowing() && (t < typingTo || std::fmod (t - typingTo, 0.6) < 0.3))
-            {
-                const auto caret = editor->getLocalArea (lyrics, lyrics->getCaretRectangleForCharIndex (lyrics->getCaretPosition())).toFloat();
-                g.setColour (colour::legend);
-                g.fillRect (caret.withWidth (2.0f));
-            }
-        }
-    }
-    g.setColour (juce::Colour (0xff2c2b28));
-    g.drawRoundedRectangle (s.view.expanded (0.5f), 10.5f, 1.0f);
-
-    /* the end card darkens the panel */
-    if (endCardTime >= 0.0 && t >= endCardTime)
-    {
-        g.setColour (background.withAlpha (0.97f * easeInOut (static_cast<float> ((t - endCardTime) / 0.8))));
-        g.fillAll();
-    }
+    for (const auto& tile : s)
+        paintTile (g, tile, t);
 
     for (const auto& c : clicks)
         if (t >= c.time && t < c.time + 0.4)
         {
             if (! c.at.has_value())
                 c.at = c.target();
-            const auto k = static_cast<float> ((t - c.time) / 0.4);
-            const auto centre = c.at->transformedBy (toFrame);
-            const float r = 10.0f + 22.0f * k;
-            g.setColour (juce::Colours::white.withAlpha (0.55f * (1.0f - k)));
-            g.drawEllipse (centre.x - r, centre.y - r, 2.0f * r, 2.0f * r, 2.5f);
+            if (const auto centre = toFrame (*c.at, s))
+            {
+                const auto k = static_cast<float> ((t - c.time) / 0.4);
+                const float r = 14.0f + 30.0f * k;
+                g.setColour (juce::Colours::white.withAlpha (0.6f * (1.0f - k)));
+                g.drawEllipse (centre->x - r, centre->y - r, 2.0f * r, 2.0f * r, 3.0f);
+            }
         }
     if (const auto alpha = cursorAlpha (t); alpha > 0.0f)
     {
-        const auto at = cursorAt (t).transformedBy (toFrame);
-        if (s.view.expanded (4.0f).contains (at))
-            paintCursor (g, at, alpha);
+        /* a clip carried out of the panel goes on off the tiles, at the scale of the first tile */
+        const auto carried = std::any_of (carrying.begin(), carrying.end(), [t] (const auto& c) { return t >= c.first && t < c.second; });
+        auto at = toFrame (cursorAt (t), s);
+        if (! at.has_value() && carried && ! s.empty())
+            at = cursorAt (t).transformedBy (tileTransform (s.front()));
+        if (at.has_value())
+        {
+            if (carried)
+                paintClip (g, *at, alpha);
+            paintCursor (g, *at, alpha);
+        }
     }
 
     for (const auto& c : captions)
         if (t >= c.start && t < c.end)
-            paintCaption (g, c, t, s);
+            paintCaption (g, c, t);
     if (endCardTime >= 0.0 && t >= endCardTime)
         paintEndCard (g, t);
 }
 
-void Film::paintCaption (juce::Graphics& g, const Caption& c, double t, const Shot& s) const
+void Film::paintTile (juce::Graphics& g, const Tile& tile, double t)
 {
-    const auto alpha = fadeWindow (t, c.start, c.end, 0.35, 0.25);
-    const float rise = 14.0f * (1.0f - easeInOut (static_cast<float> ((t - c.start) / 0.35)));
-    float x = 72.0f, y = 330.0f + rise, w = 330.0f;
-    float titleSize = 54.0f, bodySize = 29.0f, bodyWidth = w;
-    if (c.place == Place::band)
+    juce::DropShadow (juce::Colours::black.withAlpha (0.75f), 50, { 0, 18 }).drawForRectangle (g, tile.view.toNearestInt());
     {
-        x = s.view.getX() + 8.0f;
-        y = s.view.getBottom() + 44.0f + rise;
-        w = s.view.getWidth() - 16.0f;
-        titleSize = 60.0f;
-        bodySize = 31.0f;
-        bodyWidth = juce::jmin (w, 1180.0f);
+        juce::Graphics::ScopedSaveState save (g);
+        juce::Path clip;
+        clip.addRoundedRectangle (tile.view, 16.0f);
+        g.reduceClipRegion (clip);
+        g.addTransform (tileTransform (tile));
+        editor->paintEntireComponent (g, true);
+
+        /* the caret while the lyrics are typed: the window never has the focus, so the text field does not draw its own */
+        for (const auto& [from, to] : typing)
+            if (t >= from && t < to + 0.8)
+            {
+                auto& l = lyrics();
+                if (l.isShowing() && (t < to || std::fmod (t - to, 0.6) < 0.3))
+                {
+                    const auto caret = editor->getLocalArea (&l, l.getCaretRectangleForCharIndex (l.getCaretPosition())).toFloat();
+                    g.setColour (colour::legend);
+                    g.fillRect (caret.withWidth (1.5f));
+                }
+            }
     }
-    y += drawWrapped (g, c.kicker, legend (22.0f, Weight::bold, 0.18f), colour::amber.withAlpha (alpha), x, y, w);
-    y += 8.0f;
-    y += drawWrapped (g, c.title, legend (titleSize, Weight::bold, 0.03f), colour::legend.withAlpha (alpha), x, y, w);
+    g.setColour (juce::Colour (0xff34322d));
+    g.drawRoundedRectangle (tile.view.expanded (0.5f), 16.5f, 1.5f);
+}
+
+void Film::paintCaption (juce::Graphics& g, const Caption& c, double t) const
+{
+    const auto alpha = fadeWindow (t, c.start, c.end, 0.15, 0.12);
+    const float rise = c.start <= 0.0 ? 0.0f : 16.0f * (1.0f - easeInOut (static_cast<float> ((t - c.start) / 0.2)));
+    float y = captionTop + rise;
+    y += drawWrapped (g, c.kicker, legend (40.0f, Weight::bold, 0.16f), colour::amber.withAlpha (alpha), captionX, y, captionWidth);
     y += 14.0f;
-    drawWrapped (g, c.body, body (bodySize, Weight::medium), bodyText.withAlpha (alpha), x, y, bodyWidth);
+    y += drawWrapped (g, c.title, legend (86.0f, Weight::bold, 0.01f), colour::legend.withAlpha (alpha), captionX, y, captionWidth);
+    y += 18.0f;
+    drawWrapped (g, c.body, body (46.0f, Weight::medium), bodyText.withAlpha (alpha), captionX, y, captionWidth);
 }
 
 void Film::paintEndCard (juce::Graphics& g, double t) const
 {
-    const auto appear = [&] (double delay) { return easeInOut (static_cast<float> ((t - endCardTime - delay) / 0.5)); };
-    const float centre = width / 2.0f;
-
-    auto a = appear (0.3);
-    drawWrapped (g, "ROBOT VOCAL", legend (112.0f, Weight::bold, 0.12f), colour::legend.withAlpha (a), 0.0f, 170.0f + 12.0f * (1.0f - a),
-        static_cast<float> (width), juce::Justification::centred);
+    const auto appear = [&] (double delay) { return easeInOut (static_cast<float> ((t - endCardTime - delay) / 0.3)); };
+    auto a = appear (0.0);
+    float y = captionTop - 40.0f + 16.0f * (1.0f - a);
+    y += drawWrapped (g, "ROBOT VOCAL 0.2", legend (104.0f, Weight::bold, 0.06f), colour::legend.withAlpha (a), captionX, y, captionWidth);
+    a = appear (0.25);
+    y += 22.0f;
+    y += drawWrapped (g, "Free. Windows, macOS, Linux.", body (54.0f, Weight::medium), bodyText.withAlpha (a), captionX, y, captionWidth);
     a = appear (0.5);
-    drawWrapped (g, "Type lyrics. It raps them on the beat.", body (36.0f, Weight::medium), bodyText.withAlpha (a), 0.0f, 318.0f,
-        static_cast<float> (width), juce::Justification::centred);
+    y += 26.0f;
+    drawWrapped (g, "lloydstellar.nl", legend (64.0f, Weight::bold, 0.04f), colour::amber.withAlpha (a), captionX, y, captionWidth);
+}
 
-    struct Row
-    {
-        const char* label;
-        const char* text;
-    };
-    const Row rows[] {
-        { "WINDOWS", "VST3" },
-        { "MACOS 11 OR LATER", "VST3 and AU, Apple Silicon and Intel" },
-        { "LINUX 64-BIT", "VST3 and LV2, x86_64" },
-        { "ANDROID", "A free app: set the tempo, pick a flow and a voice and preview it over example beats. Save a WAV loop or send the vocal straight to Ableton Live with LA2L." },
-    };
-    float y = 452.0f;
-    for (std::size_t i = 0; i < std::size (rows); ++i)
-    {
-        a = appear (0.8 + 0.15 * static_cast<double> (i));
-        if (i == 3)
-            y += 26.0f;
-        drawWrapped (g, rows[i].label, legend (24.0f, Weight::bold, 0.16f), colour::amber.withAlpha (a), centre - 560.0f, y + 6.0f, 500.0f,
-            juce::Justification::right);
-        y += juce::jmax (52.0f, drawWrapped (g, rows[i].text, body (33.0f, Weight::medium), colour::legend.withAlpha (a), centre - 20.0f, y, 640.0f) + 14.0f);
-    }
-    a = appear (1.6);
-    drawWrapped (g, "lloydstellar.nl", legend (30.0f, Weight::semiBold, 0.08f), colour::legendDim.withAlpha (a), 0.0f, 950.0f,
-        static_cast<float> (width), juce::Justification::centred);
+void Film::paintClip (juce::Graphics& g, juce::Point<float> at, float alpha) const
+{
+    /* a MIDI clip as a host draws one: a bar of notes, one for each line, each a key higher */
+    const juce::Rectangle<float> clip { at.x + 26.0f, at.y + 26.0f, 250.0f, 120.0f };
+    g.setColour (juce::Colours::black.withAlpha (0.4f * alpha));
+    g.fillRoundedRectangle (clip.translated (4.0f, 6.0f), 10.0f);
+    g.setColour (juce::Colour (0xff23211d).withAlpha (0.95f * alpha));
+    g.fillRoundedRectangle (clip, 10.0f);
+    g.setColour (colour::amber.withAlpha (alpha));
+    g.drawRoundedRectangle (clip, 10.0f, 3.0f);
+    auto header = clip.reduced (12.0f, 8.0f);
+    g.setFont (legend (20.0f, Weight::bold, 0.12f));
+    g.drawText ("ROBOT VOCAL", header.removeFromTop (24.0f), juce::Justification::centredLeft);
+    const auto notes = header.reduced (0.0f, 6.0f);
+    const float w = notes.getWidth() / 4.0f;
+    for (int i = 0; i < 4; ++i)
+        g.fillRoundedRectangle (notes.getX() + w * static_cast<float> (i) + 2.0f, notes.getBottom() - 10.0f - 14.0f * static_cast<float> (i), w - 4.0f, 10.0f, 2.0f);
 }
 
 void Film::paintCursor (juce::Graphics& g, juce::Point<float> at, float alpha) const
@@ -565,11 +643,11 @@ void Film::paintCursor (juce::Graphics& g, juce::Point<float> at, float alpha) c
     arrow.lineTo (8.4f, 15.0f);
     arrow.lineTo (15.0f, 15.0f);
     arrow.closeSubPath();
-    const auto place = juce::AffineTransform::scale (1.35f).translated (at);
+    const auto place = juce::AffineTransform::scale (2.0f).translated (at);
     g.setColour (juce::Colours::black.withAlpha (0.35f * alpha));
-    g.fillPath (arrow, place.translated (2.0f, 3.0f));
+    g.fillPath (arrow, place.translated (3.0f, 4.0f));
     g.setColour (juce::Colours::white.withAlpha (alpha));
     g.fillPath (arrow, place);
     g.setColour (juce::Colours::black.withAlpha (alpha));
-    g.strokePath (arrow, juce::PathStrokeType (1.6f, juce::PathStrokeType::mitered), place);
+    g.strokePath (arrow, juce::PathStrokeType (2.0f, juce::PathStrokeType::mitered), place);
 }
