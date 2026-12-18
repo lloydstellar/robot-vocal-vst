@@ -324,7 +324,8 @@ namespace rv
                 s.silent = silent;
                 spans.push_back (s);
             }
-            const std::vector<float> speech (filtered.begin(), filtered.end());
+            std::vector<float> speech (filtered.size());
+            std::transform (filtered.begin(), filtered.end(), speech.begin(), [] (double v) { return static_cast<float> (v); });
             const auto encoded = chip::encode (speech, chip::rate / encodeRate, spans, chip::Tables::tms5100());
 
             Encoded out;
