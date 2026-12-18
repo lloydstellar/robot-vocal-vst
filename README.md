@@ -35,9 +35,10 @@ its own flow.
 
 ## Voices and effects
 
-49 voices in six banks: formant voices, 8-bit home computer voices, the Klatt
+50 voices in six banks: formant voices, 8-bit home computer voices, the Klatt
 voices of whackintalk, Flite's kal, the TMS5100 speech chip of a 1978 talking
-spelling toy, and eSpeak NG with its robosoft and klatt variants. After the
+spelling toy, and eSpeak NG with its robosoft and klatt variants. SPELLER II
+feeds the chip from Kitten TTS, a small neural voice run by ONNX Runtime. After the
 voice come a robot effect (vocoders, talkboxes, speech chips), movement and
 room, all in time with the song.
 
@@ -134,7 +135,8 @@ Run it without arguments for the flows and voices.
 ## Licence
 
 GPL-3.0, see LICENSE. eSpeak NG is GPL-3.0 as well. JUCE 9 is used under the
-AGPL-3.0; Flite, CMUdict, MAME's TMS5110 tables, whackintalk, the update check
-(MIT) and the Barlow and DSEG fonts have their own licences. All of these are
+AGPL-3.0; Flite, CMUdict, MAME's TMS5110 tables, whackintalk, Kitten TTS
+(Apache-2.0), ONNX Runtime and the update check (MIT) and the Barlow and DSEG
+fonts have their own licences. All of these are
 in `licenses/`, which every download carries next to LICENSE.txt.
 `third_party/README.md` lists what was changed in the speech engines.
