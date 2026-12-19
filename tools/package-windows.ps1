@@ -1,7 +1,7 @@
 # Packs the Release build into the zip for the download page: the whole Robot Vocal.vst3 bundle,
 # INSTALL.txt, the manual and the licences, in a folder named after the version, as the macOS
-# and Linux workflows pack theirs. The ESPEAK NG voices read their data from inside the bundle, so the
-# bundle is checked before it is packed and the zip after it: a zip without that data does not go out.
+# and Linux workflows pack theirs. The ESPEAK NG voices and SPELLER II read their data from inside the bundle,
+# so the bundle is checked before it is packed and the zip after it: a zip without that data does not go out.
 param(
     [string]$Build = "$PSScriptRoot\..\Builds\RobotVocal_artefacts\Release\VST3\Robot Vocal.vst3",
     [string]$Out = "$PSScriptRoot\..\dist"
@@ -16,7 +16,8 @@ $folder = "Robot Vocal $version Windows"
 
 # what the bundle has to hold, as paths inside it, and how many voice variants eSpeak NG comes with
 $data = "Contents/Resources/espeak-ng-data"
-$required = @("Contents/x86_64-win/Robot Vocal.vst3") + @("phondata", "phontab", "phonindex", "intonations", "en_dict", "lang/gmw/en-US" | ForEach-Object { "$data/$_" })
+$required = @("Contents/x86_64-win/Robot Vocal.vst3") + @("phondata", "phontab", "phonindex", "intonations", "en_dict", "lang/gmw/en-US" | ForEach-Object { "$data/$_" }) +
+    @("model.int8.onnx", "voices.bin", "tokens.txt", "rv-onnxruntime.dll" | ForEach-Object { "Contents/Resources/kitten/$_" })
 $variants = @(Get-ChildItem -File -LiteralPath "$root\resources\espeak-ng-data\voices\!v").Count
 
 function Test-Contents ([string[]]$paths, [string]$where)

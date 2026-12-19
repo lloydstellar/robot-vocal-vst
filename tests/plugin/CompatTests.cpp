@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -34,6 +35,9 @@ namespace
 
     const char* const lyrics = "I am the voice of the machine\nTurn the dial, push the key, robot vocal talk to me";
 
+    /** The voices 0.1 had; voices added since come after them, and no song saved with 0.1 uses one. */
+    constexpr std::size_t voicesOf01 = 49;
+
     struct Song
     {
         std::string name;
@@ -58,8 +62,9 @@ namespace
         const auto property = [] (const juce::Identifier& id, juce::var value) {
             return [id, value] (juce::ValueTree& s) { s.setProperty (id, value, nullptr); };
         };
-        for (const auto& voice : rv::VoiceRegistry::standard()->all())
-            out.push_back ({ "voice " + voice.id, property (ids::voice, juce::String (voice.id)) });
+        const auto& voices = rv::VoiceRegistry::standard()->all();
+        for (std::size_t i = 0; i < std::min (voicesOf01, voices.size()); ++i)
+            out.push_back ({ "voice " + voices[i].id, property (ids::voice, juce::String (voices[i].id)) });
         for (const auto& robot : rv::robotPresets::robots())
             out.push_back ({ "robot " + robot.id, property (ids::effect, juce::String (robot.id)) });
         for (const auto& motion : rv::robotPresets::motions())

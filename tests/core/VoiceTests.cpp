@@ -6,6 +6,8 @@
 #include "render/Renderer.h"
 #include "voice/chip/Chip.h"
 #include "voice/formant/FormantEngine.h"
+#include "voice/kitten/Kitten.h"
+#include "voice/kitten/KittenSpell.h"
 #include "voice/native/NativeVoices.h"
 #include "score/Scale.h"
 #include "voice/retro/Retro.h"
@@ -437,6 +439,42 @@ TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and
     everyVoice (*flite, "flite");
     everyVoice (SpellEngine (flite, "flite/kal"), "chip");
     everyVoice (EspeakEngine(), "espeak");
+    kitten::setDataPath (RV_KITTEN_DATA);
+    everyVoice (KittenSpellEngine(), "kitten");
+}
+
+TEST_CASE ("Kitten says a line in the same steps and the same samples every time", "[voices]")
+{
+    kitten::setDataPath (RV_KITTEN_DATA);
+    REQUIRE (kitten::ready());
+    const auto tokens = [] (std::u32string text) {
+        std::vector<std::int64_t> out { 0 };
+        for (auto c : text)
+            out.push_back (kitten::token (c));
+        out.push_back (0);
+        return out;
+    };
+    const auto line = tokens (U"sp\u02c8\u025bl \u026at \u02c8a\u028at.\u2026");
+    REQUIRE (std::find (line.begin(), line.end(), -1) == line.end());
+    const auto first = kitten::speak (line, kitten::toySpeaker, 14, 0.8f);
+    /* the steps Kitten's own Python front end gets for "spell it out" */
+    CHECK (first.steps == std::vector<int> { 29, 4, 2, 3, 3, 2, 2, 2, 1, 2, 4, 3, 4, 8, 3, 1, 1 });
+    CHECK (first.samples.size() == 74 * kitten::step);
+    /* the model draws random noise: a line must get the same noise whatever was said before it */
+    kitten::forget();
+    kitten::speak (tokens (U"\u02c8a\u026a.\u2026"), kitten::toySpeaker, 4, 1.0f);
+    kitten::forget();
+    CHECK (kitten::speak (line, kitten::toySpeaker, 14, 0.8f).samples == first.samples);
+}
+
+TEST_CASE ("SPELLER II comes after every voice of 0.2 and skips the clarity chain", "[voices]")
+{
+    const auto& all = VoiceRegistry::standard()->all();
+    REQUIRE_FALSE (all.empty());
+    CHECK (all.back().id == "kitten/speller");
+    CHECK (all.back().name == "SPELLER II");
+    CHECK_FALSE (all.back().clarity);
+    CHECK (std::all_of (all.begin(), all.end() - 1, [] (const VoiceInfo& v) { return v.clarity; }));
 }
 
 namespace

@@ -9,6 +9,7 @@
 #include "text/TextUtil.h"
 #include "render/Renderer.h"
 #include "voice/VoiceEngine.h"
+#include "voice/kitten/Kitten.h"
 #include "voice/native/NativeVoices.h"
 
 #include <fstream>
@@ -61,6 +62,7 @@ int main (int argc, char* argv[])
     try
     {
         rv::native::setEspeakDataPath (RV_ESPEAK_DATA);
+        rv::kitten::setDataPath (RV_KITTEN_DATA);
         const auto lexicon = rv::Lexicon::fromFile ((std::string (RV_ASSETS_DIR) + "/lexicon/cmudict.bin").c_str());
         const rv::Lyrics lyrics (lexicon);
         rv::Song song;

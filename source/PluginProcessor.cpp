@@ -2,6 +2,7 @@
 
 #include "PluginEditor.h"
 
+#include "voice/kitten/Kitten.h"
 #include "voice/native/NativeVoices.h"
 
 #include <BinaryData.h>
@@ -41,6 +42,20 @@ namespace
        #endif
     }
 
+    /** SPELLER II's model and runtime, which the build puts next to the eSpeak NG data; the tests read them from the build tree. */
+    juce::String kittenDataPath()
+    {
+        const auto binary = juce::File::getSpecialLocation (juce::File::currentExecutableFile);
+        for (const auto& resources : { binary.getParentDirectory().getParentDirectory().getChildFile ("Resources"), binary.getParentDirectory().getChildFile ("Resources") })
+            if (resources.getChildFile ("kitten").getChildFile ("model.int8.onnx").existsAsFile())
+                return resources.getChildFile ("kitten").getFullPathName();
+       #ifdef RV_KITTEN_DATA
+        return RV_KITTEN_DATA;
+       #else
+        return binary.getParentDirectory().getParentDirectory().getChildFile ("Resources").getChildFile ("kitten").getFullPathName();
+       #endif
+    }
+
     /**
      * How long to wait after the last change before rendering it: after a key
      * typed in the lyrics, a change of tempo or automation from the host long
@@ -64,6 +79,7 @@ PluginProcessor::PluginProcessor()
     const auto espeakData = espeakDataPath().toStdString();
     rv::native::setEspeakDataPath (espeakData);
     espeakFound = rv::native::espeakDataReadable (espeakData);
+    rv::kitten::setDataPath (kittenDataPath().toStdString());
     level = parameters.getRawParameterValue ("level");
     hostLink.takeSong();
     notes.reserve (1024);

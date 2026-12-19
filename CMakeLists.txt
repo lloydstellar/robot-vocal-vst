@@ -112,16 +112,16 @@ lloydstellar_add_update_check(Tests)
 target_compile_definitions(Tests PRIVATE JUCE_USE_CURL=0)
 
 # Tests read the assets and the eSpeak NG data from the source tree
-target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}"
+target_compile_definitions(Tests PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}" RV_KITTEN_DATA="${RV_KITTEN_DATA}"
     RV_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
 target_include_directories(Tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests")
 
 # A command-line renderer: lyrics in, WAV out, for listening without a DAW
 add_executable(rv-render tools/render/main.cpp)
 target_link_libraries(rv-render PRIVATE RobotVocalCore)
-target_compile_definitions(rv-render PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}")
+target_compile_definitions(rv-render PRIVATE RV_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets" RV_ESPEAK_DATA="${RV_ESPEAK_DATA}" RV_KITTEN_DATA="${RV_KITTEN_DATA}")
 
-# eSpeak NG reads its data from files: they go into the Resources folder of every plugin bundle
+# eSpeak NG reads its data from files, and SPELLER II its model and runtime: they go into the Resources folder of every plugin bundle
 # (next to the binary in an LV2 bundle, which has no Contents folder).
 # On macOS the bundle is signed again afterwards (ad hoc until there is a Developer ID), so its
 # signature covers the files added to it; Apple Silicon only loads signed code.
@@ -134,6 +134,7 @@ foreach (format ${FORMATS})
     endif ()
     add_custom_command(TARGET "${target}" POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${RV_ESPEAK_DATA}" "${resources}/espeak-ng-data"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${RV_KITTEN_DATA}" "${resources}/kitten"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/licenses" "${resources}/licenses"
         VERBATIM)
     # A Linux build has to load on distributions older than the one it was built on: the C++

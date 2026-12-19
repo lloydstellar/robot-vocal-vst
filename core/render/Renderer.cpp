@@ -248,17 +248,14 @@ namespace rv
         VocalTake render (const Song& song, const Arrangement& arrangement, const VoiceEngine& engine, double sampleRate)
         {
             const TimingPlanner planner (sampleRate);
+            const auto& voices = engine.voices();
+            const auto voice = std::find_if (voices.begin(), voices.end(), [&] (const VoiceInfo& v) { return v.id == song.voice; });
             int note = 48;
             if (song.note)
                 note = *song.note;
-            else
-                for (const auto& v : engine.voices())
-                    if (v.id == song.voice)
-                    {
-                        /* the voice's own note goes into the key; a note chosen for the song stays */
-                        note = scale::nearest (v.note, song.key);
-                        break;
-                    }
+            else if (voice != voices.end())
+                /* the voice's own note goes into the key; a note chosen for the song stays */
+                note = scale::nearest (voice->note, song.key);
 
             std::vector<TimingPlanner::Settings> settings;
             for (const auto& line : arrangement.lines)
@@ -330,7 +327,8 @@ namespace rv
             std::vector<float> dry (static_cast<std::size_t> (lead) + rendered.samples.size() + static_cast<std::size_t> (ringOut), 0.0f);
             std::copy (rendered.samples.begin(), rendered.samples.end(), dry.begin() + lead);
             const auto start = rendered.origin - lead;
-            clarity::apply (dry, start, timed, sampleRate);
+            if (voice == voices.end() || voice->clarity)
+                clarity::apply (dry, start, timed, sampleRate);
             /* the vowels come up a moment after their step, as the voice and its filters do: the take starts that much earlier */
             const auto origin = start - onsets::latency (dry, start, timed, sampleRate);
             if (! stutters.empty())
