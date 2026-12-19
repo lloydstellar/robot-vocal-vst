@@ -15,8 +15,20 @@ namespace rv
      */
     namespace native
     {
-        /** Where eSpeak NG finds its data (the folder that holds phondata); set before its first voice renders. */
+        /**
+         * Where eSpeak NG finds its data (the folder that holds phondata), in UTF-8; set before
+         * its first voice renders. eSpeak opens its files with the narrow C functions, which on
+         * Windows only find a path in ASCII, so there a path with other letters goes in by its
+         * short (8.3) name.
+         */
         void setEspeakDataPath (const std::string& path);
+
+        /**
+         * Whether eSpeak NG can read its data and its voice variants in [path]: without the data
+         * its voices are silent, and without the variants every one of them sounds like eSpeak's
+         * plain voice.
+         */
+        bool espeakDataReadable (const std::string& path);
 
         /** Flite's sample rate, or 0 when it cannot start. */
         int fliteRate();

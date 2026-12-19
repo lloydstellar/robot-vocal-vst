@@ -93,6 +93,8 @@ namespace rv
          */
         std::vector<SongNote> songNotes;
         double loopStart = 0.0, loopEnd = 0.0;
+        /** Whether lines may start before their bar line; without, every take starts on it. */
+        bool pickups = true;
 
         const ScoreLine* line (int index) const
         {
@@ -108,6 +110,12 @@ namespace rv
         std::string lyrics;
         double bpm = 120.0;
         double sampleRate = 48'000.0;
+        /** Whether a line may start a few steps before its bar line, as a rapper does; without, every line starts on it. */
+        bool pickups = true;
+        /** Every line in one bar, however many syllables it has; without, the flow gives a line the bars it needs (up to four). */
+        bool oneBarLines = false;
+        /** Whether the repeats of a stutter end where the next syllable starts; without, they run on as long as their notes. */
+        bool stuttersFit = false;
     };
 
     /** The lines of [lyrics] that are not blank, with the block each one is in. */
@@ -122,7 +130,8 @@ namespace rv
     /**
      * Renders every line of the lyrics on its own, twice when it has a pickup:
      * once with it, for a note that starts early enough, and once starting on the
-     * bar line. A line that follows the line before in its block makes way for it
+     * bar line. Without pickups (ScoreRequest::pickups) every line has the one
+     * take on its bar line. A line that follows the line before in its block makes way for it
      * as in the app: its last word ends 10 ms before the next line's first sound.
      */
     class LineRenderer

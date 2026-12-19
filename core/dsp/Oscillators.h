@@ -3,6 +3,7 @@
 #include "dsp/Biquad.h"
 
 #include <array>
+#include <utility>
 
 namespace rv
 {
@@ -20,7 +21,13 @@ namespace rv
 
         double next (double hz);
 
+        /** The song's key (rv::scale): the chord takes its third and fifth from it where it can. */
+        void setKey (int key);
+
     private:
+        /** The third and the fifth of the chord over [hz], in semitones. */
+        std::pair<int, int> chordOver (double hz);
+
         double saw (int k, double hz);
         double pulse (int k, double hz, double width);
 
@@ -30,5 +37,8 @@ namespace rv
         std::array<double, 7> phases {};
         Noise noise;
         double sinePhase = 0.0;
+        int key = 0;
+        double chordHz = 0.0;
+        std::pair<int, int> chord { 3, 7 };
     };
 }

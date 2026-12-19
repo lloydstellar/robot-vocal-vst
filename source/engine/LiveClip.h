@@ -11,6 +11,7 @@
  * starts with a bar of silence in which the first line's pickup comes in, and
  * then loops the song from the first line's bar line, with that pickup again
  * in its last beat. The notes are those of midiExport's loop, a bar later.
+ * A song without pickups needs no bar of silence: its clip is the loop.
  *
  * Other hosts get the same notes as a MIDI file (.mid), without the loop: it
  * is up to the host to loop it from its second bar.

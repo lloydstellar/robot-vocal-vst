@@ -35,4 +35,5 @@ cmake --build Builds --config Release --target Tests
 Builds\Release\Tests.exe --reporter compact          # filter with tags: [play] [steps] ...
 cmake --build Builds --config Release --target RobotVocal_VST3
 powershell -ExecutionPolicy Bypass -File tools\install.ps1
+powershell -ExecutionPolicy Bypass -File tools\package-windows.ps1   # the zip for the download page, in dist
 ```

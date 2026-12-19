@@ -1,0 +1,4 @@
+#!/bin/sh
+# Makes macOS look at the Audio Units again, so hosts see the new version without a restart.
+killall -9 AudioComponentRegistrar 2>/dev/null || true
+exit 0

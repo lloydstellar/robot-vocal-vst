@@ -56,6 +56,14 @@ int rv_espeak_init(const char *data_path)
 int rv_espeak_render(const char *voice, const char *text, int speed, int pitch, int range, short **out, const char **phoneme_events)
 {
     if (rate <= 0) return -1;
+    /*
+     * eSpeak NG carries a little of one text into the next (a word after one
+     * that ends in a voiced fricative starts differently), and the lines of a
+     * song render in parallel, in any order. A vowel spoken first leaves it as
+     * nearly every word does; the voice set after it starts the rest over.
+     */
+    if (espeak_Synth("[[a]]", 6, 0, POS_CHARACTER, 0, espeakCHARS_UTF8 | espeakPHONEMES, NULL, NULL) != EE_OK) return -3;
+    espeak_Synchronize();
     if (espeak_SetVoiceByName(voice) != EE_OK) return -2;
     espeak_SetParameter(espeakRATE, speed, 0);
     espeak_SetParameter(espeakPITCH, pitch, 0);

@@ -3,6 +3,7 @@
 #include "dsp/Effects.h"
 #include "export/WavWriter.h"
 #include "render/Renderer.h"
+#include "score/Scale.h"
 #include "voice/formant/FormantEngine.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <numbers>
+#include <tuple>
 
 using namespace rv;
 
@@ -276,4 +278,197 @@ TEST_CASE ("an effect sounds the same whatever level the engine speaks at", "[ef
         }
         CHECK (std::sqrt (difference) < 0.01);
     }
+}
+
+namespace
+{
+    /** Half a second of vowel, then three and a half of silence for the room to ring in. */
+    Channels shortVowel()
+    {
+        std::vector<float> x (static_cast<std::size_t> (rate * 4), 0.0f);
+        for (int i = 0; i < static_cast<int> (rate / 2); ++i)
+            x[static_cast<std::size_t> (i)] = static_cast<float> (vowel (i));
+        return { x };
+    }
+
+    Song withEffects (const std::string& effect, const std::string& motion, const std::string& space)
+    {
+        Song song;
+        song.effect = effect;
+        song.motion = motion;
+        song.space = space;
+        return song;
+    }
+
+    /** The energy after the vowel: what rings on. */
+    double ringing (const Channels& x)
+    {
+        double sum = 0.0;
+        for (const auto& c : x)
+            sum += rms (c, static_cast<int> (rate * 0.6), static_cast<int> (c.size()));
+        return sum;
+    }
+}
+
+TEST_CASE ("at 1 the amounts leave the robot, the movement and the room as their presets make them", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    for (const auto& [effect, motion, space] : { std::tuple { "exterminator", "autopan", "delay316" }, std::tuple { "tincan", "sweep", "gated" },
+                                                 std::tuple { "dry", "none", "pingpong18" }, std::tuple { "phase", "ensemble", "reverse" } })
+    {
+        INFO (effect << " " << motion << " " << space);
+        Channels expected = voice;
+        for (const auto* preset : { &robotPresets::robot (effect), &robotPresets::motion (motion), &robotPresets::space (space) })
+            expected = preset->apply (expected, ctx);
+        CHECK (renderer::effects (voice, ctx, withEffects (effect, motion, space)) == expected);
+    }
+}
+
+TEST_CASE ("ROBOT MIX at 0 gives the bare voice, at the level of the robot", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    auto song = withEffects ("exterminator", "none", "none");
+    const auto robot = renderer::effects (voice, ctx, song);
+    song.robotMix = 0.0;
+    const auto bare = renderer::effects (voice, ctx, song);
+    const int to = static_cast<int> (rate / 2);
+    CHECK (std::abs (rms (bare[0], 0, static_cast<int> (bare[0].size())) / rms (robot[0], 0, static_cast<int> (robot[0].size())) - 1.0) < 0.01);
+    const double gain = rms (bare[0], 0, to) / rms (voice[0], 0, to);
+    double off = 0.0;
+    for (int i = 0; i < to; ++i)
+        off = std::max (off, std::abs (bare[0][static_cast<std::size_t> (i)] - voice[0][static_cast<std::size_t> (i)] * gain));
+    CHECK (off < 1e-4);
+
+    /* half way: both, the robot at half */
+    song.robotMix = 0.5;
+    const auto half = renderer::effects (voice, ctx, song);
+    for (int i = 0; i < to; i += 997)
+        CHECK (std::abs (half[0][static_cast<std::size_t> (i)] - 0.5 * (robot[0][static_cast<std::size_t> (i)] + bare[0][static_cast<std::size_t> (i)])) < 1e-5);
+}
+
+TEST_CASE ("MOTION DEPTH at 0 leaves the voice where it is, also for a stereo movement", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    auto song = withEffects ("dry", "autopan", "none");
+    song.motionDepth = 0.0;
+    const auto still = renderer::effects (voice, ctx, song);
+    REQUIRE (still.size() == 2);
+    CHECK (still[0] == voice[0]);
+    CHECK (still[1] == voice[0]);
+    song.motionDepth = 1.0;
+    const auto moved = renderer::effects (voice, ctx, song);
+    CHECK (moved[0] != voice[0]);
+}
+
+TEST_CASE ("SPACE MIX scales what the room adds to the voice", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    auto song = withEffects ("dry", "none", "delay14");
+    const auto once = renderer::effects (voice, ctx, song);
+    song.spaceMix = 2.0;
+    const auto twice = renderer::effects (voice, ctx, song);
+    song.spaceMix = 0.0;
+    const auto none = renderer::effects (voice, ctx, song);
+    CHECK (none[0] == voice[0]);
+    for (std::size_t i = 0; i < voice[0].size(); i += 101)
+        CHECK (std::abs ((twice[0][i] - voice[0][i]) - 2.0f * (once[0][i] - voice[0][i])) < 1e-5f);
+}
+
+TEST_CASE ("SPACE TIME makes a delay and a plate ring longer or shorter", "[effects]")
+{
+    const auto voice = shortVowel();
+    const auto ctx = context (120.0);
+    for (const auto* space : { "delay14", "dub", "bigplate", "pingpong316", "stereoplate", "gated" })
+    {
+        INFO (space);
+        auto song = withEffects ("dry", "none", space);
+        song.spaceTime = 0.5;
+        const double shorter = ringing (renderer::effects (voice, ctx, song));
+        song.spaceTime = 1.0;
+        const double preset = ringing (renderer::effects (voice, ctx, song));
+        song.spaceTime = 2.0;
+        const double longer = ringing (renderer::effects (voice, ctx, song));
+        song.spaceTime = 4.0;
+        const auto longest = renderer::effects (voice, ctx, song);
+        CHECK (shorter < preset);
+        CHECK (preset < longer);
+        CHECK (longer < ringing (longest));
+        /* still a room that dies away */
+        for (const auto& c : longest)
+            CHECK (std::all_of (c.begin(), c.end(), [] (float v) { return std::isfinite (v) && std::abs (v) < 4.0f; }));
+    }
+}
+
+TEST_CASE ("a key is twelve notes, and a note goes to the nearest of them", "[effects][key]")
+{
+    const int cMajor = scale::major (0);
+    CHECK (cMajor == 0b101010110101);
+    CHECK (scale::minor (9) == cMajor);
+    CHECK (scale::contains (cMajor, 60));
+    CHECK_FALSE (scale::contains (cMajor, 61));
+    CHECK (scale::contains (0, 61));
+    CHECK (scale::nearest (61, cMajor) == 60);
+    CHECK (scale::nearest (66, cMajor) == 65);
+    CHECK (scale::nearest (61, 0) == 61);
+    CHECK (scale::nearest (61, 1 << 7) == 55);
+    CHECK (std::abs (scale::nearestHz (277.18, cMajor) - 261.63) < 0.01);
+}
+
+namespace
+{
+    /** How strong [hz] is in [x] (Goertzel). */
+    double strength (const std::vector<float>& x, double hz)
+    {
+        const double w = 2 * std::numbers::pi * hz / rate;
+        double s1 = 0.0, s2 = 0.0;
+        for (auto v : x)
+        {
+            const double s = v + 2 * std::cos (w) * s1 - s2;
+            s2 = s1;
+            s1 = s;
+        }
+        return std::sqrt (s1 * s1 + s2 * s2 - 2 * std::cos (w) * s1 * s2) / static_cast<double> (x.size());
+    }
+}
+
+TEST_CASE ("in a key the chord of BRAZEN HEAD II takes its third from the key", "[effects][key]")
+{
+    const auto play = [] (int key) {
+        CarrierOsc osc (Carrier::chord, rate, 1);
+        osc.setKey (key);
+        std::vector<float> out (static_cast<std::size_t> (rate));
+        for (auto& v : out)
+            v = static_cast<float> (osc.next (261.63));
+        return out;
+    };
+    /* over C: a minor third (E flat) without a key, a major third (E) in C major */
+    const auto free = play (0);
+    const auto inKey = play (scale::major (0));
+    CHECK (strength (free, 311.13) > 5 * strength (free, 329.63));
+    CHECK (strength (inKey, 329.63) > 5 * strength (inKey, 311.13));
+    /* in C minor it stays minor */
+    const auto minor = play (scale::minor (0));
+    CHECK (strength (minor, 311.13) > 5 * strength (minor, 329.63));
+}
+
+TEST_CASE ("in a key the metal ring of TIN CAN sounds on a note of the key", "[effects][key]")
+{
+    /* the comb of TIN CAN rings at 400 Hz, between G and G sharp; in A major it goes to G sharp (415 Hz) */
+    std::vector<float> click (static_cast<std::size_t> (rate / 2), 0.0f);
+    click[100] = 1.0f;
+    auto ctx = context (120.0);
+    const fx::Comb comb (2.5, 0.7, 1.0);
+    const auto ring = [&] {
+        /* the first echo of the click comes one period of the ring later */
+        const auto out = comb.process (click, ctx);
+        const auto echo = std::find_if (out.begin() + 101, out.end(), [] (float v) { return std::abs (v) > 1e-6f; });
+        return rate / static_cast<double> (echo - out.begin() - 100);
+    };
+    CHECK (std::abs (ring() - 400.0) < 2.0);
+    ctx.key = scale::major (9);
+    CHECK (std::abs (ring() - 415.3) < 2.0);
 }

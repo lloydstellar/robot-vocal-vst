@@ -184,6 +184,7 @@ namespace rv::fx
         const double lp = std::exp (-2 * pi * s.highCut / ctx.rate);
         const double hp = std::exp (-2 * pi * s.lowCut / ctx.rate);
         double low = 0.0, highIn = 0.0, highOut = 0.0;
+        const double feedback = ctx.longer (s.feedback, 0.85);
         Buffer out (x.size());
         for (std::size_t i = 0; i < x.size(); ++i)
         {
@@ -192,7 +193,7 @@ namespace rv::fx
             low = (1 - lp) * echo + lp * low;
             highOut = hp * (highOut + low - highIn);
             highIn = low;
-            double back = highOut * s.feedback;
+            double back = highOut * feedback;
             if (s.saturate)
                 back = std::tanh (back * 1.5) / 1.5;
             const double input = x[i] * (send.empty() ? 1.0f : send[i]);
@@ -275,7 +276,7 @@ namespace rv::fx
         const double scale = ctx.rate / 44'100.0;
         std::vector<DampedComb> combs;
         for (auto t : combTunings)
-            combs.emplace_back (static_cast<int> ((t + s.spread) * scale), s.room * 0.28 + 0.7, s.damping * 0.4);
+            combs.emplace_back (static_cast<int> ((t + s.spread) * scale), ctx.longer (s.room * 0.28 + 0.7, 0.985), s.damping * 0.4);
         std::vector<AllPass> allPasses;
         for (auto t : allPassTunings)
             allPasses.emplace_back (static_cast<int> ((t + s.spread) * scale));
@@ -291,7 +292,7 @@ namespace rv::fx
                 sum = a.process (sum);
             wet[i] = static_cast<float> (sum);
         }
-        const auto tail = s.gateBeats > 0 ? gated (wet, x, s.gateBeats, ctx) : wet;
+        const auto tail = s.gateBeats > 0 ? gated (wet, x, s.gateBeats * ctx.spaceTime, ctx) : wet;
         Buffer out (x.size());
         for (std::size_t i = 0; i < x.size(); ++i)
             out[i] = static_cast<float> (x[i] + tail[i] * s.mix * 3);
@@ -325,6 +326,7 @@ namespace rv::fx
         const double lp = std::exp (-2 * pi * highCut / ctx.rate);
         const double hp = std::exp (-2 * pi * lowCut / ctx.rate);
         Tone toneL (lp, hp), toneR (lp, hp);
+        const double back = ctx.longer (feedback, 0.85);
         Buffer left (n), right (n);
         for (std::size_t i = 0; i < n; ++i)
         {
@@ -332,7 +334,7 @@ namespace rv::fx
             const double echoR = i >= d ? lineR[i - d] : 0.0;
             const double mono = (x[0][i] + x[1][i]) * 0.5;
             /* the voice goes into the left line; each line feeds the other */
-            lineL[i] = mono + toneR.process (echoR) * feedback;
+            lineL[i] = mono + toneR.process (echoR) * back;
             lineR[i] = toneL.process (echoL);
             left[i] = static_cast<float> (x[0][i] + echoL * mix);
             right[i] = static_cast<float> (x[1][i] + echoR * mix);

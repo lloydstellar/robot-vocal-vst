@@ -3,6 +3,7 @@
 
 #include "dsp/Effect.h"
 #include "score/FlowPreset.h"
+#include "score/Scale.h"
 #include "ui/FlowMenu.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -49,16 +50,6 @@ namespace
         return nullptr;
     }
 
-    Selector* selector (juce::Component& root, const juce::String& helpStart)
-    {
-        std::vector<Selector*> all;
-        findAll<Selector> (root, all);
-        for (auto* s : all)
-            if (s->getTooltip().startsWith (helpStart))
-                return s;
-        return nullptr;
-    }
-
     /** Where [c] is in [root], as a JSON object. */
     juce::var area (juce::Component& root, juce::Component& c)
     {
@@ -69,23 +60,6 @@ namespace
         o->setProperty ("w", r.getWidth());
         o->setProperty ("h", r.getHeight());
         return o;
-    }
-
-    /** Shows [menu] under [target], takes a picture of it and closes it again. */
-    void snapMenu (juce::PopupMenu menu, juce::Component& target, const juce::String& name)
-    {
-        menu.setLookAndFeel (&target.getLookAndFeel());
-        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
-        runMessageLoop (400);
-        auto& desktop = juce::Desktop::getInstance();
-        for (int i = desktop.getNumComponents(); --i >= 0;)
-            if (auto* c = desktop.getComponent (i); c != nullptr && c->isVisible())
-            {
-                save (c->createComponentSnapshot (c->getLocalBounds(), true, 2.0f), name);
-                break;
-            }
-        juce::PopupMenu::dismissAllActiveMenus();
-        runMessageLoop (200);
     }
 }
 
@@ -111,27 +85,47 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     findAll<SegmentDisplay> (*editor, displays);
     parts->setProperty ("line", area (*editor, *displays[0]));
     parts->setProperty ("tempo", area (*editor, *displays[1]));
-    parts->setProperty ("drag", area (*editor, *key (*editor, "DRAG MIDI CLIP")));
-    parts->setProperty ("preview", area (*editor, *key (*editor, "PREVIEW")));
-    parts->setProperty ("flow", area (*editor, *selector (*editor, "The flow")));
-    parts->setProperty ("voice", area (*editor, *selector (*editor, "The voice that raps")));
+    auto& drag = *key (*editor, "DRAG MIDI CLIP");
+    auto& preview = *key (*editor, "PREVIEW");
+    parts->setProperty ("drag", area (*editor, drag));
+    parts->setProperty ("preview", area (*editor, preview));
     std::vector<StepRow*> rows;
     findAll<StepRow> (*editor, rows);
     parts->setProperty ("steps", area (*editor, *rows.front()));
-    std::vector<SlideSwitch*> switches;
-    findAll<SlideSwitch> (*editor, switches);
-    parts->setProperty ("follow", area (*editor, *switches.front()));
+    std::vector<KeyButton*> keys;
+    findAll<KeyButton> (*editor, keys);
+    for (auto* k : keys)
+        if (k->getTooltip().startsWith ("The line before on the step row"))
+            parts->setProperty ("paging", area (*editor, *k));
+    parts->setProperty ("pickup", area (*editor, *key (*editor, "PICKUP")));
+    parts->setProperty ("follow", area (*editor, *key (*editor, "FOLLOW")));
     parts->setProperty ("pages", area (*editor, *key (*editor, "WORDS")));
     std::vector<SiteLink*> links;
     findAll<SiteLink> (*editor, links);
     parts->setProperty ("site", area (*editor, *links.front()));
+    std::vector<MakerPlate*> plates;
+    findAll<MakerPlate> (*editor, plates);
+    parts->setProperty ("plate", area (*editor, *plates.front()));
 
-    /* the actions row with PREVIEW on and the notice of a clip to drag again */
+    /* the notice of a newer version, next to the maker's name */
+    std::vector<PanelView*> panels;
+    findAll<PanelView> (*editor, panels);
+    panels.front()->showUpdate ("0.2.1");
+    runMessageLoop (100);
+    const auto plate = editor->getLocalArea (plates.front(), plates.front()->getLocalBounds());
+    const auto notice = editor->getLocalArea (links.back(), links.back()->getLocalBounds());
+    save (snap().getClippedImage (plate.getUnion (notice).expanded (20, 12).getIntersection (editor->getLocalBounds())), "update");
+    panels.front()->showUpdate ({});
+    runMessageLoop (100);
+
+    /* the main keys with PREVIEW on and a clip to drag again, its lamp lit: shot early in a blink */
     plugin.setPreview (true);
     plugin.song().setProperty (songState::ids::draggedClip, "old", nullptr);
     runMessageLoop (300);
-    const auto actions = editor->getLocalArea (key (*editor, "DRAG MIDI CLIP"), key (*editor, "DRAG MIDI CLIP")->getLocalBounds()).expanded (20, 0).withHeight (110);
-    save (snap().getClippedImage (actions.withWidth (editor->getWidth() / 2)), "actions");
+    while (juce::Time::getMillisecondCounter() % 800 < 100 || juce::Time::getMillisecondCounter() % 800 > 300)
+        runMessageLoop (10);
+    const auto keysArea = editor->getLocalArea (&drag, drag.getLocalBounds()).getUnion (editor->getLocalArea (&preview, preview.getLocalBounds()));
+    save (snap().getClippedImage (keysArea.expanded (20, 14).withTrimmedBottom (-17)), "actions");
     plugin.setPreview (false);
     plugin.song().setProperty (songState::ids::draggedClip, juce::String(), nullptr);
 
@@ -141,8 +135,14 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
         return snap().getClippedImage (editor->getLocalBounds().withTrimmedTop (top));
     };
     auto& wordsKey = *key (*editor, "WORDS");
-    for (const juce::String page : { "WORDS", "STEPS", "VOICE", "EFFECT", "OUT" })
+    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT", "OUT" })
     {
+        /* VOICE in E minor and EFFECT with an effect of each kind, so that KEY and the amounts are lit */
+        auto& song = plugin.song();
+        song.setProperty (songState::ids::keyNotes, page == "VOICE" ? rv::scale::minor (4) : 0, nullptr);
+        song.setProperty (songState::ids::effect, page == "EFFECT" ? "brazen1" : "dry", nullptr);
+        song.setProperty (songState::ids::motion, page == "EFFECT" ? "ensemble" : "none", nullptr);
+        song.setProperty (songState::ids::space, page == "EFFECT" ? "delay316" : "none", nullptr);
         key (*editor, page)->triggerClick();
         runMessageLoop (200);
         if (page == "STEPS")
@@ -155,33 +155,31 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
         }
         save (below (page == "STEPS" ? static_cast<juce::Component&> (*rows.front()) : wordsKey), "page-" + page.toLowerCase());
     }
+    /* a first line too long for its bar, its last words red */
+    key (*editor, "WORDS")->triggerClick();
+    plugin.song().setProperty (songState::ids::lyrics, "Hear the voice of the machine, every word right on the beat\nTurn the dial, push the key\nRobot vocal, talk to me", nullptr);
+    runMessageLoop (300);
+    std::vector<LyricsEditor*> lyrics;
+    findAll<LyricsEditor> (*editor, lyrics);
+    REQUIRE (lyrics.size() == 1);
+    REQUIRE (lyrics.front()->markedRanges().size() == 1);
+    const auto field = editor->getLocalArea (lyrics.front(), lyrics.front()->getLocalBounds().withHeight (110)).expanded (14, 0).withTrimmedTop (-34);
+    const auto hint = editor->getLocalArea (lyrics.front(), lyrics.front()->getLocalBounds()).getBottom();
+    auto picture = juce::Image (juce::Image::ARGB, field.getWidth(), field.getHeight() + 40, true);
+    {
+        juce::Graphics g (picture);
+        g.drawImageAt (snap().getClippedImage (field), 0, 0);
+        g.drawImageAt (snap().getClippedImage (field.withY (hint).withHeight (40)), 0, field.getHeight());
+    }
+    save (picture, "words-past-the-bar");
+    plugin.song().setProperty (songState::ids::lyrics, songState::defaultLyrics(), nullptr);
+    runMessageLoop (300);
+
     key (*editor, "VOICE")->triggerClick();
-    key (*editor, "ESPEAK NG")->triggerClick();
+    plugin.song().setProperty (songState::ids::voice, "espeak/klatt5", nullptr);
     runMessageLoop (200);
     save (below (wordsKey), "page-voice-espeak");
-
-    /* the flow list, a group of it, and the voice list */
-    auto* flow = selector (*editor, "The flow");
-    std::vector<SegmentDisplay*> flowDisplay;
-    findAll<SegmentDisplay> (*flow, flowDisplay);
-    const auto flows = FlowMenu::make (false);
-    juce::PopupMenu groups;
-    juce::PopupMenu electro;
-    juce::String shown;
-    for (std::size_t i = 0; i < flows.choices.size(); ++i)
-    {
-        if (flows.groups[i] != shown)
-        {
-            shown = flows.groups[i];
-            juce::PopupMenu sub;
-            sub.addItem (1000, shown);
-            groups.addSubMenu (shown, sub, true, nullptr, shown == "120-145 BPM");
-        }
-        if (flows.groups[i] == "120-145 BPM")
-            electro.addItem (static_cast<int> (i) + 1, flows.choices[i].second, true, flows.choices[i].first == "robot8");
-    }
-    snapMenu (groups, *flowDisplay.front(), "menu-flow");
-    snapMenu (electro, *flowDisplay.front(), "menu-flow-group");
+    plugin.song().setProperty (songState::ids::voice, "formant/unit1", nullptr);
 
     /* the tables at the end */
     juce::Array<juce::var> flowRows;

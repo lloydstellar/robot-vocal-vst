@@ -90,7 +90,7 @@ namespace theme
         g.setColour (colour::legendDim);
         const auto titleWidth = juce::GlyphArrangement::getStringWidth (font, title);
         g.drawText (title, area.withWidth (titleWidth + 2.0f), juce::Justification::centredLeft, false);
-        auto ruleArea = area.withTrimmedLeft (titleWidth + 8.0f);
+        auto ruleArea = title.isEmpty() ? area : area.withTrimmedLeft (titleWidth + 8.0f);
         if (trailing.isNotEmpty())
         {
             const auto trailingWidth = juce::GlyphArrangement::getStringWidth (font, trailing);

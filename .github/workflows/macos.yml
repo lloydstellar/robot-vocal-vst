@@ -1,6 +1,6 @@
 # The macOS build: a universal VST3 and Audio Unit (Apple Silicon and Intel),
-# tested with the unit tests, pluginval and auval, and packed with an install
-# script for a Mac without developer tools.
+# tested with the unit tests, packed as an installer (.pkg) that is installed
+# here and checked with pluginval and auval.
 #
 # macOS minutes count ten times on a private repository, so this runs when
 # asked (Actions > macOS > Run workflow), for a version tag, and on pushes to
@@ -16,11 +16,13 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       BUILD: Builds
       ARTEFACTS: Builds/RobotVocal_artefacts/Release
+      # test runs don't ask lloydstellar.nl for a newer version
+      LLOYDSTELLAR_NO_UPDATE_CHECK: 1
 
     steps:
       - uses: actions/checkout@v4
@@ -46,29 +48,25 @@ jobs:
             test -f "$bundle/Contents/Resources/espeak-ng-data/phondata"
             codesign --verify --deep --strict --verbose=2 "$bundle"
           done
+          # Logic runs Audio Units in a sandbox: the update check needs network.client
+          plutil -p "$ARTEFACTS/AU/Robot Vocal.component/Contents/Info.plist" | grep -E '"network.client" => (1|true)'
 
-      - name: pluginval
+      - name: Package
+        run: tools/package-macos.sh "$ARTEFACTS"
+
+      - name: Check and install the package
+        run: tools/check-macos-pkg.sh dist/RobotVocal-*-macOS.zip
+
+      - name: pluginval (installed VST3)
         run: |
           curl -sSL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip
           unzip -q pluginval.zip
-          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --output-dir pluginval-logs --validate "$ARTEFACTS/VST3/Robot Vocal.vst3"
+          pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --validate-in-process --output-dir pluginval-logs --validate "/Library/Audio/Plug-Ins/VST3/Robot Vocal.vst3"
 
-      - name: auval
+      - name: auval (installed Audio Unit)
         run: |
-          mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "$ARTEFACTS/AU/Robot Vocal.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           auval -v aumu RbVc LlSt
-
-      - name: Package
-        run: |
-          version=$(cat VERSION)
-          folder="Robot Vocal $version macOS"
-          mkdir -p "dist/$folder"
-          cp -R "$ARTEFACTS/VST3/Robot Vocal.vst3" "$ARTEFACTS/AU/Robot Vocal.component" "dist/$folder/"
-          cp packaging/macos/install.command packaging/macos/README.txt docs/manual/RobotVocal-Manual.pdf "dist/$folder/"
-          chmod +x "dist/$folder/install.command"
-          ditto -c -k --sequesterRsrc --keepParent "dist/$folder" "dist/RobotVocal-$version-macOS.zip"
 
       - uses: actions/upload-artifact@v4
         with:

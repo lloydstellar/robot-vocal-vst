@@ -83,6 +83,22 @@ TEST_CASE ("locked syllables stay where the user put them", "[score]")
         CHECK (placement.placed[i].slot > placement.placed[i - 1].slot);
 }
 
+TEST_CASE ("new syllables in a line locked by hand go between the locked ones, which give way only where there is no room", "[score]")
+{
+    const auto& flow = FlowPreset::byId ("boombap");
+    const auto syllables = line ("I am the loud voice of the machine");
+    REQUIRE (syllables.size() == 9);
+    /* the line as it was locked before "loud" (3) came in */
+    const std::map<int, int> locks { { 0, -1 }, { 1, 0 }, { 2, 2 }, { 4, 4 }, { 5, 6 }, { 6, 7 }, { 7, 8 }, { 8, 12 } };
+    CHECK (slots (flowPlacer::place (syllables, flow, 90.0, 1, locks)) == std::vector { -1, 0, 2, 3, 4, 6, 7, 8, 12 });
+
+    /* three new syllables where one fits: "voice" gives way, then "the", which leaves room for all */
+    const auto more = line ("I am the very loud voice of the machine");
+    REQUIRE (more.size() == 11);
+    const std::map<int, int> before { { 0, -1 }, { 1, 0 }, { 2, 2 }, { 6, 4 }, { 7, 6 }, { 8, 7 }, { 9, 8 }, { 10, 12 } };
+    CHECK (slots (flowPlacer::place (more, flow, 90.0, 1, before)) == std::vector { -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 12 });
+}
+
 TEST_CASE ("rapid fire fills the 16ths and triplets use twelve slots", "[score]")
 {
     const std::string text = "I got the rhythm in the circuit and the bass in the machine";

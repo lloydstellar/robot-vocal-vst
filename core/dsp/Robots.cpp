@@ -39,6 +39,7 @@ namespace rv::fx
         }
         auto hissFilter = Biquad::highPass (5200.0, 0.7, rate);
         CarrierOsc osc (s.carrier, rate, ctx.seed);
+        osc.setKey (ctx.key);
         Noise noise (ctx.seed ^ noiseSeed);
         const double glide = smoothing (3.0, rate);
         double share = 0.0;
@@ -75,6 +76,7 @@ namespace rv::fx
         for (int i = 0; i < n; ++i)
             window[static_cast<std::size_t> (i)] = 0.5 - 0.5 * std::cos (2 * pi * i / n);
         CarrierOsc osc (carrier, rate, ctx.seed);
+        osc.setKey (ctx.key);
         const double shift = std::pow (2.0, octave);
         Noise noise (ctx.seed ^ noiseSeed);
         const double glide = std::exp (-1.0 / (0.003 * rate));

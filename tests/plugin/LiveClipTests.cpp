@@ -86,11 +86,20 @@ namespace
         }
         return heard;
     }
+
+    /** PICKUP on and the lyrics new songs had in 0.1, whose first line has a pickup ("I"). */
+    void startWithPickups (PluginProcessor& plugin)
+    {
+        plugin.song().setProperty (songState::ids::pickup, true, nullptr);
+        plugin.song().setProperty (songState::ids::lyrics,
+            "I am the voice of the machine\nEvery word right on the beat\nTurn the dial, push the key\nRobot vocal, talk to me", nullptr);
+    }
 }
 
 TEST_CASE ("the Live clip starts a bar early with the first pickup and loops the song from the first bar line", "[plugin][clip]")
 {
     PluginProcessor plugin;
+    startWithPickups (plugin);
     plugin.prepareToPlay (48'000.0, 512);
     const auto score = renderedScore (plugin);
     REQUIRE (score != nullptr);
@@ -130,9 +139,62 @@ TEST_CASE ("the Live clip starts a bar early with the first pickup and loops the
     }
 }
 
+TEST_CASE ("without pickups every note starts on its bar line and the Live clip is the loop itself", "[plugin][clip]")
+{
+    PluginProcessor plugin;
+    REQUIRE_FALSE (static_cast<bool> (plugin.song()[songState::ids::pickup]));
+    plugin.prepareToPlay (48'000.0, 512);
+    const auto score = renderedScore (plugin);
+    REQUIRE (score != nullptr);
+    CHECK_FALSE (score->pickups);
+    for (const auto& line : score->lines)
+    {
+        CHECK (line.withPickup == line.onBar);
+        CHECK (line.withPickup->pickupSlots == 0);
+        CHECK (line.withPickup->syllables.front().slot >= 0);
+    }
+
+    const auto loop = midiExport::arrange (*score, 36);
+    REQUIRE (loop.size() == score->lines.size());
+    for (std::size_t i = 0; i < loop.size(); ++i)
+    {
+        INFO ("line " << i + 1);
+        CHECK (loop[i].start == loop[i].bar);
+        CHECK (loop[i].end == (i + 1 < loop.size() ? loop[i + 1].start : midiExport::clipLength (loop)));
+    }
+    const auto layout = liveClip::arrange (*score, 36);
+    CHECK (layout.loopStart == 0.0);
+    CHECK (layout.loopEnd == midiExport::clipLength (loop));
+    REQUIRE (layout.notes.size() == loop.size());
+    for (std::size_t i = 0; i < loop.size(); ++i)
+        CHECK (layout.notes[i].start == loop[i].start);
+
+    /* the first line on its bar line every time round (the helper's host starts a latency in, past the first note) */
+    const auto heard = play (*score, layout, 3);
+    const auto& take = *score->lines.front().withPickup;
+    const auto& last = *score->lines.back().withPickup;
+    const double samplesPerBeat = 60.0 * score->sampleRate / score->bpm;
+    const double loopBeats = layout.loopEnd - layout.loopStart;
+    for (const double bar : { layout.loopEnd, layout.loopEnd + loopBeats })
+    {
+        INFO ("bar line at beat " << bar);
+        const auto barSample = static_cast<std::int64_t> (std::llround (bar * samplesPerBeat));
+        const auto from = std::max (take.firstSound + 400, last.end() - static_cast<std::int64_t> (std::llround (last.bars * 4.0 * samplesPerBeat)));
+        int differ = 0;
+        for (auto f = from; f < take.voiceEnd; ++f)
+        {
+            const auto at = static_cast<std::size_t> (barSample + f);
+            if (at < heard.size() && std::abs (heard[at] - take.channels[0][static_cast<std::size_t> (f - take.origin)] * score->gain) > 1e-6f)
+                ++differ;
+        }
+        CHECK (differ == 0);
+    }
+}
+
 TEST_CASE ("the Live clip is a track with the clip, its loop and notes, as Live's schema has it", "[plugin][clip]")
 {
     PluginProcessor plugin;
+    startWithPickups (plugin);
     plugin.prepareToPlay (48'000.0, 512);
     const auto score = renderedScore (plugin);
     REQUIRE (score != nullptr);
@@ -242,6 +304,9 @@ TEST_CASE ("PREVIEW plays the song on its own clock, the first line first, until
 TEST_CASE ("the clip's signature changes when its lines take other bars", "[plugin][clip]")
 {
     PluginProcessor plugin;
+    /* a song from 0.1: only there a line takes more bars */
+    plugin.song().setProperty (songState::ids::version, 1, nullptr);
+    plugin.song().setProperty (songState::ids::pickup, true, nullptr);
     plugin.prepareToPlay (48'000.0, 512);
     const auto first = renderedScore (plugin);
     REQUIRE (first != nullptr);

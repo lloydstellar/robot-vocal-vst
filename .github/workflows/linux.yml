@@ -23,6 +23,8 @@ jobs:
       ARTEFACTS: Builds/RobotVocal_artefacts/Release
       CC: gcc-12
       CXX: g++-12
+      # test runs don't ask lloydstellar.nl for a newer version
+      LLOYDSTELLAR_NO_UPDATE_CHECK: 1
 
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +34,7 @@ jobs:
       - name: Install the compiler and JUCE's libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build g++-12 xvfb \
+          sudo apt-get install -y ninja-build g++-12 xvfb libcurl4-openssl-dev \
             libasound2-dev libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev \
             libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev libxrender-dev
 
@@ -52,8 +54,9 @@ jobs:
           done
           for binary in "$ARTEFACTS/VST3/Robot Vocal.vst3/Contents/x86_64-linux/Robot Vocal.so" "$ARTEFACTS/LV2/Robot Vocal.lv2/libRobot Vocal.so"; do
             readelf -d "$binary" | grep NEEDED
-            # the C++ runtime is linked in, so the plug-in loads where the system's is older
-            ! readelf -d "$binary" | grep -q -e libstdc++ -e libgcc_s
+            # the C++ runtime is linked in, so the plug-in loads where the system's is older;
+            # libcurl is loaded only when the update check runs, so it loads without it too
+            ! readelf -d "$binary" | grep -q -e libstdc++ -e libgcc_s -e libcurl
           done
 
       - name: pluginval
@@ -70,7 +73,9 @@ jobs:
           folder="Robot Vocal $version Linux"
           mkdir -p "dist/$folder"
           cp -R "$ARTEFACTS/VST3/Robot Vocal.vst3" "$ARTEFACTS/LV2/Robot Vocal.lv2" "dist/$folder/"
-          cp packaging/linux/install.sh packaging/linux/README.txt docs/manual/RobotVocal-Manual.pdf "dist/$folder/"
+          cp packaging/linux/install.sh packaging/linux/INSTALL.txt docs/manual/RobotVocal-Manual.pdf "dist/$folder/"
+          cp LICENSE "dist/$folder/LICENSE.txt"
+          cp -R licenses "dist/$folder/"
           chmod +x "dist/$folder/install.sh"
           tar -czf "dist/RobotVocal-$version-Linux-x86_64.tar.gz" -C dist "$folder"
 

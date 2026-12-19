@@ -28,7 +28,7 @@ FlowMenu FlowMenu::make (bool withSongFlow)
     FlowMenu menu;
     if (withSongFlow)
     {
-        menu.choices.emplace_back (juce::String(), "SONG FLOW");
+        menu.choices.emplace_back (juce::String(), "SAME AS SONG");
         menu.groups.emplace_back();
     }
     for (const auto* f : flows)
