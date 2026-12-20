@@ -2,6 +2,7 @@
 
 #include "voice/formant/FormantEngine.h"
 #include "voice/chip/Chip.h"
+#include "voice/kitten/Humanoid.h"
 #include "voice/kitten/KittenSpell.h"
 #include "voice/native/NativeVoices.h"
 #include "voice/retro/Retro.h"
@@ -28,6 +29,7 @@ namespace rv
                 std::make_shared<const EspeakEngine>(),
                 /* new engines go last: the host parameter lists the voices in this order */
                 std::make_shared<const KittenSpellEngine>(),
+                std::make_shared<const HumanoidEngine>(),
             });
         }();
         return registry;

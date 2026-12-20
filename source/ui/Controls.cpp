@@ -607,7 +607,10 @@ std::vector<const Browser::Item*> Browser::openItems() const
 juce::Rectangle<int> Browser::folderRow (int index) const
 {
     const int width = juce::jmin (220, getWidth() / 4);
-    return { 0, 8 + index * rowHeight, width, rowHeight };
+    /* the folder rows close up a little where they would not all fit */
+    const int count = juce::jmax (1, static_cast<int> (folders().size()));
+    const int height = juce::jlimit (18, rowHeight, (getHeight() - 16) / count);
+    return { 0, 8 + index * height, width, height };
 }
 
 juce::Rectangle<int> Browser::itemsArea() const

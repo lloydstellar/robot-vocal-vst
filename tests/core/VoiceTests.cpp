@@ -6,6 +6,7 @@
 #include "render/Renderer.h"
 #include "voice/chip/Chip.h"
 #include "voice/formant/FormantEngine.h"
+#include "voice/kitten/Humanoid.h"
 #include "voice/kitten/Kitten.h"
 #include "voice/kitten/KittenSpell.h"
 #include "voice/native/NativeVoices.h"
@@ -441,6 +442,7 @@ TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and
     everyVoice (EspeakEngine(), "espeak");
     kitten::setDataPath (RV_KITTEN_DATA);
     everyVoice (KittenSpellEngine(), "kitten");
+    everyVoice (HumanoidEngine(), "humanoid");
 }
 
 TEST_CASE ("Kitten says a line in the same steps and the same samples every time", "[voices]")
@@ -467,14 +469,42 @@ TEST_CASE ("Kitten says a line in the same steps and the same samples every time
     CHECK (kitten::speak (line, kitten::toySpeaker, 14, 0.8f).samples == first.samples);
 }
 
-TEST_CASE ("SPELLER II comes after every voice of 0.2 and skips the clarity chain", "[voices]")
+TEST_CASE ("SPELLER II and the HUMANOID voices come after every voice of 0.2", "[voices]")
 {
     const auto& all = VoiceRegistry::standard()->all();
-    REQUIRE_FALSE (all.empty());
-    CHECK (all.back().id == "kitten/speller");
-    CHECK (all.back().name == "SPELLER II");
-    CHECK_FALSE (all.back().clarity);
-    CHECK (std::all_of (all.begin(), all.end() - 1, [] (const VoiceInfo& v) { return v.clarity; }));
+    REQUIRE (all.size() == 58);
+    CHECK (all[49].id == "kitten/speller");
+    CHECK_FALSE (all[49].clarity);
+    for (std::size_t i = 50; i < all.size(); ++i)
+    {
+        INFO (all[i].name);
+        CHECK (all[i].engine == "HUMANOID");
+    }
+    /* the voices of 0.2 keep the clarity chain, so saved songs sound as they did */
+    CHECK (std::all_of (all.begin(), all.begin() + 49, [] (const VoiceInfo& v) { return v.clarity; }));
+}
+
+TEST_CASE ("a HUMANOID voice sings a held vowel on the song's note", "[voices]")
+{
+    kitten::setDataPath (RV_KITTEN_DATA);
+    REQUIRE (kitten::ready());
+    const HumanoidEngine engine;
+    const auto hz = [] (int note) { return 440.0 * std::pow (2.0, (note - 69) / 12.0); };
+    for (const auto& voice : engine.voices())
+    {
+        INFO (voice.name);
+        std::vector<double> sung;
+        for (const int note : { voice.note - 3, voice.note + 4 })
+        {
+            const auto [out, phones] = sustained (engine, voice.id, { Ph::AA }, hz (note));
+            REQUIRE_FALSE (out.samples.empty());
+            CHECK (analysis::rms (out.samples, middle (out, phones[0])) > 0.01);
+            sung.push_back (analysis::pitch (out.samples, middle (out, phones[0])));
+            /* half of the speech's own tune stays around the note: within two semitones of it here */
+            CHECK_THAT (sung.back(), WithinAbs (hz (note), hz (note) * (std::pow (2.0, 2.0 / 12.0) - 1.0)));
+        }
+        CHECK_THAT (sung[1] / sung[0], WithinAbs (std::pow (2.0, 7.0 / 12.0), 0.02));
+    }
 }
 
 namespace

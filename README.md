@@ -35,12 +35,13 @@ its own flow.
 
 ## Voices and effects
 
-50 voices in six banks: formant voices, 8-bit home computer voices, the Klatt
+58 voices in seven banks: formant voices, 8-bit home computer voices, the Klatt
 voices of whackintalk, Flite's kal, the TMS5100 speech chip of a 1978 talking
-spelling toy, and eSpeak NG with its robosoft and klatt variants. SPELLER II
-feeds the chip from Kitten TTS, a small neural voice run by ONNX Runtime. After the
-voice come a robot effect (vocoders, talkboxes, speech chips), movement and
-room, all in time with the song.
+spelling toy, eSpeak NG with its robosoft and klatt variants, and HUMANOID.
+SPELLER II feeds the chip from Kitten TTS, a small neural voice run by ONNX
+Runtime; the eight HUMANOID voices are Kitten's own speakers, put on the beat
+and on the song's note. After the voice come a robot effect (vocoders,
+talkboxes, speech chips), movement and room, all in time with the song.
 
 17 flows place the syllables, from robot 8ths and boom bap to six electro
 flows for 128 to 142 BPM after Kraftwerk, Planet Rock, Aux 88 and Anthony
