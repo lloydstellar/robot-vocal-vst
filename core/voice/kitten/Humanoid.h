@@ -5,7 +5,7 @@
 namespace rv
 {
     /**
-     * Kitten's eight voices themselves, a well-made android rather than a
+     * Five of Kitten's voices themselves, a well-made android rather than a
      * talking toy: the speech is placed on the beat as SPELLER II's is (see
      * KittenLine.h) and resynthesised from Kitten's own sound, period by
      * period (pitch-synchronous overlap-add), so a vowel can hold and every

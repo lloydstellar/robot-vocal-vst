@@ -472,7 +472,7 @@ TEST_CASE ("Kitten says a line in the same steps and the same samples every time
 TEST_CASE ("SPELLER II and the HUMANOID voices come after every voice of 0.2", "[voices]")
 {
     const auto& all = VoiceRegistry::standard()->all();
-    REQUIRE (all.size() == 58);
+    REQUIRE (all.size() == 55);
     CHECK (all[49].id == "kitten/speller");
     CHECK_FALSE (all[49].clarity);
     for (std::size_t i = 50; i < all.size(); ++i)

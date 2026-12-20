@@ -35,11 +35,11 @@ its own flow.
 
 ## Voices and effects
 
-58 voices in seven banks: formant voices, 8-bit home computer voices, the Klatt
+55 voices in seven banks: formant voices, 8-bit home computer voices, the Klatt
 voices of whackintalk, Flite's kal, the TMS5100 speech chip of a 1978 talking
 spelling toy, eSpeak NG with its robosoft and klatt variants, and HUMANOID.
 SPELLER II feeds the chip from Kitten TTS, a small neural voice run by ONNX
-Runtime; the eight HUMANOID voices are Kitten's own speakers, put on the beat
+Runtime; the five HUMANOID voices are Kitten's own speakers, put on the beat
 and on the song's note. After the voice come a robot effect (vocoders,
 talkboxes, speech chips), movement and room, all in time with the song.
 

@@ -153,13 +153,10 @@ namespace rv
 
         /* the speaker's own pitch as the note, so a syllable on the song's note moves the voice little */
         constexpr Voice humanoids[] {
-            { "operator", "OPERATOR", "A humanoid robot, a light male voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 0, 53 },
-            { "concierge", "CONCIERGE", "A humanoid robot, a female voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 1, 56 },
+            { "concierge", "CONCIERGE", "A humanoid robot, a clear female voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 1, 56 },
             { "captain", "CAPTAIN", "A humanoid robot, a deep male voice, the one SPELLER II starts from: a neural voice (Kitten TTS) put on the beat and on the song's note", 2, 46 },
-            { "navigator", "NAVIGATOR", "A humanoid robot, a female voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 3, 56 },
             { "courier", "COURIER", "A humanoid robot, a male voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 4, 52 },
-            { "tutor", "TUTOR", "A humanoid robot, a female voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 5, 56 },
-            { "medic", "MEDIC", "A humanoid robot, a bright male voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 6, 54 },
+            { "tutor", "TUTOR", "A humanoid robot, a softer, breathier female voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 5, 56 },
             { "announcer", "ANNOUNCER", "A humanoid robot, a high female voice: a neural voice (Kitten TTS) put on the beat and on the song's note", 7, 61 },
         };
     }
