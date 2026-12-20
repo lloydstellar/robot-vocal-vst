@@ -24,18 +24,16 @@ namespace rv::kitten
         int line = -1, source = -1;
         /** Its energy as the speech had it, so what the placing changed can be followed without the chip. */
         int was = 0;
-        /** Its pitch on the song's note before the chip's table of periods rounded it, and that note; 0 when unvoiced. */
-        double target = 0.0, note = 0.0;
+        /** The note its syllable sings on, in Hz; 0 outside the syllables. */
+        double note = 0.0;
         /** Part of a vowel, which holds its loudness until its last 20 ms. */
         bool vowel = false;
     };
 
-    /** One line of Kitten's speech at 24 kHz, levelled, with its voicing and pitch per 10 ms frame. */
+    /** One line of Kitten's speech at 24 kHz, levelled: frame [source] of a Placed is its samples from 240 * source on. */
     struct LineSpeech
     {
         std::vector<float> samples;
-        std::vector<bool> voiced;
-        std::vector<double> hz;
     };
 
     struct PlacedSong

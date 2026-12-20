@@ -75,9 +75,9 @@ namespace rv
             bool vowel = false;
             /** The burst and breath of a stop before a rest: they keep their own timing after the vowel. */
             bool tail = false;
-            /** Its index in the line's speech, its energy as encoded and its pitch on the song's note before the chip's table. */
+            /** Its index in the line's speech, its energy as encoded and the note of its syllable. */
             int source = -1, was = 0;
-            double target = 0.0, note = 0.0;
+            double note = 0.0;
         };
 
         using Frames = std::vector<Fr>;
@@ -920,7 +920,6 @@ namespace rv
             p.line = line;
             p.source = f.source;
             p.was = f.was;
-            p.target = f.target;
             p.note = f.note;
             p.vowel = f.vowel;
             return p;
@@ -1052,7 +1051,7 @@ namespace rv
                 fr[i].source = static_cast<int> (i);
                 fr[i].was = fr[i].energy;
             }
-            speeches.push_back ({ leveled, encoded.voiced, encoded.hz });
+            speeches.push_back ({ leveled });
             const int lineIndex = static_cast<int> (speeches.size()) - 1;
             addStops (fr, speech, shift);
             int n = static_cast<int> (fr.size());
@@ -1150,12 +1149,12 @@ namespace rv
             {
                 const int to = j + 1 < count ? O[j + 1] : n;
                 for (int i = std::max (0, O[j]); i < std::min (n, to); ++i)
-                    if (auto& f = fr[static_cast<std::size_t> (i)]; f.voiced)
-                    {
-                        f.target = f.hz * pitch[j] / median;
-                        f.note = pitch[j];
+                {
+                    auto& f = fr[static_cast<std::size_t> (i)];
+                    f.note = pitch[j];
+                    if (f.voiced)
                         f.hz = quantize (f.hz, pitch[j] / median);
-                    }
+                }
             }
 
             /* a stop at the end of a word before a rest: closure, burst and breath */
