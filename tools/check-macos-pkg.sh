@@ -28,6 +28,10 @@ check ()
     [ -d "$bundle" ] || { echo "RobotVocal-$1.pkg has no Library/Audio/Plug-Ins/$2/$3" >&2; exit 1; }
     lipo -archs "$bundle/Contents/MacOS/Robot Vocal" | grep -q "x86_64 arm64" || { echo "$3 is not universal" >&2; exit 1; }
     test -f "$bundle/Contents/Resources/espeak-ng-data/phondata"
+    for file in model.int8.onnx voices.bin tokens.txt; do
+        test -f "$bundle/Contents/Resources/kitten/$file"
+    done
+    lipo -archs "$bundle/Contents/Resources/kitten/librv-onnxruntime.dylib" | grep -q "x86_64 arm64" || { echo "the runtime of SPELLER II in $3 is not universal" >&2; exit 1; }
     codesign --verify --deep --strict "$bundle"
     if grep -q "<relocate>" "$TMP/x/RobotVocal-$1.pkg/PackageInfo"; then
         echo "$3 is relocatable" >&2; exit 1

@@ -51,6 +51,9 @@ jobs:
         run: |
           for bundle in "$ARTEFACTS/VST3/Robot Vocal.vst3/Contents" "$ARTEFACTS/LV2/Robot Vocal.lv2"; do
             test -f "$bundle/Resources/espeak-ng-data/phondata"
+            for file in model.int8.onnx voices.bin tokens.txt librv-onnxruntime.so; do
+              test -f "$bundle/Resources/kitten/$file"
+            done
           done
           for binary in "$ARTEFACTS/VST3/Robot Vocal.vst3/Contents/x86_64-linux/Robot Vocal.so" "$ARTEFACTS/LV2/Robot Vocal.lv2/libRobot Vocal.so"; do
             readelf -d "$binary" | grep NEEDED

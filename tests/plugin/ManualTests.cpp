@@ -109,7 +109,7 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     /* the notice of a newer version, next to the maker's name */
     std::vector<PanelView*> panels;
     findAll<PanelView> (*editor, panels);
-    panels.front()->showUpdate ("0.2.1");
+    panels.front()->showUpdate ("0.3.1");
     runMessageLoop (100);
     const auto plate = editor->getLocalArea (plates.front(), plates.front()->getLocalBounds());
     const auto notice = editor->getLocalArea (links.back(), links.back()->getLocalBounds());
@@ -177,6 +177,9 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     plugin.song().setProperty (songState::ids::voice, "espeak/klatt5", nullptr);
     runMessageLoop (200);
     save (below (wordsKey), "page-voice-espeak");
+    plugin.song().setProperty (songState::ids::voice, "humanoid/concierge", nullptr);
+    runMessageLoop (200);
+    save (below (wordsKey), "page-voice-humanoid");
     plugin.song().setProperty (songState::ids::voice, "formant/unit1", nullptr);
 
     /* the tables at the end */

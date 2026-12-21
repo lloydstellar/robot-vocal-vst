@@ -142,7 +142,7 @@ BODY = f"""
 <p>Robot Vocal is an instrument plug-in. You type lyrics, and it raps them with a robot voice, every syllable on the beat of your song.</p>
 <p>Each line of the lyrics has its own key. A MIDI note on that key plays the line at the tempo of your Live set. Robot Vocal can make the MIDI clip for you: one note for every line, ready to drag into Live.</p>
 <p>It comes with {len(DATA["voices"])} voices, {len(DATA["flows"])} flows (ways to place the syllables in the bar) and effects such as vocoders, talkboxes and delays. Your DAW can automate the voice, the flow, the effects and more.</p>
-<p>Robot Vocal is free and open source, under the GNU General Public License, version 3. The source code is at <code>github.com/lloydstellar/robot-vocal-vst</code>. It is built with eSpeak NG, Flite, CMUdict, the speech chip tables from MAME, whackintalk, the JUCE framework (AGPL-3.0) and the Barlow and DSEG fonts. Their licences are in the <code>licenses</code> folder of the download, next to <code>LICENSE.txt</code>.</p>
+<p>Robot Vocal is free and open source, under the GNU General Public License, version 3. The source code is at <code>github.com/lloydstellar/robot-vocal-vst</code>. It is built with eSpeak NG, Flite, CMUdict, the speech chip tables from MAME, whackintalk, the JUCE framework (AGPL-3.0), Kitten TTS, ONNX Runtime and the Barlow and DSEG fonts. Their licences are in the <code>licenses</code> folder of the download, next to <code>LICENSE.txt</code>.</p>
 </section>
 
 <section>
@@ -157,10 +157,10 @@ BODY = f"""
   <li>Start Live. Open <b>Settings</b> (Ctrl+,), go to <b>Plug-Ins</b> and turn on <b>Use VST3 Plug-In System Folders</b>.</li>
   <li>If Robot Vocal does not show up under <b>Plug-Ins</b> in Live's browser, click <b>Rescan</b> in the same settings.</li>
 </ol>
-<p class="note"><code>Robot Vocal.vst3</code> is a folder, not a single file. Copy the whole folder: the ESPEAK NG voices read their data from inside it.</p>
+<p class="note"><code>Robot Vocal.vst3</code> is a folder, not a single file. Copy the whole folder: the ESPEAK NG voices, SPELLER II and the HUMANOID voices read their data from inside it.</p>
 
 <h3>macOS</h3>
-<p>The download works on Apple Silicon and Intel Macs with macOS 11 or later. It holds an installer that puts the VST3 and the Audio Unit in the plug-in folders of your Mac, for every user.</p>
+<p>The download works on Apple Silicon and Intel Macs with macOS 11 or later. SPELLER II and the HUMANOID voices need macOS 13.4 or later. It holds an installer that puts the VST3 and the Audio Unit in the plug-in folders of your Mac, for every user.</p>
 <ol class="steps">
   <li>Close Ableton Live.</li>
   <li>Unzip the download. You get a folder with <code>Install Robot Vocal.pkg</code>, this manual, <code>INSTALL.txt</code> and the licences.</li>
@@ -318,9 +318,12 @@ BODY = f"""
 {shot("page-voice", "The VOICE page with a voice of the FORMANT bank.")}
 <p>The voices come in seven banks, one for each kind of voice machine. The banks are the folders on the left: click one to see its voices on the right, then click a voice. The lit voice is the one the song uses, and its name also stands next to its bank. The line under the list tells you what the voice sounds like.</p>
 {shot("page-voice-espeak", "A voice of the ESPEAK NG bank.")}
-<ul>
-  <li><b>NOTE IT RAPS ON</b> is the note the voice raps on, from C0 to C5. <b>ITS OWN</b> uses the note the voice was made for. On the STEPS page this note is the key with the dot.</li>
-</ul>
+<h3>SPELLER II and the HUMANOID voices</h3>
+<p>These six voices start from a small neural voice that runs inside Robot Vocal, on your own computer. <b>SPELLER II</b>, in the LPC CHIP bank, sends it through the speech chip of the talking spelling toy of 1978. The five voices of the <b>HUMANOID</b> bank keep it clean: a robot that speaks almost like a person, with every syllable on the beat and on your notes.</p>
+{shot("page-voice-humanoid", "A voice of the HUMANOID bank.")}
+<p>They take longer to render than the other voices, the first time most of all: a few seconds for a song. The BUSY lamp is lit while Robot Vocal works.</p>
+<h3>The note</h3>
+<p><b>NOTE IT RAPS ON</b> is the note the voice raps on, from C0 to C5. <b>ITS OWN</b> uses the note the voice was made for. On the STEPS page this note is the key with the dot.</p>
 </section>
 
 <section>
@@ -399,6 +402,7 @@ BODY = f"""
 {table(["Problem", "What to do"], cls="keep", rows=[
     ("Robot Vocal does not show up in Live", "Check that the plug-in is in the right folder (chapter 2). In Live's Settings, Plug-Ins, turn on the system folders and click Rescan. On a Mac, run the installer again."),
     ("The ESPEAK NG voices are silent", "The plug-in folder was not copied whole, and the VOICE page says so. Copy the whole Robot Vocal.vst3 or Robot Vocal.lv2 folder again. On Windows, if Robot Vocal.vst3 in the VST3 folder is a single file, delete it first."),
+    ("SPELLER II and the HUMANOID voices are silent", "Copy the whole plug-in folder again, as for the ESPEAK NG voices. On a Mac they need macOS 13.4 or later. On Windows they need the Microsoft Visual C++ runtime, which Live 12 needs too: in another DAW, install it from https://aka.ms/vs/17/release/vc_redist.x64.exe."),
     ("Robot Vocal does not load on Linux", "It needs a Linux from 2022 or later (glibc 2.35). Type ldd --version in a terminal: the first line ends with the version."),
     ("The lines do not fall on their bars", "The clip in Live is older than the lyrics. When the drag key reads DRAG AGAIN, drag it onto the track again (chapter 6)."),
     ("Lines start before the bar line, or notes in the clip overlap", "PICKUP is on. Turn it off above the four pickup keys and drag the clip again."),

@@ -43,6 +43,9 @@ namespace rv::kitten
         constexpr const char* runtimeFile = "librv-onnxruntime.so";
        #endif
 
+        /** The version of the runtime's interface we ask for: that of the oldest runtime we ship, 1.23 on macOS. */
+        constexpr std::uint32_t apiVersion = 23;
+
         constexpr const char* noiseDomain = "rv.kitten";
         constexpr int styles = 400, styleSize = 256, speakers = 8;
         constexpr std::size_t cacheSize = 64;
@@ -269,6 +272,8 @@ namespace rv::kitten
         template <bool Normal>
         struct NoiseOp : Ort::CustomOpBase<NoiseOp<Normal>, NoiseKernel>
         {
+            NoiseOp() { this->version = apiVersion; }
+
             void* CreateKernel (const OrtApi&, const OrtKernelInfo* info) const
             {
                 Ort::ConstKernelInfo kernelInfo (info);
@@ -349,7 +354,7 @@ namespace rv::kitten
             const auto* base = loadRuntime (folder / runtimeFile);
             if (base == nullptr)
                 return nullptr;
-            const auto* api = base->GetApi (ORT_API_VERSION);
+            const auto* api = base->GetApi (apiVersion);
             if (api == nullptr)
                 return nullptr;
             Ort::InitApi (api);
