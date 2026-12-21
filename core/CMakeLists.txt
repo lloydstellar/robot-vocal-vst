@@ -47,6 +47,46 @@ if (APPLE)
     target_include_directories(espeak-ng PRIVATE "${THIRD_PARTY}/espeak-ng-mac")
 endif ()
 
+# The SPELLER II voice: Kitten TTS nano 0.8 (Apache-2.0) speaks, ONNX Runtime (MIT) runs it. The runtime is
+# a shared library the voice loads from the plug-in's Resources/kitten the first time it speaks, so only its
+# headers are built in. Both come from their GitHub releases; the files go together in kitten/ of the build.
+include(FetchContent)
+set(RV_ORT_VERSION 1.29.0)
+if (WIN32)
+    set(RV_ORT_PACKAGE "onnxruntime-win-x64-${RV_ORT_VERSION}.zip")
+    set(RV_ORT_HASH c9b4b7086b529ad814f428c1bad028e20a25d7dc0699836775faace4ab5b78b2)
+    set(RV_ORT_LIBRARY "lib/onnxruntime.dll")
+    set(RV_ORT_RUNTIME "rv-onnxruntime.dll")
+elseif (APPLE)
+    # The last version with an Intel build, in one library for both kinds of Mac (macOS 13.4 and later). Do not
+    # use it on Windows or Linux: up to 1.24 the model comes out as noise on processors with AMX.
+    set(RV_ORT_VERSION 1.23.2)
+    set(RV_ORT_PACKAGE "onnxruntime-osx-universal2-${RV_ORT_VERSION}.tgz")
+    set(RV_ORT_HASH 49ae8e3a66ccb18d98ad3fe7f5906b6d7887df8a5edd40f49eb2b14e20885809)
+    set(RV_ORT_LIBRARY "lib/libonnxruntime.${RV_ORT_VERSION}.dylib")
+    set(RV_ORT_RUNTIME "librv-onnxruntime.dylib")
+else ()
+    set(RV_ORT_PACKAGE "onnxruntime-linux-x64-${RV_ORT_VERSION}.tgz")
+    set(RV_ORT_HASH c3fddc4f139a045b0c4902c57410f0694f1c2fdf9b6939fbe38b1aeae7cd14ba)
+    set(RV_ORT_LIBRARY "lib/libonnxruntime.so.${RV_ORT_VERSION}")
+    set(RV_ORT_RUNTIME "librv-onnxruntime.so")
+endif ()
+FetchContent_Declare(onnxruntime
+    URL "https://github.com/microsoft/onnxruntime/releases/download/v${RV_ORT_VERSION}/${RV_ORT_PACKAGE}"
+    URL_HASH SHA256=${RV_ORT_HASH}
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_Declare(kitten
+    URL "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kitten-nano-en-v0_8-int8.tar.bz2"
+    URL_HASH SHA256=6fa5be852612ce761094ba74ee6123b4fc4acfefa79bf64dc63acae4a83af2fd
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+FetchContent_MakeAvailable(onnxruntime kitten)
+set(RV_KITTEN_DATA "${CMAKE_BINARY_DIR}/kitten")
+foreach (file model.int8.onnx voices.bin tokens.txt)
+    configure_file("${kitten_SOURCE_DIR}/${file}" "${RV_KITTEN_DATA}/${file}" COPYONLY)
+endforeach ()
+configure_file("${onnxruntime_SOURCE_DIR}/${RV_ORT_LIBRARY}" "${RV_KITTEN_DATA}/${RV_ORT_RUNTIME}" COPYONLY)
+set(RV_KITTEN_DATA "${RV_KITTEN_DATA}" PARENT_SCOPE)
+
 file(GLOB_RECURSE CoreSources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
@@ -56,7 +96,8 @@ add_library(RobotVocalCore STATIC ${CoreSources}
     "${CMAKE_CURRENT_SOURCE_DIR}/voice/native/espeak_glue.c")
 target_include_directories(RobotVocalCore PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(RobotVocalCore PUBLIC cxx_std_20)
-target_link_libraries(RobotVocalCore PRIVATE flite espeak-ng)
+target_include_directories(RobotVocalCore PRIVATE "${onnxruntime_SOURCE_DIR}/include")
+target_link_libraries(RobotVocalCore PRIVATE flite espeak-ng ${CMAKE_DL_LIBS})
 set_target_properties(RobotVocalCore PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 if (MSVC)

@@ -238,6 +238,16 @@ namespace songState
         }
     }
 
+    void clearLineFlows (juce::ValueTree& state)
+    {
+        for (auto child : state.getChildWithName (ids::lines))
+            if (child.hasProperty (ids::lineFlow))
+            {
+                for (const auto* id : { &ids::lineFlow, &ids::bars, &ids::locks })
+                    child.removeProperty (*id, nullptr);
+            }
+    }
+
     rv::ScoreRequest toRequest (const juce::ValueTree& state, double bpm, double sampleRate)
     {
         rv::ScoreRequest request;

@@ -10,7 +10,7 @@ Linux, as a VST3 and an LV2.
 
 Type the lyrics on the WORDS page: one rap line per line, a blank line between
 blocks. Every line is a key. C1 plays the first line, C#1 the second, and so
-on (the OUT page sets the first key).
+on.
 
 A line starts on the first bar line after its note starts. Start the note a
 beat early and a line with a pickup ("I | am the voice of the machine") gets
@@ -23,8 +23,7 @@ or a clip slot. It starts with a bar of silence in which the first line's
 pickup comes in, then loops the song from the first line's bar line, with that
 pickup again in the loop's last beat, so it runs on without a gap. In any
 other host it drops a MIDI file with the same notes, which the host has to
-loop from its second bar itself. DRAG AUDIO on the OUT page drops the loop as
-a WAV. DRAG KEY NAMES is a rack for Live and is off in other hosts.
+loop from its second bar itself.
 
 The plugin reports 150 ms of latency to the host, so the consonants before a
 beat can sound before it.
@@ -35,11 +34,13 @@ its own flow.
 
 ## Voices and effects
 
-49 voices in six banks: formant voices, 8-bit home computer voices, the Klatt
+55 voices in seven banks: formant voices, 8-bit home computer voices, the Klatt
 voices of whackintalk, Flite's kal, the TMS5100 speech chip of a 1978 talking
-spelling toy, and eSpeak NG with its robosoft and klatt variants. After the
-voice come a robot effect (vocoders, talkboxes, speech chips), movement and
-room, all in time with the song.
+spelling toy, eSpeak NG with its robosoft and klatt variants, and HUMANOID.
+SPELLER II feeds the chip from Kitten TTS, a small neural voice run by ONNX
+Runtime; the five HUMANOID voices are Kitten's own speakers, put on the beat
+and on the song's note. After the voice come a robot effect (vocoders,
+talkboxes, speech chips), movement and room, all in time with the song.
 
 17 flows place the syllables, from robot 8ths and boom bap to six electro
 flows for 128 to 142 BPM after Kraftwerk, Planet Rock, Aux 88 and Anthony
@@ -134,7 +135,8 @@ Run it without arguments for the flows and voices.
 ## Licence
 
 GPL-3.0, see LICENSE. eSpeak NG is GPL-3.0 as well. JUCE 9 is used under the
-AGPL-3.0; Flite, CMUdict, MAME's TMS5110 tables, whackintalk, the update check
-(MIT) and the Barlow and DSEG fonts have their own licences. All of these are
+AGPL-3.0; Flite, CMUdict, MAME's TMS5110 tables, whackintalk, Kitten TTS
+(Apache-2.0), ONNX Runtime and the update check (MIT) and the Barlow and DSEG
+fonts have their own licences. All of these are
 in `licenses/`, which every download carries next to LICENSE.txt.
 `third_party/README.md` lists what was changed in the speech engines.

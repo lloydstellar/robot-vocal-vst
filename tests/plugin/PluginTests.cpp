@@ -300,7 +300,7 @@ TEST_CASE ("the panel opens, every page fits it, and each draws", "[plugin][edit
     CHECK (editor->getHeight() == 792);
     runMessageLoop (200);
     writeSnapshot (*editor, "panel");
-    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT", "OUT" })
+    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT" })
     {
         INFO (page);
         auto* key = findKey (*editor, page);
@@ -512,12 +512,12 @@ TEST_CASE ("the amounts on the EFFECT page are off without their effect, and set
     REQUIRE (editor != nullptr);
     findKey (*editor, "EFFECT")->triggerClick();
     runMessageLoop (100);
-    std::vector<Selector*> selectors;
-    findAll<Selector> (*editor, selectors);
-    const auto named = [&selectors] (const juce::String& help) -> Selector* {
-        for (auto* s : selectors)
-            if (s->getTooltip().startsWith (help))
-                return s;
+    std::vector<Knob*> knobs;
+    findAll<Knob> (*editor, knobs);
+    const auto named = [&knobs] (const juce::String& help) -> Knob* {
+        for (auto* k : knobs)
+            if (k->getTooltip().startsWith (help))
+                return k;
         return nullptr;
     };
     auto* robotMix = named ("ROBOT MIX");
@@ -544,55 +544,81 @@ TEST_CASE ("the amounts on the EFFECT page are off without their effect, and set
     plugin.editorBeingDeleted (editor.get());
 }
 
-TEST_CASE ("KEY OF THE SONG on the VOICE page names each key, a major key together with its minor", "[plugin][editor][key]")
+TEST_CASE ("a project keeps the settings the panel no longer shows, also when every page of it is opened", "[plugin][editor][compat]")
 {
+    namespace ids = songState::ids;
+    juce::MemoryBlock saved;
+    {
+        PluginProcessor before;
+        auto& song = before.song();
+        song.setProperty (ids::lyrics, "one two three four\nfive six seven eight", nullptr);
+        song.setProperty (ids::keyNotes, rv::scale::major (4), nullptr);
+        song.setProperty (ids::baseKey, 48, nullptr);
+        song.setProperty (ids::feel, 0.15, nullptr);
+        song.setProperty (ids::gate, 0.75, nullptr);
+        song.setProperty (ids::editorWidth, 1100, nullptr);
+        auto edits = songState::lineEdits (song, 1);
+        edits.flow = "boombap";
+        edits.locks = { { 0, 1 }, { 1, 4 }, { 2, 8 }, { 3, 12 } };
+        songState::setLineEdits (song, 1, edits);
+        before.getStateInformation (saved);
+    }
+    PluginProcessor plugin;
+    plugin.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    plugin.prepareToPlay (48'000.0, 512);
+    REQUIRE (waitForScore (plugin));
+    const auto loaded = plugin.song().createCopy();
+    std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
+    REQUIRE (editor != nullptr);
+    CHECK (editor->getWidth() == 1100);
+    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT" })
+    {
+        findKey (*editor, page)->triggerClick();
+        runMessageLoop (100);
+    }
+    CHECK (plugin.song().isEquivalentTo (loaded));
+
+    const auto request = songState::toRequest (plugin.song(), 120.0, 48'000.0);
+    CHECK (request.song.key == rv::scale::major (4));
+    CHECK (request.song.feel == 0.15);
+    CHECK (request.song.gate == 0.75);
+    REQUIRE (request.song.lines.size() == 2);
+    CHECK (request.song.lines[1].flow == "boombap");
+    CHECK (request.song.lines[1].locks == std::map<int, int> { { 0, 1 }, { 1, 4 }, { 2, 8 }, { 3, 12 } });
+    CHECK (static_cast<int> (plugin.song()[ids::baseKey]) == 48);
+    plugin.editorBeingDeleted (editor.get());
+}
+
+TEST_CASE ("a flow chosen on the FLOW page is for every line, one set by the host leaves a line its own", "[plugin][editor][compat]")
+{
+    namespace ids = songState::ids;
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
     REQUIRE (waitForScore (plugin));
+    auto edits = songState::lineEdits (plugin.song(), 1);
+    edits.flow = "boombap";
+    edits.notes = { { 0, 3 } };
+    songState::setLineEdits (plugin.song(), 1, edits);
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin.createEditorAndMakeActive());
     REQUIRE (editor != nullptr);
-    findKey (*editor, "VOICE")->triggerClick();
-    runMessageLoop (100);
-    std::vector<Selector*> selectors;
-    findAll<Selector> (*editor, selectors);
-    Selector* key = nullptr;
-    for (auto* s : selectors)
-        if (s->getTooltip().startsWith ("KEY OF THE SONG"))
-            key = s;
-    REQUIRE (key != nullptr);
-    CHECK (key->selected() == "0");
-    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == 0);
 
-    /* the first key after NONE: C major, which has the notes of A minor */
-    std::vector<KeyButton*> arrows;
-    findAll<KeyButton> (*key, arrows);
-    REQUIRE (arrows.size() == 2);
-    arrows[1]->triggerClick();
+    /* the host's automation goes through the song's property alone */
+    const juce::String first (rv::FlowPreset::all()[0].id), second (rv::FlowPreset::all()[1].id);
+    plugin.song().setProperty (ids::flow, first, nullptr);
     runMessageLoop (100);
-    CHECK (static_cast<int> (plugin.song()[songState::ids::keyNotes]) == rv::scale::major (0));
-    CHECK (rv::scale::major (0) == rv::scale::minor (9));
+    CHECK (songState::lineEdits (plugin.song(), 1).flow == "boombap");
 
-    /* E minor shows as G major, notes lit one by one in a 0.2 build as a choice of their own */
-    plugin.song().setProperty (songState::ids::keyNotes, rv::scale::minor (4), nullptr);
-    runMessageLoop (100);
-    CHECK (key->selected() == juce::String (rv::scale::major (7)));
-    const int own = rv::scale::major (9) & ~(1 << 8);
-    plugin.song().setProperty (songState::ids::keyNotes, own, nullptr);
-    runMessageLoop (100);
-    CHECK (key->selected() == juce::String (own));
-    plugin.song().setProperty (songState::ids::keyNotes, rv::scale::minor (4), nullptr);
-    runMessageLoop (200);
-    writeSnapshot (*editor, "panel-voice-key");
-
-    /* on STEPS, the keyboard of a chosen syllable shows the key: E major has black keys */
-    plugin.song().setProperty (songState::ids::keyNotes, rv::scale::major (4), nullptr);
-    auto* row = findChild<StepRow> (*editor);
-    REQUIRE (row != nullptr);
-    REQUIRE (waitForScore (plugin));
-    const auto& take = *plugin.score()->lines[0].withPickup;
-    row->onStep (take.syllables[1].slot, false);
-    runMessageLoop (200);
-    writeSnapshot (*editor, "panel-steps-key");
+    std::vector<Browser*> browsers;
+    findAll<Browser> (*editor, browsers);
+    Browser* flows = nullptr;
+    for (auto* b : browsers)
+        if (b->getTooltip().startsWith ("The flow puts"))
+            flows = b;
+    REQUIRE (flows != nullptr);
+    flows->onChoose ({ {}, second, {}, {} });
+    CHECK (plugin.song()[ids::flow].toString() == second);
+    CHECK_FALSE (songState::lineEdits (plugin.song(), 1).flow.has_value());
+    CHECK (songState::lineEdits (plugin.song(), 1).notes == std::map<int, int> { { 0, 3 } });
     plugin.editorBeingDeleted (editor.get());
 }
 

@@ -390,21 +390,6 @@ void Selector::setSelected (const juce::String& id)
         }
 }
 
-void Selector::setGroups (std::vector<juce::String> groupOfChoice) { groups = std::move (groupOfChoice); }
-
-void Selector::setChoices (std::vector<std::pair<juce::String, juce::String>> c)
-{
-    const auto id = selected();
-    choices = std::move (c);
-    index = 0;
-    for (int i = 0; i < static_cast<int> (choices.size()); ++i)
-        if (choices[static_cast<std::size_t> (i)].first == id)
-            index = i;
-    repaint();
-}
-
-void Selector::setWraps (bool w) { wraps = w; }
-
 juce::String Selector::selected() const
 {
     return choices.empty() ? juce::String() : choices[static_cast<std::size_t> (index)].first;
@@ -415,7 +400,7 @@ void Selector::step (int delta, bool mayWrap)
     if (choices.empty())
         return;
     const auto count = static_cast<int> (choices.size());
-    const int chosen = wraps && mayWrap ? (index + delta % count + count) % count : juce::jlimit (0, count - 1, index + delta);
+    const int chosen = mayWrap ? (index + delta % count + count) % count : juce::jlimit (0, count - 1, index + delta);
     if (chosen == index)
         return;
     index = chosen;
@@ -504,38 +489,134 @@ void Selector::mouseUp (const juce::MouseEvent& e)
     /* the list in the panel's own lettering and colours */
     juce::PopupMenu menu;
     menu.setLookAndFeel (&getLookAndFeel());
-    if (groups.size() == choices.size())
-    {
-        for (int i = 0; i < static_cast<int> (choices.size());)
-        {
-            const auto& group = groups[static_cast<std::size_t> (i)];
-            /* a choice without a group stands on its own, above the submenus */
-            if (group.isEmpty())
-            {
-                menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
-                ++i;
-                continue;
-            }
-            juce::PopupMenu sub;
-            sub.setLookAndFeel (&getLookAndFeel());
-            bool holdsSelected = false;
-            for (; i < static_cast<int> (choices.size()) && groups[static_cast<std::size_t> (i)] == group; ++i)
-            {
-                sub.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
-                holdsSelected = holdsSelected || i == index;
-            }
-            menu.addSubMenu (group, sub, true, nullptr, holdsSelected);
-        }
-    }
-    else
-    {
-        for (int i = 0; i < static_cast<int> (choices.size()); ++i)
-            menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
-    }
+    for (int i = 0; i < static_cast<int> (choices.size()); ++i)
+        menu.addItem (i + 1, choices[static_cast<std::size_t> (i)].second, true, i == index);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (field)), [this] (int result) {
         if (result > 0)
             step (result - 1 - index, false);
     });
+}
+
+/* ---------- Knob ---------- */
+
+Knob::Knob (const juce::String& l, std::vector<std::pair<juce::String, juce::String>> p, juce::StringArray n, const juce::String& normalId)
+    : label (l), positions (std::move (p)), numbers (std::move (n)), normal (normalId)
+{
+    jassert (positions.size() > 1);
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+int Knob::indexOf (const juce::String& id) const
+{
+    for (int i = 0; i <= last(); ++i)
+        if (positions[static_cast<std::size_t> (i)].first == id)
+            return i;
+    return -1;
+}
+
+void Knob::setSelected (const juce::String& id)
+{
+    const int found = indexOf (id);
+    if (found < 0)
+        return;
+    index = found;
+    follow();
+}
+
+void Knob::turnTo (int next)
+{
+    next = juce::jlimit (0, last(), next);
+    if (next == index)
+        return;
+    index = next;
+    follow();
+    if (onChange)
+        onChange (selected());
+}
+
+void Knob::follow()
+{
+    if (isShowing())
+        startTimerHz (60);
+    else
+        shown = static_cast<float> (index);
+    repaint();
+}
+
+void Knob::timerCallback()
+{
+    const auto target = static_cast<float> (index);
+    shown += (target - shown) * 0.4f;
+    if (std::abs (target - shown) < 0.01f * static_cast<float> (last()))
+    {
+        shown = target;
+        stopTimer();
+    }
+    repaint();
+}
+
+int Knob::pixelsPerPosition() const { return juce::jmax (8, 160 / last()); }
+
+void Knob::mouseDown (const juce::MouseEvent&) { dragFrom = index; }
+
+void Knob::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! e.mouseWasDraggedSinceMouseDown())
+        return;
+    const auto moved = e.getOffsetFromDragStart();
+    turnTo (dragFrom + (moved.x - moved.y) / pixelsPerPosition());
+}
+
+void Knob::mouseDoubleClick (const juce::MouseEvent&) { turnTo (indexOf (normal)); }
+
+void Knob::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& details) { turnTo (index + wheel.add (details)); }
+
+void Knob::paint (juce::Graphics& g)
+{
+    auto area = getLocalBounds().toFloat();
+    g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
+    g.setColour (colour::legendDim);
+    g.drawText (label, area.removeFromTop (14.0f), juce::Justification::centred, false);
+    const auto value = area.removeFromBottom (18.0f);
+    g.setFont (legend (15.0f, Weight::semiBold, 0.06f));
+    g.setColour (isEnabled() ? colour::legend : colour::legendFaint);
+    g.drawText (positions[static_cast<std::size_t> (index)].second, value, juce::Justification::centred, false);
+
+    /* the printed ring; the knob stands in the middle of it */
+    area = area.withTrimmedTop (4.0f).withTrimmedBottom (3.0f);
+    const auto radius = juce::jmin (area.getWidth(), area.getHeight()) / 2.0f;
+    const auto centre = area.getCentre();
+    const float band = radius * 0.29f, knob = radius * 0.6f;
+    g.setColour (isEnabled() ? colour::legendDim : colour::rule);
+    g.drawEllipse (juce::Rectangle<float> (2.0f * radius - band, 2.0f * radius - band).withCentre (centre), band);
+    const auto angleOf = [this] (float position) { return (position / static_cast<float> (last()) - 0.5f) * knobSweep; };
+    g.setFont (legend (radius * 0.18f, Weight::bold, 0.0f));
+    for (int i = 0; i <= last(); ++i)
+    {
+        const auto& id = positions[static_cast<std::size_t> (i)].first;
+        const auto angle = angleOf (static_cast<float> (i));
+        const bool numbered = numbers.contains (id);
+        g.setColour (isEnabled() ? colour::legend : colour::legendFaint);
+        const float dot = numbered ? 2.6f : 1.6f;
+        g.fillEllipse (juce::Rectangle<float> (dot, dot).withCentre (centre.getPointOnCircumference (radius * 0.655f, angle)));
+        if (! numbered)
+            continue;
+        g.setColour (colour::ink);
+        g.drawText (id, juce::Rectangle<float> (30.0f, 14.0f).withCentre (centre.getPointOnCircumference (radius - band / 2.0f, angle)), juce::Justification::centred, false);
+    }
+
+    const auto pictureArea = juce::Rectangle<float> (2.0f * knob, 2.0f * knob).withCentre (centre).expanded (knob * (knobPictureWidth - 1.0f));
+    const auto pixels = juce::roundToInt (std::ceil (pictureArea.getWidth() * g.getInternalContext().getPhysicalPixelScaleFactor()));
+    const auto turn = shown / static_cast<float> (last());
+    if (! juce::exactlyEqual (turn, pictureTurn) || pixels != picturePixels)
+    {
+        picture = knobPicture (turn, pixels);
+        pictureTurn = turn;
+        picturePixels = pixels;
+    }
+    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    g.setOpacity (isEnabled() ? 1.0f : 0.45f);
+    g.drawImage (picture, pictureArea);
 }
 
 /* ---------- Browser ---------- */
@@ -607,7 +688,10 @@ std::vector<const Browser::Item*> Browser::openItems() const
 juce::Rectangle<int> Browser::folderRow (int index) const
 {
     const int width = juce::jmin (220, getWidth() / 4);
-    return { 0, 8 + index * rowHeight, width, rowHeight };
+    /* the folder rows close up a little where they would not all fit */
+    const int count = juce::jmax (1, static_cast<int> (folders().size()));
+    const int height = juce::jlimit (18, rowHeight, (getHeight() - 16) / count);
+    return { 0, 8 + index * height, width, height };
 }
 
 juce::Rectangle<int> Browser::itemsArea() const

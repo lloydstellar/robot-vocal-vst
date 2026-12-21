@@ -18,6 +18,8 @@ namespace rv
         std::string description;
         /** The MIDI note of its monotone. */
         int note = 48;
+        /** Whether the clarity chain (low cut, presence, compressor, de-esser) runs on it. */
+        bool clarity = true;
     };
 
     /** Rendered speech: [samples] start at song frame [origin]. */

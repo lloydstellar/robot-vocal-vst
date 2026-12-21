@@ -1,5 +1,8 @@
 Robot Vocal for macOS (Apple Silicon and Intel, macOS 11 or later)
 
+SPELLER II and the HUMANOID voices need macOS 13.4 or later. On an older
+macOS they can stay silent; every other voice works.
+
 Install
 -------
 
@@ -63,7 +66,8 @@ To check that it works in Live 12
    comes on its bar line.
 4. On the VOICE page, choose the ESPEAK NG bank and a voice: it has to sound,
    since those voices read their data from inside the plug-in.
-5. Drag DRAG AUDIO (OUT page) onto an audio track: a WAV of the song.
+5. Choose the HUMANOID bank and a voice: it has to sound too. The first time
+   takes a moment longer.
 
 Uninstall
 ---------
@@ -81,4 +85,4 @@ Robot Vocal is free software under the GNU General Public License, version
 https://github.com/lloydstellar/robot-vocal-vst. The folder licenses holds
 the licences of what it is built with: eSpeak NG, Flite, CMUdict, the MAME
 speech chip tables, whackintalk, the JUCE framework (AGPL-3.0), the update
-check and the Barlow and DSEG fonts.
+check, Kitten TTS, ONNX Runtime and the Barlow and DSEG fonts.

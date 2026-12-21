@@ -11,7 +11,7 @@
  * The edits of the STEPS page, as functions of a line's edits and the take
  * the panel shows (the one with the pickup). As in the app, moving a syllable
  * locks every syllable of the line where it is, so the flow does not shift
- * the others; REFLOW hands the line back to the flow.
+ * the others, until another flow places the lines again.
  */
 namespace lineEdit
 {
@@ -62,12 +62,6 @@ namespace lineEdit
 
     /** Off, two, four and eight repeats of the start of syllable [syllable], and round again. */
     rv::SongLine cycleStutter (rv::SongLine edits, int syllable);
-
-    /** Lets the flow place the line again: no moved syllables, no set bars. */
-    rv::SongLine reflow (rv::SongLine edits);
-
-    /** The line's own flow, or the song's (nothing); the line is placed again. */
-    rv::SongLine setFlow (rv::SongLine edits, std::optional<std::string> flow);
 
     /**
      * Which syllable of a line's old text each syllable of its new text is:

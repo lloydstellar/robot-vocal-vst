@@ -159,19 +159,6 @@ namespace lineEdit
         return edits;
     }
 
-    rv::SongLine reflow (rv::SongLine edits)
-    {
-        edits.bars.reset();
-        edits.locks.clear();
-        return edits;
-    }
-
-    rv::SongLine setFlow (rv::SongLine edits, std::optional<std::string> flow)
-    {
-        edits.flow = std::move (flow);
-        return reflow (std::move (edits));
-    }
-
     std::vector<int> alignSyllables (const std::vector<std::string>& before, const std::vector<std::string>& after)
     {
         std::vector<int> out (after.size(), -1);

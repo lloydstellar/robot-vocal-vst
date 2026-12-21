@@ -28,7 +28,7 @@ namespace songState
         inline const juce::Identifier motionDepth { "motionDepth" };
         inline const juce::Identifier spaceMix { "spaceMix" };
         inline const juce::Identifier spaceTime { "spaceTime" };
-        /** The notes of the song's key, twelve bits with bit 0 for C (rv::scale); 0: no key. */
+        /** The notes of the song's key, twelve bits with bit 0 for C (rv::scale); 0: no key. Only set by 0.2, whose songs keep it. */
         inline const juce::Identifier keyNotes { "keyNotes" };
         inline const juce::Identifier feel { "feel" };
         /** Negative: the flow's own gate. */
@@ -48,7 +48,7 @@ namespace songState
         inline const juce::Identifier lines { "Lines" };
         inline const juce::Identifier line { "Line" };
         inline const juce::Identifier text { "text" };
-        /** Empty: the song's flow. */
+        /** Empty: the song's flow. Only set by versions up to 0.2. */
         inline const juce::Identifier lineFlow { "lineFlow" };
         /** 0: as many bars as the flow wants. */
         inline const juce::Identifier bars { "bars" };
@@ -97,6 +97,9 @@ namespace songState
 
     /** Lets the flow place every line again: after the song's flow changed, the slots mean something else. */
     void clearPlacements (juce::ValueTree& state);
+
+    /** Every line goes by the song's flow again: the panel no longer sets a flow for one line, but a song from before may have one. */
+    void clearLineFlows (juce::ValueTree& state);
 
     /** The song and lyrics as the renderer wants them, for this tempo and sample rate. */
     rv::ScoreRequest toRequest (const juce::ValueTree& state, double bpm, double sampleRate);

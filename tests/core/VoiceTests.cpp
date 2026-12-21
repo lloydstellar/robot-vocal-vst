@@ -6,6 +6,9 @@
 #include "render/Renderer.h"
 #include "voice/chip/Chip.h"
 #include "voice/formant/FormantEngine.h"
+#include "voice/kitten/Humanoid.h"
+#include "voice/kitten/Kitten.h"
+#include "voice/kitten/KittenSpell.h"
 #include "voice/native/NativeVoices.h"
 #include "score/Scale.h"
 #include "voice/retro/Retro.h"
@@ -437,6 +440,71 @@ TEST_CASE ("every Flite, speech chip and eSpeak NG voice sounds a whole song and
     everyVoice (*flite, "flite");
     everyVoice (SpellEngine (flite, "flite/kal"), "chip");
     everyVoice (EspeakEngine(), "espeak");
+    kitten::setDataPath (RV_KITTEN_DATA);
+    everyVoice (KittenSpellEngine(), "kitten");
+    everyVoice (HumanoidEngine(), "humanoid");
+}
+
+TEST_CASE ("Kitten says a line in the same steps and the same samples every time", "[voices]")
+{
+    kitten::setDataPath (RV_KITTEN_DATA);
+    REQUIRE (kitten::ready());
+    const auto tokens = [] (std::u32string text) {
+        std::vector<std::int64_t> out { 0 };
+        for (auto c : text)
+            out.push_back (kitten::token (c));
+        out.push_back (0);
+        return out;
+    };
+    const auto line = tokens (U"sp\u02c8\u025bl \u026at \u02c8a\u028at.\u2026");
+    REQUIRE (std::find (line.begin(), line.end(), -1) == line.end());
+    const auto first = kitten::speak (line, kitten::toySpeaker, 14, 0.8f);
+    /* the steps Kitten's own Python front end gets for "spell it out" */
+    CHECK (first.steps == std::vector<int> { 29, 4, 2, 3, 3, 2, 2, 2, 1, 2, 4, 3, 4, 8, 3, 1, 1 });
+    CHECK (first.samples.size() == 74 * kitten::step);
+    /* the model draws random noise: a line must get the same noise whatever was said before it */
+    kitten::forget();
+    kitten::speak (tokens (U"\u02c8a\u026a.\u2026"), kitten::toySpeaker, 4, 1.0f);
+    kitten::forget();
+    CHECK (kitten::speak (line, kitten::toySpeaker, 14, 0.8f).samples == first.samples);
+}
+
+TEST_CASE ("SPELLER II and the HUMANOID voices come after every voice of 0.2", "[voices]")
+{
+    const auto& all = VoiceRegistry::standard()->all();
+    REQUIRE (all.size() == 55);
+    CHECK (all[49].id == "kitten/speller");
+    CHECK_FALSE (all[49].clarity);
+    for (std::size_t i = 50; i < all.size(); ++i)
+    {
+        INFO (all[i].name);
+        CHECK (all[i].engine == "HUMANOID");
+    }
+    /* the voices of 0.2 keep the clarity chain, so saved songs sound as they did */
+    CHECK (std::all_of (all.begin(), all.begin() + 49, [] (const VoiceInfo& v) { return v.clarity; }));
+}
+
+TEST_CASE ("a HUMANOID voice sings a held vowel on the song's note", "[voices]")
+{
+    kitten::setDataPath (RV_KITTEN_DATA);
+    REQUIRE (kitten::ready());
+    const HumanoidEngine engine;
+    const auto hz = [] (int note) { return 440.0 * std::pow (2.0, (note - 69) / 12.0); };
+    for (const auto& voice : engine.voices())
+    {
+        INFO (voice.name);
+        std::vector<double> sung;
+        for (const int note : { voice.note - 3, voice.note + 4 })
+        {
+            const auto [out, phones] = sustained (engine, voice.id, { Ph::AA }, hz (note));
+            REQUIRE_FALSE (out.samples.empty());
+            CHECK (analysis::rms (out.samples, middle (out, phones[0])) > 0.01);
+            sung.push_back (analysis::pitch (out.samples, middle (out, phones[0])));
+            /* half of the speech's own tune stays around the note: within two semitones of it here */
+            CHECK_THAT (sung.back(), WithinAbs (hz (note), hz (note) * (std::pow (2.0, 2.0 / 12.0) - 1.0)));
+        }
+        CHECK_THAT (sung[1] / sung[0], WithinAbs (std::pow (2.0, 7.0 / 12.0), 0.02));
+    }
 }
 
 namespace
