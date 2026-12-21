@@ -58,9 +58,11 @@ if (WIN32)
     set(RV_ORT_LIBRARY "lib/onnxruntime.dll")
     set(RV_ORT_RUNTIME "rv-onnxruntime.dll")
 elseif (APPLE)
-    # no Intel build of this version: on an Intel Mac the voice stays silent
-    set(RV_ORT_PACKAGE "onnxruntime-osx-arm64-${RV_ORT_VERSION}.tgz")
-    set(RV_ORT_HASH d0706fc34f315d8c88639d0a8c81f2e09e815f282cabed3493c06a054352cf92)
+    # The last version with an Intel build, in one library for both kinds of Mac (macOS 13.4 and later). Do not
+    # use it on Windows or Linux: up to 1.24 the model comes out as noise on processors with AMX.
+    set(RV_ORT_VERSION 1.23.2)
+    set(RV_ORT_PACKAGE "onnxruntime-osx-universal2-${RV_ORT_VERSION}.tgz")
+    set(RV_ORT_HASH 49ae8e3a66ccb18d98ad3fe7f5906b6d7887df8a5edd40f49eb2b14e20885809)
     set(RV_ORT_LIBRARY "lib/libonnxruntime.${RV_ORT_VERSION}.dylib")
     set(RV_ORT_RUNTIME "librv-onnxruntime.dylib")
 else ()

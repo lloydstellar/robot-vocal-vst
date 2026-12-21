@@ -1,7 +1,6 @@
 #include <PluginProcessor.h>
 
-#include "engine/AudioExport.h"
-#include "engine/MidiExport.h"
+#include "helpers/ClipAudio.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -21,14 +20,14 @@ namespace
     }
 }
 
-TEST_CASE ("the audio is the clip as a loop, each line's take on its bar, the first line with its pickup", "[plugin][export]")
+TEST_CASE ("the audio is the clip as a loop, each line's take on its bar, the first line with its pickup", "[plugin][audio]")
 {
     PluginProcessor plugin;
     plugin.prepareToPlay (48'000.0, 512);
     const auto score = renderedScore (plugin);
     REQUIRE (score != nullptr);
     const int latency = juce::roundToInt (PluginProcessor::latencySeconds * score->sampleRate);
-    const auto audio = audioExport::render (*score, 36, latency, 1.0f);
+    const auto audio = clipAudio::render (*score, 36, latency);
     const double samplesPerBeat = 60.0 * score->sampleRate / score->bpm;
     const auto clip = midiExport::arrange (*score, 36);
 
@@ -67,7 +66,7 @@ TEST_CASE ("the audio is the clip as a loop, each line's take on its bar, the fi
     }
 }
 
-TEST_CASE ("every syllable sounds in the audio, also the ones in the last beat of a line", "[plugin][export]")
+TEST_CASE ("every syllable sounds in the audio, also the ones in the last beat of a line", "[plugin][audio]")
 {
     PluginProcessor plugin;
     plugin.song().setProperty (songState::ids::lyrics, "Every word right on the beat\nTurn the dial", nullptr);
@@ -95,7 +94,7 @@ TEST_CASE ("every syllable sounds in the audio, also the ones in the last beat o
     REQUIRE (take.syllables[static_cast<std::size_t> (count - 1)].slot == 14);
 
     const int latency = juce::roundToInt (PluginProcessor::latencySeconds * score->sampleRate);
-    const auto audio = audioExport::render (*score, 36, latency, 1.0f);
+    const auto audio = clipAudio::render (*score, 36, latency);
     const double samplesPerBeat = 60.0 * score->sampleRate / score->bpm;
     const auto clip = midiExport::arrange (*score, 36);
     for (std::size_t line = 0; line < score->lines.size(); ++line)

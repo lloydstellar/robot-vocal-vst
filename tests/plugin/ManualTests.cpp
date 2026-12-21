@@ -3,7 +3,6 @@
 
 #include "dsp/Effect.h"
 #include "score/FlowPreset.h"
-#include "score/Scale.h"
 #include "ui/FlowMenu.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -110,7 +109,7 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     /* the notice of a newer version, next to the maker's name */
     std::vector<PanelView*> panels;
     findAll<PanelView> (*editor, panels);
-    panels.front()->showUpdate ("0.2.1");
+    panels.front()->showUpdate ("0.3.1");
     runMessageLoop (100);
     const auto plate = editor->getLocalArea (plates.front(), plates.front()->getLocalBounds());
     const auto notice = editor->getLocalArea (links.back(), links.back()->getLocalBounds());
@@ -135,11 +134,10 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
         return snap().getClippedImage (editor->getLocalBounds().withTrimmedTop (top));
     };
     auto& wordsKey = *key (*editor, "WORDS");
-    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT", "OUT" })
+    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT" })
     {
-        /* VOICE in E minor and EFFECT with an effect of each kind, so that KEY and the amounts are lit */
+        /* EFFECT with an effect of each kind, so that the amounts are lit */
         auto& song = plugin.song();
-        song.setProperty (songState::ids::keyNotes, page == "VOICE" ? rv::scale::minor (4) : 0, nullptr);
         song.setProperty (songState::ids::effect, page == "EFFECT" ? "brazen1" : "dry", nullptr);
         song.setProperty (songState::ids::motion, page == "EFFECT" ? "ensemble" : "none", nullptr);
         song.setProperty (songState::ids::space, page == "EFFECT" ? "delay316" : "none", nullptr);
@@ -179,6 +177,9 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
     plugin.song().setProperty (songState::ids::voice, "espeak/klatt5", nullptr);
     runMessageLoop (200);
     save (below (wordsKey), "page-voice-espeak");
+    plugin.song().setProperty (songState::ids::voice, "humanoid/concierge", nullptr);
+    runMessageLoop (200);
+    save (below (wordsKey), "page-voice-humanoid");
     plugin.song().setProperty (songState::ids::voice, "formant/unit1", nullptr);
 
     /* the tables at the end */

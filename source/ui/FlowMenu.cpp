@@ -16,7 +16,7 @@ juce::String FlowMenu::groupOf (int bpmMin, int bpmMax)
     return "145+ BPM";
 }
 
-FlowMenu FlowMenu::make (bool withSongFlow)
+FlowMenu FlowMenu::make()
 {
     std::vector<const rv::FlowPreset*> flows;
     for (const auto& f : rv::FlowPreset::all())
@@ -26,11 +26,6 @@ FlowMenu FlowMenu::make (bool withSongFlow)
     });
 
     FlowMenu menu;
-    if (withSongFlow)
-    {
-        menu.choices.emplace_back (juce::String(), "SAME AS SONG");
-        menu.groups.emplace_back();
-    }
     for (const auto* f : flows)
     {
         menu.choices.emplace_back (f->id, f->name);

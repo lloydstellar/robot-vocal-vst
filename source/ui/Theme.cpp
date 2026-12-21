@@ -83,6 +83,33 @@ namespace theme
         g.drawRoundedRectangle (area.reduced (0.5f), 2.0f, 1.0f);
     }
 
+    juce::Image knobPicture (float turn, int pixels)
+    {
+        constexpr int lastStep = 120;
+        const auto step = juce::jlimit (0, lastStep, juce::roundToInt (turn * lastStep));
+        int size = 0;
+        const auto* data = BinaryData::getNamedResource (("knob_" + juce::String (step).paddedLeft ('0', 3) + "_png").toRawUTF8(), size);
+        jassert (data != nullptr);
+        auto image = juce::SoftwareImageType().convert (juce::ImageFileFormat::loadFrom (data, static_cast<size_t> (size)).convertedToFormat (juce::Image::ARGB));
+        /* halved by averaging: drawn much smaller in one go, the fluted edge would flicker */
+        while (image.getWidth() / 2 >= pixels)
+        {
+            juce::Image half (juce::Image::ARGB, image.getWidth() / 2, image.getHeight() / 2, false, juce::SoftwareImageType());
+            const juce::Image::BitmapData from (image, juce::Image::BitmapData::readOnly);
+            juce::Image::BitmapData to (half, juce::Image::BitmapData::writeOnly);
+            for (int y = 0; y < half.getHeight(); ++y)
+                for (int x = 0; x < half.getWidth(); ++x)
+                    for (int c = 0; c < 4; ++c)
+                    {
+                        const auto* top = from.getPixelPointer (2 * x, 2 * y) + c;
+                        const auto* bottom = from.getPixelPointer (2 * x, 2 * y + 1) + c;
+                        to.getPixelPointer (x, y)[c] = static_cast<juce::uint8> ((top[0] + top[from.pixelStride] + bottom[0] + bottom[from.pixelStride] + 2) / 4);
+                    }
+            image = half;
+        }
+        return image;
+    }
+
     void drawGroupRule (juce::Graphics& g, juce::Rectangle<float> area, const juce::String& title, const juce::String& trailing)
     {
         const auto font = legend (11.0f, Weight::semiBold, 0.12f);

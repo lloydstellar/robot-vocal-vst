@@ -1,25 +1,34 @@
-#include "AudioExport.h"
+#pragma once
 
-#include "MidiExport.h"
+#include "engine/MidiExport.h"
 #include "play/LinePlayer.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_audio_basics/juce_audio_basics.h>
 
-namespace audioExport
+/**
+ * The song as a host plays it: the MIDI clip of midiExport through a line
+ * player of its own, block by block, and like the clip a loop from the first
+ * line's bar line. It is the second time round, of three: the first line comes
+ * in with its pickup, and what rings on past the end of the loop comes back at
+ * its start.
+ */
+namespace clipAudio
 {
-    namespace
+    constexpr int blockSize = 512;
+    constexpr double beatsPerBar = 4.0;
+
+    struct Event
     {
-        constexpr int blockSize = 512;
-        constexpr double beatsPerBar = 4.0;
+        std::int64_t at = 0;
+        rv::MidiNote note;
+    };
 
-        struct Event
-        {
-            std::int64_t at = 0;
-            rv::MidiNote note;
-        };
-    }
-
-    juce::AudioBuffer<float> render (const rv::LineScore& score, int baseKey, int latency, float gain)
+    /**
+     * The clip as a loop at the score's tempo and sample rate, in stereo,
+     * exactly as long as the clip. [latency] is the plugin's, in samples: the
+     * clip's notes reach the player that much early, as in the host.
+     */
+    inline juce::AudioBuffer<float> render (const rv::LineScore& score, int baseKey, int latency)
     {
         const double rate = score.sampleRate;
         const double samplesPerBeat = 60.0 * rate / score.bpm;
@@ -73,31 +82,6 @@ namespace audioExport
         juce::AudioBuffer<float> loop (2, loopFrames);
         for (int ch = 0; ch < 2; ++ch)
             loop.copyFrom (ch, 0, out, ch, loopFrames, loopFrames);
-        loop.applyGain (gain);
         return loop;
-    }
-
-    juce::File writeTemporary (const rv::LineScore& score, int baseKey, int latency, float gain, const juce::String& name)
-    {
-        const auto audio = render (score, baseKey, latency, gain);
-        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("Robot Vocal");
-        folder.createDirectory();
-        const auto safe = juce::File::createLegalFileName (name.isEmpty() ? juce::String ("Robot Vocal") : name);
-        auto file = folder.getChildFile (safe + " " + juce::String (score.bpm, 1).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + "bpm.wav");
-        file.deleteFile();
-        auto fileStream = std::make_unique<juce::FileOutputStream> (file);
-        if (! fileStream->openedOk())
-            return {};
-        std::unique_ptr<juce::OutputStream> stream = std::move (fileStream);
-        juce::WavAudioFormat wav;
-        const auto options = juce::AudioFormatWriterOptions {}
-                                 .withSampleRate (score.sampleRate)
-                                 .withNumChannels (2)
-                                 .withBitsPerSample (24);
-        auto writer = wav.createWriterFor (stream, options);
-        if (writer == nullptr)
-            return {};
-        writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
-        return file;
     }
 }

@@ -28,6 +28,7 @@ component ()
     ditto "$ARTEFACTS/$3" "$root/Library/Audio/Plug-Ins/$2/$(basename "$3")"
     bundle="$root/Library/Audio/Plug-Ins/$2/$(basename "$3")"
     test -f "$bundle/Contents/Resources/espeak-ng-data/phondata"
+    test -f "$bundle/Contents/Resources/kitten/librv-onnxruntime.dylib"
     xattr -cr "$bundle"
     codesign --force --deep --sign - "$bundle"
     codesign --verify --deep --strict "$bundle"

@@ -79,7 +79,7 @@ TEST_CASE ("a second move before the render lands starts from the first", "[step
     CHECK (twice->locks.at (2) == 1);
 }
 
-TEST_CASE ("notes stay within two octaves, stutters go round, bars and flow place the line again", "[steps]")
+TEST_CASE ("notes stay within two octaves, stutters go round", "[steps]")
 {
     rv::SongLine edits { "line" };
     edits = lineEdit::shiftNote (edits, 1, 30);
@@ -96,13 +96,6 @@ TEST_CASE ("notes stay within two octaves, stutters go round, bars and flow plac
         repeats.push_back (edits.stutters.contains (2) ? edits.stutters.at (2) : 0);
     }
     CHECK (repeats == std::vector { 2, 4, 8, 0 });
-
-    edits.bars = 2;
-    edits.locks = { { 0, 1 } };
-    edits = lineEdit::setFlow (edits, "boombap");
-    CHECK (edits.flow == "boombap");
-    CHECK (edits.locks.empty());
-    CHECK_FALSE (edits.bars.has_value());
 }
 
 TEST_CASE ("a line keeps its edits while its text stays, wherever it moves", "[steps]")

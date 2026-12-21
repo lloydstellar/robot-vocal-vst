@@ -2,7 +2,6 @@
 
 #include "../PluginProcessor.h"
 #include "Controls.h"
-#include "WindowSize.h"
 
 #include <map>
 #include <optional>
@@ -183,35 +182,26 @@ private:
 
 /**
  * FLOW: how the syllables of every line go on the steps, from the flows in
- * four folders by tempo; for all lines how far vowels lie after the beat and
- * how long syllables sound; for the line being edited a flow of its own and
- * the way back to what the flow does.
+ * four folders by tempo, how far vowels lie after the beat and how long
+ * syllables sound.
  */
 class FlowPage : public Page
 {
 public:
     explicit FlowPage (PluginProcessor&);
 
-    /** The line being edited, which FLOW OF THIS LINE and REFLOW work on. */
-    void setLine (int line);
-
     void refresh() override;
     void resized() override;
     void paint (juce::Graphics&) override;
 
 private:
-    rv::SongLine edits() const;
-    void edit (const rv::SongLine& next);
-
     Browser flows;
-    Selector feel, gate, lineFlow;
-    KeyButton reflow { "REFLOW", KeyButton::Style::dark, KeyButton::Lamp::onCap };
-    int line = 0;
+    Knob feel, gate;
 };
 
 /**
  * VOICE: the voice, in banks of one engine each as a synth keeps its patches,
- * the note it raps on and the song's key.
+ * and the note it raps on.
  */
 class VoicePage : public Page
 {
@@ -226,7 +216,7 @@ private:
     Browser voices;
     /* the bank of the ESPEAK NG voices when eSpeak NG cannot read its data, so they would be silent */
     juce::String silentBank;
-    Selector note, key;
+    Selector note;
 };
 
 /** EFFECT: the robot effect, the movement after it and the room around it, each a folder of presets, and how much of each. */
@@ -242,33 +232,5 @@ public:
 private:
     Browser effects;
     /* how much of each: 100 % is the preset as it is */
-    Selector robotMix, motionDepth, spaceMix, spaceTime;
-};
-
-/**
- * OUT: which key plays the first line and a rack that names the keys in
- * Live's piano roll, the song as audio to drag into the host, the size of the
- * window, and how notes start and stop lines.
- */
-class OutPage : public Page
-{
-public:
-    explicit OutPage (PluginProcessor&);
-
-    void refresh() override;
-    void resized() override;
-    void paint (juce::Graphics&) override;
-    void mouseDown (const juce::MouseEvent&) override;
-    void mouseDrag (const juce::MouseEvent&) override;
-
-private:
-    void startDrag (juce::Component& key);
-
-    Selector firstKey;
-    Selector size;
-    /* the size chosen on the list is the one new instances open at */
-    windowSize::Remembered rememberedSize;
-    KeyButton dragNames { "DRAG KEY NAMES" };
-    KeyButton dragAudio { "DRAG AUDIO" };
-    bool dragStarted = false;
+    Knob robotMix, motionDepth, spaceMix, spaceTime;
 };
