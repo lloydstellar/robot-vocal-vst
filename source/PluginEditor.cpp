@@ -13,15 +13,14 @@ PanelView::PanelView (PluginProcessor& p)
       stepsPage (p),
       flowPage (p),
       voicePage (p),
-      effectPage (p),
-      outPage (p)
+      effectPage (p)
 {
     setLookAndFeel (&lookAndFeel);
     setOpaque (true);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &plate, &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &outKey, &site })
+    for (auto* c : std::initializer_list<juce::Component*> { &plate, &lineDisplay, &bpmDisplay, &lineLegend, &bpmLegend, &dragMidi, &preview, &steps, &rowBack, &rowNext, &pickup, &follow, &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &site })
         addAndMakeVisible (c);
-    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &outPage, &updateNotice })
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &updateNotice })
         addChildComponent (child);
 
     bpmDisplay.setText ("120.0");
@@ -41,16 +40,14 @@ PanelView::PanelView (PluginProcessor& p)
 
     wordsKey.setTooltip ("The lyrics and the MIDI key of every line.");
     stepsKey.setTooltip ("The syllable chosen on the step row: move it, make it longer or shorter, stutter it, give it a note.");
-    flowKey.setTooltip ("The flow: where the syllables of every line fall on the steps, how laid back and how long they are, and a flow for one line.");
-    voiceKey.setTooltip ("The voice that raps, the note it raps on and the key of the song.");
-    effectKey.setTooltip ("The robot effect, movement and room.");
-    outKey.setTooltip ("The first key, its names in Live's piano roll, the song as audio, and how notes start and stop lines.");
+    flowKey.setTooltip ("The flow: where the syllables of every line fall on the steps, how laid back they are and how long they sound.");
+    voiceKey.setTooltip ("The voice that raps and the note it raps on.");
+    effectKey.setTooltip ("The robot effect, movement and room, and how much of each.");
     wordsKey.onClick = [this] { showPage (PageId::words); };
     stepsKey.onClick = [this] { showPage (PageId::steps); };
     flowKey.onClick = [this] { showPage (PageId::flow); };
     voiceKey.onClick = [this] { showPage (PageId::voice); };
     effectKey.onClick = [this] { showPage (PageId::effect); };
-    outKey.onClick = [this] { showPage (PageId::out); };
 
     steps.setTooltip ("Click a syllable to change it on the STEPS page. Drag it to another step, drag its right edge to make it sound longer, "
                       "or turn the mouse wheel over it to change its note. A line of more bars shows them all small above the steps: click one to see it.");
@@ -165,13 +162,11 @@ void PanelView::showPage (PageId id)
     flowPage.setVisible (id == PageId::flow);
     voicePage.setVisible (id == PageId::voice);
     effectPage.setVisible (id == PageId::effect);
-    outPage.setVisible (id == PageId::out);
     wordsKey.setToggleState (id == PageId::words, juce::dontSendNotification);
     stepsKey.setToggleState (id == PageId::steps, juce::dontSendNotification);
     flowKey.setToggleState (id == PageId::flow, juce::dontSendNotification);
     voiceKey.setToggleState (id == PageId::voice, juce::dontSendNotification);
     effectKey.setToggleState (id == PageId::effect, juce::dontSendNotification);
-    outKey.setToggleState (id == PageId::out, juce::dontSendNotification);
 }
 
 void PanelView::selectLine (int line)
@@ -185,7 +180,6 @@ void PanelView::selectLine (int line)
     selectedLine = line;
     words.setSelected (line);
     stepsPage.setChoice (selectedLine, chosenSlot);
-    flowPage.setLine (selectedLine);
 }
 
 int PanelView::slotOfKey (int key) const { return rowBar * rowSlots + key - 4; }
@@ -229,18 +223,12 @@ void PanelView::refreshAll()
     flowPage.refresh();
     voicePage.refresh();
     effectPage.refresh();
-    outPage.refresh();
     shownLine = -2;
 }
 
 void PanelView::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
 {
-    if (property == ids::editorWidth)
-    {
-        outPage.refresh();
-        return;
-    }
-    if (property == ids::draggedClip)
+    if (property == ids::editorWidth || property == ids::draggedClip)
         return;
     if (property == ids::follow)
     {
@@ -644,7 +632,7 @@ void PanelView::resized()
     area.removeFromTop (18);
     auto tabs = area.removeFromTop (34);
     const int tabWidth = 126;
-    for (auto* tab : { &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey, &outKey })
+    for (auto* tab : { &wordsKey, &stepsKey, &flowKey, &voiceKey, &effectKey })
     {
         tab->setBounds (tabs.removeFromLeft (tabWidth));
         tabs.removeFromLeft (6);
@@ -656,7 +644,7 @@ void PanelView::resized()
     area.removeFromBottom (46);
     pageFrame = area;
     const auto inside = area.reduced (16, 0).withTrimmedTop (12).withTrimmedBottom (10);
-    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage, &outPage })
+    for (auto* child : std::initializer_list<juce::Component*> { &words, &stepsPage, &flowPage, &voicePage, &effectPage })
         child->setBounds (inside);
 }
 

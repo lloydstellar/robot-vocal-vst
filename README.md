@@ -10,7 +10,7 @@ Linux, as a VST3 and an LV2.
 
 Type the lyrics on the WORDS page: one rap line per line, a blank line between
 blocks. Every line is a key. C1 plays the first line, C#1 the second, and so
-on (the OUT page sets the first key).
+on.
 
 A line starts on the first bar line after its note starts. Start the note a
 beat early and a line with a pickup ("I | am the voice of the machine") gets
@@ -23,8 +23,7 @@ or a clip slot. It starts with a bar of silence in which the first line's
 pickup comes in, then loops the song from the first line's bar line, with that
 pickup again in the loop's last beat, so it runs on without a gap. In any
 other host it drops a MIDI file with the same notes, which the host has to
-loop from its second bar itself. DRAG AUDIO on the OUT page drops the loop as
-a WAV. DRAG KEY NAMES is a rack for Live and is off in other hosts.
+loop from its second bar itself.
 
 The plugin reports 150 ms of latency to the host, so the consonants before a
 beat can sound before it.

@@ -190,15 +190,6 @@ public:
 
     void setHelp (const juce::String& text);
 
-    /** The group of every choice, in order: the list then opens with one submenu per group (an empty group: no submenu). */
-    void setGroups (std::vector<juce::String> groupOfChoice);
-
-    /** New choices; the same id stays selected when it is still there. No choices: an empty display. */
-    void setChoices (std::vector<std::pair<juce::String, juce::String>> choices);
-
-    /** Whether the arrow keys go round from the last choice to the first. */
-    void setWraps (bool wraps);
-
     void resized() override;
     void paint (juce::Graphics&) override;
     void enablementChanged() override { repaint(); }
@@ -211,14 +202,12 @@ public:
     static constexpr int pixelsPerChoice = 8;
 
 private:
-    /** Moves [delta] choices on. Only the arrow keys go round, when the selector wraps: a wheel or a drag stops at the ends. */
+    /** Moves [delta] choices on. Only the arrow keys go round: a wheel or a drag stops at the ends. */
     void step (int delta, bool mayWrap);
 
     juce::String label;
     std::vector<std::pair<juce::String, juce::String>> choices; // id, name
-    std::vector<juce::String> groups;
     int index = 0;
-    bool wraps = true;
     /* the choice a drag on the display started from (-1: no drag) */
     int dragFrom = -1;
     WheelSteps wheel;
@@ -226,6 +215,57 @@ private:
     KeyButton next { {}, KeyButton::Style::dark, KeyButton::Lamp::none, KeySymbol::next };
     /* the display window between the arrow keys */
     juce::Rectangle<int> field;
+};
+
+/**
+ * An amount on a big knob, after the TEMPO knob of a classic drum machine: its
+ * name over it, a printed ring around it with a dot for every position and
+ * numbers at some, and the setting in words under it. A drag (up or to the
+ * right: on) or the mouse wheel turns it, a double click sets it back.
+ */
+class Knob : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    /** [positions]: id and name of each, from the first on; [numbers]: the ids printed on the ring; [normal]: where a double click sets it. */
+    Knob (const juce::String& label, std::vector<std::pair<juce::String, juce::String>> positions, juce::StringArray numbers, const juce::String& normal);
+
+    void setSelected (const juce::String& id);
+    juce::String selected() const { return positions[static_cast<std::size_t> (index)].first; }
+
+    std::function<void (const juce::String& id)> onChange;
+
+    void paint (juce::Graphics&) override;
+    void enablementChanged() override { repaint(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    /** How far a drag goes for one position: the whole turn takes about as long on every knob. */
+    int pixelsPerPosition() const;
+
+private:
+    void timerCallback() override;
+    int indexOf (const juce::String& id) const;
+    /** Turns the knob to position [next], as far as there are, and tells it. */
+    void turnTo (int next);
+    /** The knob goes to its position, in a few frames when it is in view. */
+    void follow();
+    int last() const { return static_cast<int> (positions.size()) - 1; }
+
+    juce::String label;
+    std::vector<std::pair<juce::String, juce::String>> positions; // id, name
+    juce::StringArray numbers;
+    juce::String normal;
+    int index = 0;
+    /* where the knob shows: a position, or between two on its way */
+    float shown = 0.0f;
+    int dragFrom = 0;
+    WheelSteps wheel;
+    /* the picture drawn last, and what it is of */
+    juce::Image picture;
+    float pictureTurn = -1.0f;
+    int picturePixels = 0;
 };
 
 /**

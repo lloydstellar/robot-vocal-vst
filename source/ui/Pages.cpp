@@ -1,10 +1,8 @@
 #include "Pages.h"
 
 #include "dsp/Effect.h"
-#include "engine/AudioExport.h"
 #include "engine/LineEdit.h"
 #include "engine/LineFit.h"
-#include "engine/NamesRack.h"
 #include "ui/FlowMenu.h"
 #include "score/Scale.h"
 #include "score/Ticks.h"
@@ -27,7 +25,7 @@ namespace
         return out;
     }
 
-    /** The choice of a percentage selector in [step]s for the song's [value]. */
+    /** The position of a percentage knob in [step]s for the song's [value]. */
     juce::String percentage (const juce::var& value, int step)
     {
         return juce::String (juce::roundToInt (static_cast<double> (value) * 100.0 / step) * step);
@@ -694,137 +692,86 @@ namespace
 FlowPage::FlowPage (PluginProcessor& p)
     : Page (p),
       feel ("LAID BACK", [] {
-          std::vector<std::pair<juce::String, juce::String>> out { { "0", "ON THE BEAT" } };
-          for (int f = 5; f <= 40; f += 5)
-              out.emplace_back (juce::String (f), juce::String (f) + " %");
+          auto out = percentages (0, 40, 5);
+          out.front().second = "ON THE BEAT";
           return out;
-      }()),
+      }(), { "0", "10", "20", "30", "40" }, "0"),
       gate ("SYLLABLE LENGTH", [] {
-          std::vector<std::pair<juce::String, juce::String>> out { { "-1", "FROM FLOW" } };
-          for (int g = 50; g <= 100; g += 5)
-              out.emplace_back (juce::String (g), juce::String (g) + " %");
+          auto out = percentages (50, 100, 5);
+          out.insert (out.begin(), { "-1", "FROM FLOW" });
           return out;
-      }()),
-      lineFlow ("FLOW OF THIS LINE", FlowMenu::make (true).choices)
+      }(), { "50", "60", "70", "80", "90", "100" }, "-1")
 {
-    const auto menu = FlowMenu::make (false);
+    const auto menu = FlowMenu::make();
     std::vector<Browser::Item> items;
     for (std::size_t i = 0; i < menu.choices.size(); ++i)
         items.push_back ({ menu.groups[i], menu.choices[i].first, menu.choices[i].second, flowHelp (rv::FlowPreset::byId (menu.choices[i].first.toStdString())) });
     flows.setItems (std::move (items));
     flows.setTooltip ("The flow puts the syllables of every line on the steps of its bar. The flows are in folders by tempo: click a folder, then a flow.");
-    flows.onChoose = [this] (const Browser::Item& item) { processor.song().setProperty (ids::flow, item.id, nullptr); };
+    flows.onChoose = [this] (const Browser::Item& item) {
+        /* a flow chosen here is for every line, also for one that got its own in an earlier version */
+        songState::clearLineFlows (processor.song());
+        processor.song().setProperty (ids::flow, item.id, nullptr);
+    };
 
-    feel.setHelp ("LAID BACK: each vowel lands a little after its step, by a share of the consonants before it, for a looser feel. "
-                  "ON THE BEAT: every vowel right on its step, where robot voices sound tightest.");
+    feel.setTooltip ("LAID BACK: each vowel lands a little after its step, by a share of the consonants before it, for a looser feel. "
+                     "ON THE BEAT: every vowel right on its step, where robot voices sound tightest.");
     feel.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::feel, id.getIntValue() / 100.0, nullptr); };
-    gate.setHelp ("SYLLABLE LENGTH: how long each syllable sounds within its steps. 50 %: short and choppy. 100 %: held up to the next step. "
-                  "FROM FLOW: as the flow has it.");
+    gate.setTooltip ("SYLLABLE LENGTH: how long each syllable sounds within its steps. 50 %: short and choppy. 100 %: held up to the next step. "
+                     "FROM FLOW, all the way to the left: as the flow has it.");
     gate.onChange = [this] (const juce::String& id) {
         const int value = id.getIntValue();
         processor.song().setProperty (ids::gate, value < 0 ? -1.0 : value / 100.0, nullptr);
     };
-    lineFlow.setHelp ("FLOW OF THIS LINE: a flow for the line you edit only. SAME AS SONG: the flow chosen above.");
-    lineFlow.setGroups (FlowMenu::make (true).groups);
-    lineFlow.onChange = [this] (const juce::String& id) {
-        edit (lineEdit::setFlow (edits(), id.isEmpty() ? std::nullopt : std::optional<std::string> (id.toStdString())));
-    };
-    reflow.setTooltip ("REFLOW: the flow places this line again, so syllables moved by hand on the step row go back. Lit while syllables of the line are moved by hand.");
-    reflow.onClick = [this] { edit (lineEdit::reflow (edits())); };
-    for (auto* c : std::initializer_list<juce::Component*> { &flows, &feel, &gate, &lineFlow, &reflow })
+    for (auto* c : std::initializer_list<juce::Component*> { &flows, &feel, &gate })
         addAndMakeVisible (c);
     refresh();
 }
-
-void FlowPage::setLine (int l)
-{
-    line = l;
-    refresh();
-}
-
-rv::SongLine FlowPage::edits() const { return songState::lineEdits (processor.song(), line); }
-
-void FlowPage::edit (const rv::SongLine& next) { songState::setLineEdits (processor.song(), line, next); }
 
 void FlowPage::refresh()
 {
     const auto& song = processor.song();
     flows.setChosen ({ song[ids::flow].toString() });
-    feel.setSelected (juce::String (juce::roundToInt (static_cast<double> (song[ids::feel]) * 20.0) * 5));
+    feel.setSelected (percentage (song[ids::feel], 5));
     const double g = song[ids::gate];
-    gate.setSelected (g < 0 ? juce::String ("-1") : juce::String (juce::roundToInt (g * 20.0) * 5));
-    const auto e = edits();
-    lineFlow.setSelected (juce::String (e.flow.value_or ("")));
-    reflow.setLampOn (! e.locks.empty());
+    gate.setSelected (g < 0 ? juce::String ("-1") : percentage (g, 5));
     repaint();
 }
 
 namespace
 {
-    /** Under the browsers of FLOW, VOICE and EFFECT: a row of controls, on FLOW in two groups with a rule over each. */
-    constexpr int controlsHeight = 58, groupRuleHeight = 22;
+    /** The room for a page's group rules, over what they name. */
+    constexpr int ruleHeight = 22;
+    /** On FLOW and EFFECT: the knobs in two rows right of the browser, in one column or two. */
+    constexpr int knobWidth = 140, knobsGap = 28, knobRowsGap = 10;
+    /** On VOICE: the row of controls under the browser. */
+    constexpr int controlsHeight = 58;
+
+    /** The part of a page its [columns] of knobs take, with their group rule. */
+    juce::Rectangle<int> knobsArea (juce::Rectangle<int> page, int columns) { return page.removeFromRight (columns * knobWidth); }
+
+    /** The part of a page left of its [columns] of knobs: the browser with its rule and description. */
+    juce::Rectangle<int> browserArea (juce::Rectangle<int> page, int columns) { return page.withTrimmedRight (columns * knobWidth + knobsGap); }
 }
 
 void FlowPage::resized()
 {
-    auto area = getLocalBounds();
-    area.removeFromTop (22);
-    auto controls = area.removeFromBottom (controlsHeight);
-    area.removeFromBottom (groupRuleHeight + descriptionHeight + 18);
-    flows.setBounds (area);
-
-    /* all lines on the left, the line being edited on the right */
-    const int half = (controls.getWidth() - 32) / 2;
-    auto all = controls.removeFromLeft (half);
-    controls.removeFromLeft (32);
-    feel.setBounds (all.removeFromLeft ((half - 24) / 2));
-    all.removeFromLeft (24);
-    gate.setBounds (all);
-    reflow.setBounds (controls.removeFromRight (130).removeFromTop (40));
-    controls.removeFromRight (16);
-    lineFlow.setBounds (controls);
+    flows.setBounds (browserArea (getLocalBounds(), 1).withTrimmedTop (ruleHeight).withTrimmedBottom (descriptionHeight + 8));
+    auto knobs = knobsArea (getLocalBounds(), 1).withTrimmedTop (ruleHeight);
+    const int height = (knobs.getHeight() - knobRowsGap) / 2;
+    feel.setBounds (knobs.removeFromTop (height));
+    gate.setBounds (knobs.removeFromBottom (height));
 }
 
 void FlowPage::paint (juce::Graphics& g)
 {
-    auto area = getLocalBounds();
-    drawGroupRule (g, area.removeFromTop (14).toFloat(), "FLOW", juce::String (static_cast<int> (rv::FlowPreset::all().size())) + " FLOWS BY TEMPO");
-    const auto& song = processor.song();
-    const auto& flow = rv::FlowPreset::byId (song[ids::flow].toString().toStdString());
+    drawGroupRule (g, browserArea (getLocalBounds(), 1).removeFromTop (14).toFloat(), "FLOW", juce::String (static_cast<int> (rv::FlowPreset::all().size())) + " FLOWS BY TEMPO");
+    drawGroupRule (g, knobsArea (getLocalBounds(), 1).removeFromTop (14).toFloat(), "ALL LINES");
+    const auto& flow = rv::FlowPreset::byId (processor.song()[ids::flow].toString().toStdString());
     drawParagraph (g, flowHelp (flow) + " Choosing another flow places every line again.", flows.getBounds().withY (flows.getBottom() + 8).withHeight (descriptionHeight), 14.5f, colour::legend);
-
-    auto rules = getLocalBounds().removeFromBottom (controlsHeight + groupRuleHeight).withHeight (14).toFloat();
-    const float half = (rules.getWidth() - 32.0f) / 2.0f;
-    drawGroupRule (g, rules.removeFromLeft (half), "ALL LINES");
-    rules.removeFromLeft (32.0f);
-    drawGroupRule (g, rules, "LINE " + juce::String (line + 1), "KEY " + songState::keyName (static_cast<int> (song[ids::baseKey]) + line));
 }
 
 /* ---------- VOICE ---------- */
-
-namespace
-{
-    /**
-     * The choices of KEY OF THE SONG, by the notes they light: none, then every
-     * major key with the minor key that has the same notes. Notes lit one by
-     * one, as the first 0.2 builds allowed, show as OWN NOTES.
-     */
-    std::vector<std::pair<juce::String, juce::String>> keyChoices (int current)
-    {
-        static const char* const names[] { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-        std::vector<std::pair<juce::String, juce::String>> out { { "0", "NONE" } };
-        bool known = current == 0;
-        for (int tonic = 0; tonic < 12; ++tonic)
-        {
-            const int notes = rv::scale::major (tonic);
-            known = known || notes == current;
-            out.emplace_back (juce::String (notes), juce::String (names[tonic]) + " MAJOR / " + names[(tonic + 9) % 12] + " MINOR");
-        }
-        if (! known)
-            out.emplace_back (juce::String (current), "OWN NOTES");
-        return out;
-    }
-}
 
 VoicePage::VoicePage (PluginProcessor& p)
     : Page (p),
@@ -833,8 +780,7 @@ VoicePage::VoicePage (PluginProcessor& p)
           for (int n = 24; n <= 84; ++n)
               out.emplace_back (juce::String (n), songState::keyName (n));
           return out;
-      }()),
-      key ("KEY OF THE SONG", keyChoices (0))
+      }())
 {
     std::vector<Browser::Item> items;
     for (const auto& v : rv::VoiceRegistry::standard()->all())
@@ -850,11 +796,7 @@ VoicePage::VoicePage (PluginProcessor& p)
     note.setHelp ("NOTE IT RAPS ON: the note the voice raps on, from C0 to C5. ITS OWN: the note the voice was made for. "
                   "On the STEPS page it is the key with the dot.");
     note.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::note, id.getIntValue(), nullptr); };
-    key.setHelp ("KEY OF THE SONG: the tunes a voice sings by itself, its own note, the chord of BRAZEN HEAD II and the ring of TIN CAN and TIGHT DELAY "
-                 "stay in this key. A major key and its minor share their notes, so they share a choice. NONE: nothing is held to a key.");
-    key.setWraps (false);
-    key.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::keyNotes, id.getIntValue(), nullptr); };
-    for (auto* c : std::initializer_list<juce::Component*> { &voices, &note, &key })
+    for (auto* c : std::initializer_list<juce::Component*> { &voices, &note })
         addAndMakeVisible (c);
     refresh();
 }
@@ -864,9 +806,6 @@ void VoicePage::refresh()
     const auto& song = processor.song();
     voices.setChosen ({ song[ids::voice].toString() });
     note.setSelected (juce::String (static_cast<int> (song[ids::note])));
-    const int keyNotes = song[ids::keyNotes];
-    key.setChoices (keyChoices (keyNotes));
-    key.setSelected (juce::String (keyNotes));
     repaint();
 }
 
@@ -877,10 +816,7 @@ void VoicePage::resized()
     auto controls = area.removeFromBottom (controlsHeight);
     area.removeFromBottom (descriptionHeight + 18);
     voices.setBounds (area);
-    const int half = (controls.getWidth() - 32) / 2;
-    note.setBounds (controls.removeFromLeft (half));
-    controls.removeFromLeft (32);
-    key.setBounds (controls);
+    note.setBounds (controls.removeFromLeft (controls.getWidth() / 2 - 16));
 }
 
 void VoicePage::paint (juce::Graphics& g)
@@ -922,10 +858,10 @@ namespace
 
 EffectPage::EffectPage (PluginProcessor& p)
     : Page (p),
-      robotMix ("ROBOT MIX", percentages (0, 100, 10)),
-      motionDepth ("MOTION DEPTH", percentages (0, 100, 10)),
-      spaceMix ("SPACE MIX", percentages (0, 200, 10)),
-      spaceTime ("SPACE TIME", percentages (25, 400, 25))
+      robotMix ("ROBOT MIX", percentages (0, 100, 10), { "0", "20", "40", "60", "80", "100" }, "100"),
+      motionDepth ("MOTION DEPTH", percentages (0, 100, 10), { "0", "20", "40", "60", "80", "100" }, "100"),
+      spaceMix ("SPACE MIX", percentages (0, 200, 10), { "0", "50", "100", "150", "200" }, "100"),
+      spaceTime ("SPACE TIME", percentages (25, 400, 25), { "25", "100", "200", "300", "400" }, "100")
 {
     std::vector<Browser::Item> items;
     for (const auto& kind : effectKinds)
@@ -940,15 +876,15 @@ EffectPage::EffectPage (PluginProcessor& p)
                 processor.song().setProperty (kind.id, item.id.fromFirstOccurrenceOf ("/", false, false), nullptr);
     };
     effects.onOpen = [this] (const juce::String&) { repaint(); };
-    robotMix.setHelp ("ROBOT MIX, in %: how much of the robot you hear. 100: only the robot. 0: the bare voice, brought to the robot's level.");
-    motionDepth.setHelp ("MOTION DEPTH, in %: how much of the movement you hear against the voice before it. 0: no movement.");
-    spaceMix.setHelp ("SPACE MIX, in %: how loud the delay or reverb is. 100: as the preset has it. 200: twice that.");
-    spaceTime.setHelp ("SPACE TIME, in %: how long the delay or reverb rings. A delay gives more or fewer echoes, still on the beat; a plate a longer or shorter tail.");
-    const std::pair<Selector*, juce::Identifier> amounts[] {
+    robotMix.setTooltip ("ROBOT MIX, in %: how much of the robot you hear. 100: only the robot. 0: the bare voice, brought to the robot's level.");
+    motionDepth.setTooltip ("MOTION DEPTH, in %: how much of the movement you hear against the voice before it. 0: no movement.");
+    spaceMix.setTooltip ("SPACE MIX, in %: how loud the delay or reverb is. 100: as the preset has it. 200: twice that.");
+    spaceTime.setTooltip ("SPACE TIME, in %: how long the delay or reverb rings. A delay gives more or fewer echoes, still on the beat; a plate a longer or shorter tail.");
+    const std::pair<Knob*, juce::Identifier> amounts[] {
         { &robotMix, ids::robotMix }, { &motionDepth, ids::motionDepth }, { &spaceMix, ids::spaceMix }, { &spaceTime, ids::spaceTime }
     };
-    for (const auto& [selector, id] : amounts)
-        selector->onChange = [this, id] (const juce::String& choice) { processor.song().setProperty (id, choice.getIntValue() / 100.0, nullptr); };
+    for (const auto& [knob, id] : amounts)
+        knob->onChange = [this, id] (const juce::String& choice) { processor.song().setProperty (id, choice.getIntValue() / 100.0, nullptr); };
     for (auto* c : std::initializer_list<juce::Component*> { &effects, &robotMix, &motionDepth, &spaceMix, &spaceTime })
         addAndMakeVisible (c);
     refresh();
@@ -975,23 +911,19 @@ void EffectPage::refresh()
 
 void EffectPage::resized()
 {
-    auto area = getLocalBounds();
-    area.removeFromTop (22);
-    auto amounts = area.removeFromBottom (controlsHeight);
-    area.removeFromBottom (descriptionHeight + 18);
-    effects.setBounds (area);
-    const int width = (amounts.getWidth() - 3 * 24) / 4;
-    for (auto* c : std::initializer_list<juce::Component*> { &robotMix, &motionDepth, &spaceMix, &spaceTime })
-    {
-        c->setBounds (amounts.removeFromLeft (width));
-        amounts.removeFromLeft (24);
-    }
+    effects.setBounds (browserArea (getLocalBounds(), 2).withTrimmedTop (ruleHeight).withTrimmedBottom (descriptionHeight + 8));
+    const auto knobs = knobsArea (getLocalBounds(), 2).withTrimmedTop (ruleHeight);
+    const auto cell = knobs.withSize (knobWidth, (knobs.getHeight() - knobRowsGap) / 2);
+    robotMix.setBounds (cell);
+    motionDepth.setBounds (cell.translated (knobWidth, 0));
+    spaceMix.setBounds (cell.translated (0, cell.getHeight() + knobRowsGap));
+    spaceTime.setBounds (cell.translated (knobWidth, cell.getHeight() + knobRowsGap));
 }
 
 void EffectPage::paint (juce::Graphics& g)
 {
-    auto area = getLocalBounds();
-    drawGroupRule (g, area.removeFromTop (14).toFloat(), "EFFECT", "ROBOT, MOTION AND SPACE, ONE OF EACH");
+    drawGroupRule (g, browserArea (getLocalBounds(), 2).removeFromTop (14).toFloat(), "EFFECT", "ROBOT, MOTION AND SPACE, ONE OF EACH");
+    drawGroupRule (g, knobsArea (getLocalBounds(), 2).removeFromTop (14).toFloat(), "HOW MUCH OF EACH");
     /* the effect chosen in the open folder */
     const auto& song = processor.song();
     juce::String text;
@@ -1001,152 +933,4 @@ void EffectPage::paint (juce::Graphics& g)
                 if (song[kind.id].toString() == juce::String (preset.id))
                     text = juce::String (kind.folder) + ": " + juce::String (preset.name) + ". " + juce::String (preset.description) + ".";
     drawParagraph (g, text, effects.getBounds().withY (effects.getBottom() + 8).withHeight (descriptionHeight), 14.5f, colour::legend);
-}
-
-/* ---------- OUT ---------- */
-
-namespace
-{
-    /** The OUT page's groups, left to right: keys, audio, window. */
-    constexpr int keysWidth = 456, audioWidth = 220, groupGap = 32;
-}
-
-OutPage::OutPage (PluginProcessor& p)
-    : Page (p),
-      firstKey ("FIRST KEY", [] {
-          std::vector<std::pair<juce::String, juce::String>> out;
-          for (int n = 0; n <= 72; n += 12)
-              out.emplace_back (juce::String (n), songState::keyName (n));
-          return out;
-      }()),
-      size ("SIZE", [] {
-          std::vector<std::pair<juce::String, juce::String>> out;
-          for (int width : windowSize::widths)
-              out.emplace_back (juce::String (width), juce::String (width * 100 / windowSize::baseWidth) + " %");
-          return out;
-      }())
-{
-    firstKey.setHelp ("The key that plays the first line. The keys above it play the lines after it.");
-    firstKey.onChange = [this] (const juce::String& id) { processor.song().setProperty (ids::baseKey, id.getIntValue(), nullptr); };
-    size.setHelp ("The size of this window. New windows of Robot Vocal open at the size chosen last.");
-    size.onChange = [this] (const juce::String& id) {
-        rememberedSize.set (id.getIntValue());
-        processor.song().setProperty (ids::editorWidth, id.getIntValue(), nullptr);
-    };
-    dragNames.setTooltip ("Drag this key onto the MIDI track, before Robot Vocal: a MIDI Effect Rack that shows the words of every line on its key in "
-                          "Live's piano roll. Drag it again after changing the lyrics.");
-    /* the rack is a device of Live: other hosts cannot open it */
-    if (! juce::PluginHostType().isAbletonLive())
-    {
-        dragNames.setEnabled (false);
-        dragNames.setTooltip ("Key names are a MIDI Effect Rack for Ableton Live, so this key only works in Live.");
-    }
-    dragAudio.setTooltip ("Drag this key into an audio track: the song as a WAV loop at this tempo, from the first line's bar line, as the MIDI clip loops it.");
-    for (auto* key : { &dragNames, &dragAudio })
-    {
-        key->addMouseListener (this, false);
-        addAndMakeVisible (key);
-    }
-    addAndMakeVisible (firstKey);
-    addAndMakeVisible (size);
-    refresh();
-}
-
-void OutPage::mouseDown (const juce::MouseEvent& e)
-{
-    if (e.eventComponent == &dragAudio || e.eventComponent == &dragNames)
-        dragStarted = false;
-}
-
-void OutPage::mouseDrag (const juce::MouseEvent& e)
-{
-    if ((e.eventComponent == &dragAudio || e.eventComponent == &dragNames) && ! dragStarted && e.getDistanceFromDragStart() > 6)
-    {
-        dragStarted = true;
-        startDrag (*e.eventComponent);
-    }
-}
-
-void OutPage::startDrag (juce::Component& key)
-{
-    const auto title = processor.song()[ids::title].toString();
-    const int baseKey = processor.song()[ids::baseKey];
-    juce::File file;
-    if (&key == &dragNames)
-    {
-        file = namesRack::writeTemporary (rv::splitIntoLines (processor.song()[ids::lyrics].toString().toStdString()).texts, baseKey, title);
-    }
-    else
-    {
-        const auto score = processor.score();
-        if (score == nullptr || score->lines.empty())
-            return;
-        const auto gain = juce::Decibels::decibelsToGain (processor.parameters.getRawParameterValue ("level")->load(), -60.0f);
-        const auto latency = juce::roundToInt (PluginProcessor::latencySeconds * score->sampleRate);
-        file = audioExport::writeTemporary (*score, baseKey, latency, gain, title);
-    }
-    if (file != juce::File())
-        juce::DragAndDropContainer::performExternalDragDropOfFiles ({ file.getFullPathName() }, false, &key);
-}
-
-void OutPage::refresh()
-{
-    firstKey.setSelected (juce::String (static_cast<int> (processor.song()[ids::baseKey])));
-    /* a window sized by its corner shows the nearest size of the list */
-    const int width = processor.song()[ids::editorWidth];
-    int nearest = windowSize::baseWidth;
-    for (int w : windowSize::widths)
-        if (std::abs (w - width) < std::abs (nearest - width))
-            nearest = w;
-    size.setSelected (juce::String (nearest));
-    repaint();
-}
-
-void OutPage::resized()
-{
-    auto area = getLocalBounds();
-    area.removeFromTop (22);
-    auto row = area.removeFromTop (58);
-    auto keys = row.removeFromLeft (keysWidth);
-    firstKey.setBounds (keys.removeFromLeft (220));
-    keys.removeFromLeft (16);
-    dragNames.setBounds (keys.removeFromTop (40));
-    row.removeFromLeft (groupGap);
-    dragAudio.setBounds (row.removeFromLeft (audioWidth).removeFromTop (40));
-    row.removeFromLeft (groupGap);
-    size.setBounds (row);
-}
-
-void OutPage::paint (juce::Graphics& g)
-{
-    auto area = getLocalBounds();
-    auto rules = area.removeFromTop (14).toFloat();
-    drawGroupRule (g, rules.removeFromLeft (static_cast<float> (keysWidth)), "KEYS");
-    rules.removeFromLeft (static_cast<float> (groupGap));
-    drawGroupRule (g, rules.removeFromLeft (static_cast<float> (audioWidth)), "AUDIO");
-    rules.removeFromLeft (static_cast<float> (groupGap));
-    drawGroupRule (g, rules, "WINDOW");
-    g.setFont (legend (11.0f, Weight::semiBold, 0.12f));
-    g.setColour (colour::legendDim);
-    g.drawText ("FOR LIVE'S PIANO ROLL", dragNames.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
-    g.drawText ("WAV, THE CLIP'S LOOP", dragAudio.getBounds().translated (0, 42).withHeight (16), juce::Justification::bottomLeft, false);
-    area.removeFromTop (8 + 58 + 14);
-    const auto first = songState::keyName (processor.song()[ids::baseKey]);
-    const juce::String keys = "A note on " + first + " plays the first line, the key above it the second line, and so on. ";
-    const juce::String rest = "When the note stops, the line finishes the syllable it is in. Hold a note past its line and the next line of the block follows.\n";
-    const juce::String latency = "The plugin tells the host it has 150 ms of latency, so the consonants before a beat can sound before it.";
-    if (static_cast<bool> (processor.song()[ids::pickup]))
-        drawParagraph (g,
-            keys + "A line starts on the first bar line after its note starts: start the note a beat early and a line with a pickup has room for it. "
-                   "A note on the bar line plays the line without its pickup.\n"
-                + rest
-                + "The MIDI clip starts with a bar of silence for the first pickup, then loops the song from the first line's bar line, with that pickup in its last beat.\n"
-                + latency,
-            area.removeFromTop (130).withTrimmedRight (40), 14.5f);
-    else
-        drawParagraph (g,
-            keys + "A line starts on the first bar line after its note starts.\n" + rest
-                + "The MIDI clip has one note per line, from its bar line to the next line's, and loops the whole song.\n" + latency + "\n"
-                + "PICKUP, over the four pickup keys, lets a line start a few steps before its bar line, as a rapper does; its note then starts a beat early.",
-            area.removeFromTop (130).withTrimmedRight (40), 14.5f);
 }

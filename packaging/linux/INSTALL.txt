@@ -30,8 +30,7 @@ inside them. Use one of the two in your DAW, not both.
 Ableton Live does not run on Linux. In any other DAW, DRAG MIDI CLIP gives a
 MIDI file with one note per line. With PICKUP off, as in a new song, loop the
 whole clip. With PICKUP on, the file starts with a bar of silence for the
-first pickup: loop the clip from its second bar. DRAG KEY NAMES only works in
-Live.
+first pickup: loop the clip from its second bar.
 
 Robot Vocal asks lloydstellar.nl at most once a day whether there is a newer
 version. If there is, the top of its panel says NEW VERSION, next to ROBOT

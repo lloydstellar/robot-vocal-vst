@@ -63,7 +63,6 @@ To check that it works in Live 12
    comes on its bar line.
 4. On the VOICE page, choose the ESPEAK NG bank and a voice: it has to sound,
    since those voices read their data from inside the plug-in.
-5. Drag DRAG AUDIO (OUT page) onto an audio track: a WAV of the song.
 
 Uninstall
 ---------

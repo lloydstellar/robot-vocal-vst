@@ -6,43 +6,43 @@
     "line": {
       "x": 507,
       "y": 81,
-      "w": 958,
-      "h": 67
+      "w": 957,
+      "h": 66
     },
     "tempo": {
       "x": 1239,
       "y": 21,
-      "w": 133,
-      "h": 46
+      "w": 132,
+      "h": 45
     },
     "drag": {
       "x": 36,
       "y": 81,
-      "w": 265,
-      "h": 67
+      "w": 264,
+      "h": 66
     },
     "preview": {
       "x": 315,
       "y": 81,
-      "w": 169,
-      "h": 67
+      "w": 168,
+      "h": 66
     },
     "steps": {
       "x": 36,
       "y": 198,
-      "w": 1429,
-      "h": 151
+      "w": 1428,
+      "h": 150
     },
     "paging": {
       "x": 340,
       "y": 193,
       "w": 46,
-      "h": 33
+      "h": 32
     },
     "pickup": {
       "x": 174,
       "y": 196,
-      "w": 136,
+      "w": 135,
       "h": 28
     },
     "follow": {
@@ -54,20 +54,20 @@
     "pages": {
       "x": 36,
       "y": 375,
-      "w": 190,
-      "h": 52
+      "w": 189,
+      "h": 51
     },
     "site": {
       "x": 1341,
       "y": 942,
-      "w": 100,
-      "h": 49
+      "w": 99,
+      "h": 48
     },
     "plate": {
       "x": 36,
       "y": 21,
       "w": 158,
-      "h": 46
+      "h": 45
     }
   },
   "flows": [
@@ -453,6 +453,36 @@
       "bank": "ESPEAK NG",
       "name": "STANDARD F",
       "description": "eSpeak's plain female voice"
+    },
+    {
+      "bank": "LPC CHIP",
+      "name": "SPELLER II",
+      "description": "The talking spelling toy of 1978 with a clearer source: a neural voice says each line, the chip speaks it"
+    },
+    {
+      "bank": "HUMANOID",
+      "name": "CONCIERGE",
+      "description": "A humanoid robot, a clear female voice: a neural voice (Kitten TTS) put on the beat and on the song's note"
+    },
+    {
+      "bank": "HUMANOID",
+      "name": "CAPTAIN",
+      "description": "A humanoid robot, a deep male voice, the one SPELLER II starts from: a neural voice (Kitten TTS) put on the beat and on the song's note"
+    },
+    {
+      "bank": "HUMANOID",
+      "name": "COURIER",
+      "description": "A humanoid robot, a male voice: a neural voice (Kitten TTS) put on the beat and on the song's note"
+    },
+    {
+      "bank": "HUMANOID",
+      "name": "TUTOR",
+      "description": "A humanoid robot, a softer, breathier female voice: a neural voice (Kitten TTS) put on the beat and on the song's note"
+    },
+    {
+      "bank": "HUMANOID",
+      "name": "ANNOUNCER",
+      "description": "A humanoid robot, a high female voice: a neural voice (Kitten TTS) put on the beat and on the song's note"
     }
   ],
   "robots": [

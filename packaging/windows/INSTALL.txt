@@ -36,7 +36,6 @@ To check that it works in Live 12:
    comes on its bar line.
 4. On the VOICE page, choose the ESPEAK NG bank and a voice: it has to sound,
    and every voice in the bank sounds different.
-5. Drag DRAG AUDIO (OUT page) onto an audio track: a WAV of the song.
 
 To remove it, delete the folder Robot Vocal.vst3 from
 C:\Program Files\Common Files\VST3.

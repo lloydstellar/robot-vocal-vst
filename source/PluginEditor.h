@@ -36,7 +36,7 @@ public:
     void showUpdate (const juce::String& version);
 
 private:
-    enum class PageId { words, steps, flow, voice, effect, out };
+    enum class PageId { words, steps, flow, voice, effect };
 
     void timerCallback() override;
     void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override;
@@ -96,7 +96,6 @@ private:
     PageTab flowKey { "FLOW" };
     PageTab voiceKey { "VOICE" };
     PageTab effectKey { "EFFECT" };
-    PageTab outKey { "OUT" };
     /** The frame the pages share, under their tabs. */
     juce::Rectangle<int> pageFrame;
 
@@ -105,7 +104,6 @@ private:
     FlowPage flowPage;
     VoicePage voicePage;
     EffectPage effectPage;
-    OutPage outPage;
     PageId page = PageId::words;
 
     int selectedLine = 0;

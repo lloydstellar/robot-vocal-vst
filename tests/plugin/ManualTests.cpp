@@ -3,7 +3,6 @@
 
 #include "dsp/Effect.h"
 #include "score/FlowPreset.h"
-#include "score/Scale.h"
 #include "ui/FlowMenu.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -135,11 +134,10 @@ TEST_CASE ("the screenshots and tables of the manual", "[.manual]")
         return snap().getClippedImage (editor->getLocalBounds().withTrimmedTop (top));
     };
     auto& wordsKey = *key (*editor, "WORDS");
-    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT", "OUT" })
+    for (const juce::String page : { "WORDS", "STEPS", "FLOW", "VOICE", "EFFECT" })
     {
-        /* VOICE in E minor and EFFECT with an effect of each kind, so that KEY and the amounts are lit */
+        /* EFFECT with an effect of each kind, so that the amounts are lit */
         auto& song = plugin.song();
-        song.setProperty (songState::ids::keyNotes, page == "VOICE" ? rv::scale::minor (4) : 0, nullptr);
         song.setProperty (songState::ids::effect, page == "EFFECT" ? "brazen1" : "dry", nullptr);
         song.setProperty (songState::ids::motion, page == "EFFECT" ? "ensemble" : "none", nullptr);
         song.setProperty (songState::ids::space, page == "EFFECT" ? "delay316" : "none", nullptr);

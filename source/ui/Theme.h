@@ -79,6 +79,19 @@ namespace theme
     /** A display window: dark glass in a black bezel. */
     void drawGlass (juce::Graphics& g, juce::Rectangle<float> area, juce::Colour glass = colour::glass);
 
+    /** How far the knob turns from its first to its last position, half to each side of straight up. */
+    inline constexpr float knobSweep = juce::MathConstants<float>::pi * 5.0f / 3.0f;
+
+    /** The knob's picture is this much wider than the knob, for its shadow. */
+    inline constexpr float knobPictureWidth = 1.2f;
+
+    /**
+     * The knob, rendered in Blender (tools/knob), turned to [turn] from 0 to 1,
+     * in a picture at least [pixels] wide and less than twice that, so it
+     * stays sharp however small the window is.
+     */
+    juce::Image knobPicture (float turn, int pixels);
+
     /** A printed group label followed by a rule, the way hardware marks a group of controls. */
     void drawGroupRule (juce::Graphics& g, juce::Rectangle<float> area, const juce::String& title, const juce::String& trailing = {});
 
